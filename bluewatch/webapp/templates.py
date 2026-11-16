@@ -920,12 +920,10 @@ HTML_TEMPLATE = """
         .live-trace .pk { fill: none; stroke: var(--text-primary); stroke-width: 1.3; }
         .live-trace .valbox { fill: var(--bg-primary); stroke: var(--live-hot); stroke-width: 1.5; }
         .live-trace .valtxt { fill: var(--text-primary); font-size: 13px; font-weight: 800; font-family: monospace; }
-        .live-banner { display: flex; align-items: center; gap: 0.9rem; margin: 0.5rem 0; padding: 0.35rem 0.75rem; border: 2px solid var(--border-color); border-radius: 3px; background: var(--bg-primary); }
-        .live-word { font-family: Impact, 'Arial Narrow Bold', 'Bebas Neue', sans-serif; font-style: italic; font-weight: 900; letter-spacing: 0.03em; font-size: 1.75rem; line-height: 1; color: var(--text-primary); text-transform: uppercase; }
-        .live-word.closer, .live-word.moving { color: var(--live-hot); }
-        .live-word.further { color: var(--accent-amber); }
-        .live-word.quiet, .live-word.waiting { color: var(--text-muted); }
-        .live-sub { font-family: var(--font-mono, monospace); font-size: 0.85rem; color: var(--text-secondary); }
+        .live-word { font-size: 0.66rem; letter-spacing: 0.08em; padding: 0 0.4rem; border-radius: 3px; border: 1px solid var(--border-color); color: var(--text-muted); }
+        .live-word:empty { display: none; }
+        .live-word.closer, .live-word.moving { color: var(--live-hot); border-color: var(--live-hot); }
+        .live-word.further { color: var(--accent-amber); border-color: var(--accent-amber); }
         .live-paths { display: grid; grid-template-columns: minmax(6rem, 1.3fr) max-content max-content minmax(8rem, 2.4fr) max-content; gap: 0.3rem 0.8rem; align-items: center; font-family: var(--font-mono, monospace); font-size: 0.82rem; }
         .live-paths .h { font-size: 0.66rem; letter-spacing: 0.08em; color: var(--text-secondary); text-transform: uppercase; }
         .live-paths .h.first { background: var(--accent-blue); color: var(--bg-primary); padding: 0 0.35rem; border-radius: 2px; }
@@ -3015,7 +3013,7 @@ HTML_TEMPLATE = """
             if (scanBtn) { scanBtn.disabled = false; scanBtn.textContent = 'Scan Unit'; }
 
             content.innerHTML = '<div class="live-panel" id="live-panel">' +
-                '<div class="live-head"><span class="live-off" id="live-state">Live</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
+                '<div class="live-head"><span class="live-off" id="live-state">Live</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-word" id="live-word"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
                 '<div class="live-top">' +
                 '<div class="live-tile"><div class="k">NOW</div><div class="v" id="live-now">—</div></div>' +
                 '<div class="live-tile floor"><div class="k">FLOOR</div><div class="v" id="live-floor">—</div></div>' +
@@ -3023,8 +3021,7 @@ HTML_TEMPLATE = """
                 '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
                 '</div>' +
                 '<div class="live-win"><div class="live-win-title" id="live-win-title">SIGNAL.EXE  60 s</div><div class="live-trace" id="live-trace"></div></div>' +
-                '<div class="live-banner"><span class="live-word waiting" id="live-word">Listening</span><span class="live-sub" id="live-sub">waiting for the first advert</span></div>' +
-                '<div class="live-paths" id="live-paths"></div>' +
+                '<div class="live-paths" id="live-paths" style="margin-top: 0.55rem;"></div>' +
                 '</div>' +
                 '<div class="detail-grid">' +
                 '<div class="detail-item"><div class="detail-label">Address</div><div class="detail-value mono" style="font-size:' + (isMacOSUUID(d.mac) ? '0.65rem' : '0.85rem') + '; word-break: break-all;">' + obfuscateMAC(d.mac) + '</div></div>' +
@@ -3826,10 +3823,11 @@ HTML_TEMPLATE = """
             liveSet('live-spread', st.spread != null ? '+' + st.spread : '—');
             liveSet('live-win-title', 'SIGNAL.EXE   60 s   ADVERTS ' + (st.rate || 0) + '/s');
             const wordEl = document.getElementById('live-word');
-            if (wordEl) { wordEl.textContent = word[0]; wordEl.className = 'live-word ' + (st.state || 'waiting'); }
-            let sub = word[1];
-            if (st.state === 'quiet' && data.samples && data.samples.length) sub += ' for ' + Math.round(-data.samples[data.samples.length - 1][0]) + ' s';
-            liveSet('live-sub', sub);
+            if (wordEl) {
+                wordEl.textContent = live || st.state === 'quiet' ? word[0] : '';
+                wordEl.className = 'live-word ' + (st.state || 'waiting');
+                wordEl.title = word[1];
+            }
             const trace = document.getElementById('live-trace');
             if (trace) trace.innerHTML = liveTrace(data.samples || [], st);
             const list = document.getElementById('live-paths');
@@ -7159,12 +7157,10 @@ LIVE_TEMPLATE = """
         .live-trace .pk { fill: none; stroke: var(--text-primary); stroke-width: 1.3; }
         .live-trace .valbox { fill: var(--bg-primary); stroke: var(--live-hot); stroke-width: 1.5; }
         .live-trace .valtxt { fill: var(--text-primary); font-size: 13px; font-weight: 800; font-family: monospace; }
-        .live-banner { display: flex; align-items: center; gap: 0.9rem; margin: 0.5rem 0; padding: 0.35rem 0.75rem; border: 2px solid var(--border-color); border-radius: 3px; background: var(--bg-primary); }
-        .live-word { font-family: Impact, 'Arial Narrow Bold', 'Bebas Neue', sans-serif; font-style: italic; font-weight: 900; letter-spacing: 0.03em; font-size: 1.75rem; line-height: 1; color: var(--text-primary); text-transform: uppercase; }
-        .live-word.closer, .live-word.moving { color: var(--live-hot); }
-        .live-word.further { color: var(--accent-amber); }
-        .live-word.quiet, .live-word.waiting { color: var(--text-muted); }
-        .live-sub { font-family: var(--font-mono, monospace); font-size: 0.85rem; color: var(--text-secondary); }
+        .live-word { font-size: 0.66rem; letter-spacing: 0.08em; padding: 0 0.4rem; border-radius: 3px; border: 1px solid var(--border-color); color: var(--text-muted); }
+        .live-word:empty { display: none; }
+        .live-word.closer, .live-word.moving { color: var(--live-hot); border-color: var(--live-hot); }
+        .live-word.further { color: var(--accent-amber); border-color: var(--accent-amber); }
         .live-paths { display: grid; grid-template-columns: minmax(6rem, 1.3fr) max-content max-content minmax(8rem, 2.4fr) max-content; gap: 0.3rem 0.8rem; align-items: center; font-family: var(--font-mono, monospace); font-size: 0.82rem; }
         .live-paths .h { font-size: 0.66rem; letter-spacing: 0.08em; color: var(--text-secondary); text-transform: uppercase; }
         .live-paths .h.first { background: var(--accent-blue); color: var(--bg-primary); padding: 0 0.35rem; border-radius: 2px; }
@@ -9298,7 +9294,7 @@ LIVE_TEMPLATE = """
             if (scanBtn) { scanBtn.disabled = false; scanBtn.textContent = 'Scan Unit'; }
 
             content.innerHTML = '<div class="live-panel" id="live-panel">' +
-                '<div class="live-head"><span class="live-off" id="live-state">Live</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
+                '<div class="live-head"><span class="live-off" id="live-state">Live</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-word" id="live-word"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
                 '<div class="live-top">' +
                 '<div class="live-tile"><div class="k">NOW</div><div class="v" id="live-now">—</div></div>' +
                 '<div class="live-tile floor"><div class="k">FLOOR</div><div class="v" id="live-floor">—</div></div>' +
@@ -9306,8 +9302,7 @@ LIVE_TEMPLATE = """
                 '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
                 '</div>' +
                 '<div class="live-win"><div class="live-win-title" id="live-win-title">SIGNAL.EXE  60 s</div><div class="live-trace" id="live-trace"></div></div>' +
-                '<div class="live-banner"><span class="live-word waiting" id="live-word">Listening</span><span class="live-sub" id="live-sub">waiting for the first advert</span></div>' +
-                '<div class="live-paths" id="live-paths"></div>' +
+                '<div class="live-paths" id="live-paths" style="margin-top: 0.55rem;"></div>' +
                 '</div>' +
                 '<div class="detail-grid">' +
                 '<div class="detail-item"><div class="detail-label">Address</div><div class="detail-value mono" style="font-size:' + (isMacOSUUID(d.mac) ? '0.65rem' : '0.85rem') + '; word-break: break-all;">' + obfuscateMAC(d.mac) + '</div></div>' +
@@ -10109,10 +10104,11 @@ LIVE_TEMPLATE = """
             liveSet('live-spread', st.spread != null ? '+' + st.spread : '—');
             liveSet('live-win-title', 'SIGNAL.EXE   60 s   ADVERTS ' + (st.rate || 0) + '/s');
             const wordEl = document.getElementById('live-word');
-            if (wordEl) { wordEl.textContent = word[0]; wordEl.className = 'live-word ' + (st.state || 'waiting'); }
-            let sub = word[1];
-            if (st.state === 'quiet' && data.samples && data.samples.length) sub += ' for ' + Math.round(-data.samples[data.samples.length - 1][0]) + ' s';
-            liveSet('live-sub', sub);
+            if (wordEl) {
+                wordEl.textContent = live || st.state === 'quiet' ? word[0] : '';
+                wordEl.className = 'live-word ' + (st.state || 'waiting');
+                wordEl.title = word[1];
+            }
             const trace = document.getElementById('live-trace');
             if (trace) trace.innerHTML = liveTrace(data.samples || [], st);
             const list = document.getElementById('live-paths');
