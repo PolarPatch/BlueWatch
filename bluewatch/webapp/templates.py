@@ -3797,10 +3797,42 @@ HTML_TEMPLATE = """
                 '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(last[1]) + '</text>';
             return svg + '</svg>';
         }
+        // Demo mode (?demo=1): a made-up device walking past four listeners,
+        // so the panel can be seen and screenshotted without a real signal.
+        function liveDemoData() {
+            const now = Date.now() / 1000;
+            const paths = [
+                {path: 'ble', label: 'This unit (Bluetooth)', base: -64, rate: 9},
+                {path: 'ear:1:Garage', label: 'Garage', base: -71, rate: 6},
+                {path: 'ear:2:Barn', label: 'Barn', base: -82, rate: 4},
+                {path: 'ear:3:Workshop', label: 'Workshop', base: -77, rate: 5}
+            ];
+            const wave = t => 9 * Math.sin(t / 7) + 6 * Math.sin(t / 2.3) + (Math.sin(t * 3.7) > 0.93 ? 12 : 0);
+            const samples = [];
+            for (let i = 0; i < 60 * 8; i++) {
+                const ago = -60 + i / 8;
+                const t = now + ago;
+                samples.push([ago, Math.round(-64 + wave(t) + 2 * Math.sin(t * 11.3))]);
+            }
+            const vals = samples.map(x => x[1]).slice().sort((a, b) => a - b);
+            const median = vals[Math.floor(vals.length / 2)];
+            const recent = samples.slice(-80).map(x => x[1]), before = samples.slice(-240, -80).map(x => x[1]);
+            const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+            const trend = avg(recent) - avg(before);
+            const state = trend >= 4 ? 'closer' : trend <= -4 ? 'further' : (Math.max.apply(null, recent) - Math.min.apply(null, recent) > 14 ? 'moving' : 'steady');
+            const out = paths.map((p, k) => {
+                const r = Math.round(p.base + wave(now + k * 9));
+                return {path: p.path, label: p.label, ear: p.label, rssi: r, rate: p.rate + Math.round(Math.sin(now / 3 + k) * 2), seconds_ago: k === 3 && Math.sin(now / 20) > 0.6 ? 22 : 0.3, low: r - 8, high: r + 8};
+            }).sort((a, b) => b.rssi - a.rssi);
+            return {stats: {now: samples[samples.length - 1][1], floor: vals[0], peak: vals[vals.length - 1], spread: vals[vals.length - 1] - vals[0], median: median, rate: 8, state: state}, samples: samples, paths: out};
+        }
+
         async function fetchAndRenderLive(mac) {
             if (!document.getElementById('live-panel')) return;
             let data;
-            try {
+            if (demoMode) {
+                data = liveDemoData();
+            } else try {
                 const r = await fetch('/api/device/' + encodeURIComponent(mac) + '/live');
                 if (!r.ok) return;
                 data = await r.json();
@@ -10078,10 +10110,42 @@ LIVE_TEMPLATE = """
                 '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(last[1]) + '</text>';
             return svg + '</svg>';
         }
+        // Demo mode (?demo=1): a made-up device walking past four listeners,
+        // so the panel can be seen and screenshotted without a real signal.
+        function liveDemoData() {
+            const now = Date.now() / 1000;
+            const paths = [
+                {path: 'ble', label: 'This unit (Bluetooth)', base: -64, rate: 9},
+                {path: 'ear:1:Garage', label: 'Garage', base: -71, rate: 6},
+                {path: 'ear:2:Barn', label: 'Barn', base: -82, rate: 4},
+                {path: 'ear:3:Workshop', label: 'Workshop', base: -77, rate: 5}
+            ];
+            const wave = t => 9 * Math.sin(t / 7) + 6 * Math.sin(t / 2.3) + (Math.sin(t * 3.7) > 0.93 ? 12 : 0);
+            const samples = [];
+            for (let i = 0; i < 60 * 8; i++) {
+                const ago = -60 + i / 8;
+                const t = now + ago;
+                samples.push([ago, Math.round(-64 + wave(t) + 2 * Math.sin(t * 11.3))]);
+            }
+            const vals = samples.map(x => x[1]).slice().sort((a, b) => a - b);
+            const median = vals[Math.floor(vals.length / 2)];
+            const recent = samples.slice(-80).map(x => x[1]), before = samples.slice(-240, -80).map(x => x[1]);
+            const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+            const trend = avg(recent) - avg(before);
+            const state = trend >= 4 ? 'closer' : trend <= -4 ? 'further' : (Math.max.apply(null, recent) - Math.min.apply(null, recent) > 14 ? 'moving' : 'steady');
+            const out = paths.map((p, k) => {
+                const r = Math.round(p.base + wave(now + k * 9));
+                return {path: p.path, label: p.label, ear: p.label, rssi: r, rate: p.rate + Math.round(Math.sin(now / 3 + k) * 2), seconds_ago: k === 3 && Math.sin(now / 20) > 0.6 ? 22 : 0.3, low: r - 8, high: r + 8};
+            }).sort((a, b) => b.rssi - a.rssi);
+            return {stats: {now: samples[samples.length - 1][1], floor: vals[0], peak: vals[vals.length - 1], spread: vals[vals.length - 1] - vals[0], median: median, rate: 8, state: state}, samples: samples, paths: out};
+        }
+
         async function fetchAndRenderLive(mac) {
             if (!document.getElementById('live-panel')) return;
             let data;
-            try {
+            if (demoMode) {
+                data = liveDemoData();
+            } else try {
                 const r = await fetch('/api/device/' + encodeURIComponent(mac) + '/live');
                 if (!r.ok) return;
                 data = await r.json();
