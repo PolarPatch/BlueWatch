@@ -887,49 +887,60 @@ HTML_TEMPLATE = """
         }
 
         /* Device Details > Live: NOW / FLOOR / PEAK / SPREAD tiles, a 60 s
-           trace and one row per radio path (livesignal.py). Layout idea
-           from SquachWatch-CYD's sensing screen. */
-        .live-panel { border: 1px solid var(--border-color); border-radius: 8px; padding: 0.6rem 0.7rem; background: var(--bg-tertiary); }
-        .live-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; font-family: var(--font-mono, monospace); font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
+           trace in a little OS window, a headline state and one row per
+           radio path (livesignal.py). Look after SquachWatch-CYD's sensing
+           screen (ideas only). */
+        .live-panel { --live-hot: #ec4899; margin: 0 0 1rem; border: 1px solid var(--border-color); border-radius: 8px; padding: 0.6rem 0.7rem 0.7rem; background: var(--bg-tertiary); }
+        .live-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; font-family: var(--font-mono, monospace); font-size: 0.74rem; letter-spacing: 0.04em; color: var(--text-secondary); margin-bottom: 0.55rem; text-transform: uppercase; }
         .live-head .live-on { color: var(--accent-green); font-weight: 700; }
-        .live-head .live-on::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; margin-right: 0.35rem; vertical-align: 0.05rem; }
+        .live-head .live-on::before, .live-head .live-off::before { content: ''; display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: currentColor; margin-right: 0.4rem; vertical-align: 0.02rem; }
+        .live-head .live-on::before { box-shadow: 0 0 6px currentColor; }
         .live-head .live-off { color: var(--text-muted); font-weight: 700; }
-        .live-head .live-dbm { margin-left: auto; color: var(--text-primary); }
-        .live-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; margin-bottom: 0.5rem; }
-        .live-tile { border: 1px solid var(--border-color); border-radius: 6px; padding: 0.25rem 0.4rem; text-align: center; background: var(--bg-secondary, var(--bg-panel)); }
-        .live-tile .k { font-size: 0.58rem; letter-spacing: 0.08em; color: var(--text-muted); }
-        .live-tile .v { font-family: var(--font-mono, monospace); font-size: 1.35rem; font-weight: 700; line-height: 1.15; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+        .live-head .live-dbm { margin-left: auto; color: var(--text-primary); font-weight: 700; }
+        .live-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.45rem; margin-bottom: 0.5rem; }
+        .live-tile { border: 2px solid var(--border-color); border-radius: 3px; padding: 0.2rem 0.4rem 0.3rem; text-align: center; background: var(--bg-primary); position: relative; }
+        .live-tile::after { content: ''; position: absolute; top: -2px; right: -2px; width: 0.45rem; height: 0.45rem; border-top: 2px solid var(--text-muted); border-right: 2px solid var(--text-muted); }
+        .live-tile .k { font-family: var(--font-mono, monospace); font-size: 0.62rem; letter-spacing: 0.1em; color: var(--text-secondary); }
+        .live-tile .v { font-family: var(--font-mono, monospace); font-size: 1.9rem; font-weight: 800; line-height: 1.05; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+        .live-tile.floor .v { color: var(--accent-blue); }
         .live-tile.peak .v { color: var(--accent-amber); }
         .live-tile.spread .v { color: var(--accent-green); }
-        .live-trace { height: 110px; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; background: var(--bg-secondary, var(--bg-panel)); }
+        .live-win { border: 2px solid var(--border-color); border-radius: 3px; background: var(--bg-primary); overflow: hidden; }
+        .live-win-title { display: flex; justify-content: space-between; align-items: center; padding: 0.1rem 0.4rem; font-family: var(--font-mono, monospace); font-size: 0.62rem; letter-spacing: 0.06em; color: var(--bg-primary); background: linear-gradient(90deg, var(--accent-blue), var(--live-hot)); }
+        .live-win-title::after { content: ''; width: 0.5rem; height: 0.5rem; border: 1.5px solid var(--bg-primary); }
+        .live-trace { height: 150px; }
         .live-trace svg { width: 100%; height: 100%; display: block; }
-        .live-trace .ln { fill: none; stroke: var(--accent-blue); stroke-width: 1.6; }
+        .live-trace .ln { fill: none; stroke: var(--accent-blue); stroke-width: 2; }
         .live-trace .fill { fill: url(#liveHatch); stroke: none; }
-        .live-trace .hatch { stroke: var(--accent-blue); stroke-width: 1; opacity: 0.35; }
-        .live-trace .med { stroke: var(--accent-amber); stroke-width: 1; stroke-dasharray: 4 3; }
+        .live-trace .hatch { stroke: var(--live-hot); stroke-width: 1.2; opacity: 0.55; }
+        .live-trace .med { stroke: var(--accent-amber); stroke-width: 1.5; stroke-dasharray: 5 4; }
         .live-trace .grid { stroke: var(--border-color); stroke-width: 1; }
-        .live-trace .lbl { fill: var(--text-muted); font-size: 9px; font-family: monospace; }
-        .live-trace .medlbl { fill: var(--accent-amber); font-size: 9px; font-family: monospace; }
-        .live-trace .pt { fill: var(--accent-blue); }
-        .live-banner { display: flex; align-items: baseline; gap: 0.75rem; margin: 0.5rem 0; padding: 0.35rem 0.6rem; border: 1px solid var(--border-color); border-radius: 6px; }
-        .live-word { font-weight: 800; font-style: italic; letter-spacing: 0.04em; font-size: 1.05rem; color: var(--text-primary); }
-        .live-word.closer, .live-word.moving { color: var(--accent-red); }
+        .live-trace .lbl { fill: var(--text-muted); font-size: 10px; font-family: monospace; }
+        .live-trace .medlbl { fill: var(--accent-amber); font-size: 10px; font-family: monospace; font-weight: 700; }
+        .live-trace .pk { fill: none; stroke: var(--text-primary); stroke-width: 1.3; }
+        .live-trace .valbox { fill: var(--bg-primary); stroke: var(--live-hot); stroke-width: 1.5; }
+        .live-trace .valtxt { fill: var(--text-primary); font-size: 13px; font-weight: 800; font-family: monospace; }
+        .live-banner { display: flex; align-items: center; gap: 0.9rem; margin: 0.5rem 0; padding: 0.35rem 0.75rem; border: 2px solid var(--border-color); border-radius: 3px; background: var(--bg-primary); }
+        .live-word { font-family: Impact, 'Arial Narrow Bold', 'Bebas Neue', sans-serif; font-style: italic; font-weight: 900; letter-spacing: 0.03em; font-size: 1.75rem; line-height: 1; color: var(--text-primary); text-transform: uppercase; }
+        .live-word.closer, .live-word.moving { color: var(--live-hot); }
         .live-word.further { color: var(--accent-amber); }
         .live-word.quiet, .live-word.waiting { color: var(--text-muted); }
-        .live-sub { font-size: 0.75rem; color: var(--text-secondary); }
-        .live-paths { display: grid; grid-template-columns: minmax(6rem, 1.4fr) max-content max-content minmax(6rem, 2fr) max-content; gap: 0.25rem 0.7rem; align-items: center; font-family: var(--font-mono, monospace); font-size: 0.72rem; }
-        .live-paths .h { font-size: 0.58rem; letter-spacing: 0.08em; color: var(--text-muted); }
-        .live-paths .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
-        .live-paths .num { text-align: right; font-variant-numeric: tabular-nums; }
-        .live-paths .stale { color: var(--text-muted); }
-        .live-bar { display: flex; gap: 2px; position: relative; height: 0.7rem; }
-        .live-bar i { flex: 1; background: var(--border-color); border-radius: 1px; }
-        .live-bar i.on { background: var(--accent-blue); }
-        .live-bar i.hot { background: var(--accent-red); }
-        .live-bar b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--accent-amber); }
+        .live-sub { font-family: var(--font-mono, monospace); font-size: 0.85rem; color: var(--text-secondary); }
+        .live-paths { display: grid; grid-template-columns: minmax(6rem, 1.3fr) max-content max-content minmax(8rem, 2.4fr) max-content; gap: 0.3rem 0.8rem; align-items: center; font-family: var(--font-mono, monospace); font-size: 0.82rem; }
+        .live-paths .h { font-size: 0.66rem; letter-spacing: 0.08em; color: var(--text-secondary); text-transform: uppercase; }
+        .live-paths .h.first { background: var(--accent-blue); color: var(--bg-primary); padding: 0 0.35rem; border-radius: 2px; }
+        .live-paths .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); text-transform: uppercase; border-left: 3px solid var(--accent-blue); padding-left: 0.35rem; }
+        .live-paths .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+        .live-paths .stale, .live-paths .nm.stale { color: var(--text-muted); border-left-color: var(--border-color); }
+        .live-bar { display: flex; gap: 2px; position: relative; height: 0.85rem; }
+        .live-bar i { flex: 1; background: var(--border-color); border-radius: 1px; opacity: 0.6; }
+        .live-bar i.lo { background: var(--accent-blue); opacity: 1; }
+        .live-bar i.hi { background: var(--live-hot); opacity: 1; }
+        .live-bar b { position: absolute; top: -3px; bottom: -3px; width: 3px; background: var(--accent-amber); border-radius: 1px; }
         @media (max-width: 600px) {
-            .live-tiles { grid-template-columns: repeat(2, 1fr); }
-            .live-paths { grid-template-columns: minmax(5rem, 1fr) max-content minmax(4rem, 1.5fr); }
+            .live-top { grid-template-columns: repeat(2, 1fr); }
+            .live-tile .v { font-size: 1.5rem; }
+            .live-paths { grid-template-columns: minmax(5rem, 1fr) max-content minmax(5rem, 1.6fr); }
             .live-paths .wide { display: none; }
         }
 
@@ -3003,7 +3014,19 @@ HTML_TEMPLATE = """
             const scanBtn = document.getElementById('scan-unit-btn');
             if (scanBtn) { scanBtn.disabled = false; scanBtn.textContent = 'Scan Unit'; }
 
-            content.innerHTML = '<div class="detail-grid">' +
+            content.innerHTML = '<div class="live-panel" id="live-panel">' +
+                '<div class="live-head"><span class="live-off" id="live-state">Live</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
+                '<div class="live-top">' +
+                '<div class="live-tile"><div class="k">NOW</div><div class="v" id="live-now">—</div></div>' +
+                '<div class="live-tile floor"><div class="k">FLOOR</div><div class="v" id="live-floor">—</div></div>' +
+                '<div class="live-tile peak"><div class="k">PEAK</div><div class="v" id="live-peak">—</div></div>' +
+                '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
+                '</div>' +
+                '<div class="live-win"><div class="live-win-title" id="live-win-title">SIGNAL.EXE  60 s</div><div class="live-trace" id="live-trace"></div></div>' +
+                '<div class="live-banner"><span class="live-word waiting" id="live-word">Listening</span><span class="live-sub" id="live-sub">waiting for the first advert</span></div>' +
+                '<div class="live-paths" id="live-paths"></div>' +
+                '</div>' +
+                '<div class="detail-grid">' +
                 '<div class="detail-item"><div class="detail-label">Address</div><div class="detail-value mono" style="font-size:' + (isMacOSUUID(d.mac) ? '0.65rem' : '0.85rem') + '; word-break: break-all;">' + obfuscateMAC(d.mac) + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Identifier' + (d.identity_mac_count > 1 ? ' <span class="identity-badge" title="' + d.identity_mac_count + ' MAC addresses clustered as one device (rotation)' + (d.identity_link_method ? ' · linked by ' + d.identity_link_method : '') + '">×' + d.identity_mac_count + '</span>' : '') + '</div><input class="form-input" id="device-identifier" value="' + escapeHtml(d.friendly_name || '') + '" placeholder="No identifier -- set manually" style="font-size: 0.85rem;" onchange="setDeviceName(\\'' + d.mac + '\\', this.value)"></div>' +
                 (d.name_conflict_at ? '<div class="detail-item full" style="border-color: var(--accent-red, #dc2626);"><div class="detail-label" style="color: var(--accent-red, #dc2626);">⚠ Possible Spoofing</div><div class="detail-value">This MAC previously advertised a different name. Now seen as: "' + escapeHtml(d.name_conflict_name || '') + '" (at ' + new Date(d.name_conflict_at).toLocaleString() + ')</div></div>' : '') +
@@ -3030,18 +3053,6 @@ HTML_TEMPLATE = """
                 '<div class="heatmap-section" id="scan-unit-section" hidden>' +
                 '<div class="heatmap-title">Scan Unit Result</div>' +
                 '<div id="scan-unit-result" style="font-size: 0.75rem; font-family: monospace; white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow-y: auto;"></div>' +
-                '</div>' +
-                '<div class="heatmap-section live-panel" id="live-panel">' +
-                '<div class="live-head"><span class="live-off" id="live-state">LIVE</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
-                '<div class="live-tiles">' +
-                '<div class="live-tile"><div class="k">NOW</div><div class="v" id="live-now">—</div></div>' +
-                '<div class="live-tile"><div class="k">FLOOR</div><div class="v" id="live-floor">—</div></div>' +
-                '<div class="live-tile peak"><div class="k">PEAK</div><div class="v" id="live-peak">—</div></div>' +
-                '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
-                '</div>' +
-                '<div class="live-trace" id="live-trace"></div>' +
-                '<div class="live-banner"><span class="live-word waiting" id="live-word">LISTENING</span><span class="live-sub" id="live-sub">recording starts now</span></div>' +
-                '<div class="live-paths" id="live-paths"></div>' +
                 '</div>' +
                 '<div class="heatmap-cols">' +
                 '<div class="heatmap-col">' +
@@ -3734,49 +3745,59 @@ HTML_TEMPLATE = """
         // Device Details > Live (see /api/device/{mac}/live, livesignal.py):
         // every advertisement/frame of the last 60 s, per radio path.
         const LIVE_WORDS = {
-            steady: ['STEADY', 'signal holding'], closer: ['CLOSER', 'signal rising'],
-            further: ['FURTHER', 'signal falling'], moving: ['MOVING', 'signal jumping around'],
-            quiet: ['QUIET', 'nothing heard'], waiting: ['LISTENING', 'recording starts now']
+            steady: ['Steady', 'holding still'], closer: ['Closer', 'signal is rising'],
+            further: ['Further', 'signal is falling'], moving: ['Moving', 'signal is jumping around'],
+            quiet: ['Quiet', 'nothing heard'], waiting: ['Listening', 'waiting for the first advert']
         };
         function liveSet(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+        function liveQuality(rssi) { return Math.max(0, Math.min(99, Math.round((rssi + 100) / 70 * 100))); }
         function liveBar(rssi, median) {
-            const lo = -100, hi = -30, n = 20;
-            const frac = Math.max(0, Math.min(1, (rssi - lo) / (hi - lo)));
-            const on = Math.round(frac * n);
+            const lo = -100, hi = -30, n = 24;
+            const frac = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+            const on = Math.round(frac(rssi) * n);
+            const mid = median != null ? Math.round(frac(median) * n) : n;
             let html = '<span class="live-bar">';
-            for (let i = 0; i < n; i++) html += '<i class="' + (i < on ? (i >= n * 0.75 ? 'hot' : 'on') : '') + '"></i>';
-            if (median != null) {
-                const m = Math.max(0, Math.min(1, (median - lo) / (hi - lo)));
-                html += '<b style="left: calc(' + (m * 100).toFixed(1) + '% - 1px);" title="median"></b>';
-            }
+            for (let i = 0; i < n; i++) html += '<i class="' + (i < on ? (i >= mid ? 'hi' : 'lo') : '') + '"></i>';
+            if (median != null) html += '<b style="left: calc(' + (frac(median) * 100).toFixed(1) + '% - 1px);" title="median"></b>';
             return html + '</span>';
         }
         function liveTrace(samples, st) {
-            const W = 600, H = 110, win = 60;
+            const W = 640, H = 150, win = 60, padR = 46;
             if (!samples.length) return '';
             const vals = samples.map(s => s[1]);
-            let lo = Math.min.apply(null, vals) - 4, hi = Math.max.apply(null, vals) + 4;
-            if (hi - lo < 16) { const mid = (hi + lo) / 2; lo = mid - 8; hi = mid + 8; }
-            const x = t => ((t + win) / win * W).toFixed(1);
-            const y = v => (H - 4 - (v - lo) / (hi - lo) * (H - 14)).toFixed(1);
+            let lo = Math.min.apply(null, vals) - 4, hi = Math.max.apply(null, vals) + 6;
+            if (hi - lo < 18) { const mid = (hi + lo) / 2; lo = mid - 9; hi = mid + 9; }
+            const x = t => ((t + win) / win * (W - padR)).toFixed(1);
+            const y = v => (H - 6 - (v - lo) / (hi - lo) * (H - 16)).toFixed(1);
             let d = '';
-            samples.forEach((s, i) => {
-                d += (i ? ' H' + x(s[0]) + ' V' + y(s[1]) : 'M' + x(s[0]) + ' ' + y(s[1]));
-            });
+            samples.forEach((s, i) => { d += (i ? ' H' + x(s[0]) + ' V' + y(s[1]) : 'M' + x(s[0]) + ' ' + y(s[1])); });
             const last = samples[samples.length - 1];
-            d += ' H' + x(Math.min(0, last[0] + 1));
+            d += ' H' + x(0);
             const area = d + ' V' + H + ' H' + x(samples[0][0]) + ' Z';
             let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-                '<defs><pattern id="liveHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>';
+                '<defs><pattern id="liveHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="7"/></pattern></defs>';
             [-45, -30, -15].forEach(t => {
-                svg += '<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="0" y2="' + H + '"/><text class="lbl" x="' + (Number(x(t)) + 3) + '" y="' + (H - 4) + '">' + t + 's</text>';
+                svg += '<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="0" y2="' + H + '"/><text class="lbl" x="' + (Number(x(t)) + 3) + '" y="' + (H - 5) + '">' + t + 's</text>';
             });
-            svg += '<path class="fill" d="' + area + '"/><path class="ln" d="' + d + '" vector-effect="non-scaling-stroke"/>';
+            svg += '<path class="fill" d="' + area + '"/>';
             if (st.median != null) {
-                svg += '<line class="med" x1="0" x2="' + W + '" y1="' + y(st.median) + '" y2="' + y(st.median) + '" vector-effect="non-scaling-stroke"/>' +
-                    '<text class="medlbl" x="4" y="' + (Number(y(st.median)) - 3) + '">MEDIAN ' + Math.round(st.median) + '</text>';
+                const my = y(st.median);
+                svg += '<line class="med" x1="0" x2="' + (W - padR) + '" y1="' + my + '" y2="' + my + '"/>' +
+                    '<text class="medlbl" x="5" y="' + (Number(my) - 4) + '">MEDIAN ' + Math.round(st.median) + '</text>';
             }
-            if (samples.length <= 240) samples.forEach(s => { svg += '<circle class="pt" cx="' + x(s[0]) + '" cy="' + y(s[1]) + '" r="1.6"/>'; });
+            svg += '<path class="ln" d="' + d + '"/>';
+            // diamonds on the peaks that stand out above the median
+            const minRise = 3;
+            for (let i = 1; i < samples.length - 1; i++) {
+                const v = samples[i][1];
+                if (v > samples[i - 1][1] && v >= samples[i + 1][1] && st.median != null && v >= st.median + minRise) {
+                    const cx = Number(x(samples[i][0])), cy = Number(y(v)) - 6;
+                    svg += '<path class="pk" d="M' + cx + ' ' + (cy - 4) + ' L' + (cx + 4) + ' ' + cy + ' L' + cx + ' ' + (cy + 4) + ' L' + (cx - 4) + ' ' + cy + ' Z"/>';
+                }
+            }
+            const vy = Math.max(12, Math.min(H - 12, Number(y(last[1]))));
+            svg += '<rect class="valbox" x="' + (W - padR + 4) + '" y="' + (vy - 11) + '" width="' + (padR - 8) + '" height="22" rx="2"/>' +
+                '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(last[1]) + '</text>';
             return svg + '</svg>';
         }
         async function fetchAndRenderLive(mac) {
@@ -3789,19 +3810,21 @@ HTML_TEMPLATE = """
             } catch (e) { return; }
             if (mac !== currentDeviceMac) return;
             const st = data.stats || {};
+            const paths = data.paths || [];
             const word = LIVE_WORDS[st.state] || LIVE_WORDS.waiting;
             const live = st.state && st.state !== 'quiet' && st.state !== 'waiting';
             const stateEl = document.getElementById('live-state');
             if (stateEl) stateEl.className = live ? 'live-on' : 'live-off';
-            const radios = Array.from(new Set((data.paths || []).map(p => p.path.startsWith('ear:') ? 'ears' : p.path)));
-            liveSet('live-radio', radios.length ? radios.map(r => ({ble: 'Bluetooth', wifi: 'Wi-Fi', rf: 'RTL-SDR', ears: 'remote ears'})[r] || r).join(' + ') : 'listening');
+            const radios = Array.from(new Set(paths.map(p => p.path.startsWith('ear:') ? 'ears' : p.path)));
+            liveSet('live-radio', radios.length ? radios.map(r => ({ble: 'Bluetooth', wifi: 'Wi-Fi', rf: 'RTL-SDR', ears: 'Remote ears'})[r] || r).join(' + ') : 'listening');
             liveSet('live-rate', (st.rate || 0) + '/s');
-            liveSet('live-npaths', (data.paths || []).length ? (data.paths.length + (data.paths.length === 1 ? ' PATH' : ' PATHS')) : '');
+            liveSet('live-npaths', paths.length ? (paths.length + (paths.length === 1 ? ' path' : ' paths')) : '');
             liveSet('live-dbm', st.now != null ? st.now + ' dBm' : '— dBm');
             liveSet('live-now', st.now != null ? st.now : '—');
             liveSet('live-floor', st.floor != null ? st.floor : '—');
             liveSet('live-peak', st.peak != null ? st.peak : '—');
             liveSet('live-spread', st.spread != null ? '+' + st.spread : '—');
+            liveSet('live-win-title', 'SIGNAL.EXE   60 s   ADVERTS ' + (st.rate || 0) + '/s');
             const wordEl = document.getElementById('live-word');
             if (wordEl) { wordEl.textContent = word[0]; wordEl.className = 'live-word ' + (st.state || 'waiting'); }
             let sub = word[1];
@@ -3811,15 +3834,14 @@ HTML_TEMPLATE = """
             if (trace) trace.innerHTML = liveTrace(data.samples || [], st);
             const list = document.getElementById('live-paths');
             if (list) {
-                const paths = data.paths || [];
-                let html = paths.length ? '<span class="h">PATH</span><span class="h num">DBM</span><span class="h num wide">RATE</span><span class="h">SIGNAL</span><span class="h num wide">LAST</span>' : '';
+                let html = paths.length ? '<span class="h first">Paths ' + paths.length + '</span><span class="h num">dBm</span><span class="h num wide">Rate</span><span class="h">Signal</span><span class="h num wide">Q</span>' : '';
                 paths.forEach(p => {
                     const stale = p.seconds_ago > 15 ? ' stale' : '';
-                    html += '<span class="nm' + stale + '" title="' + escapeHtml(p.ear || p.label) + '">' + escapeHtml(p.label) + '</span>' +
+                    html += '<span class="nm' + stale + '" title="' + escapeHtml((p.ear || p.label) + (stale ? ' (last heard ' + Math.round(p.seconds_ago) + ' s ago)' : '')) + '">' + escapeHtml(p.label) + '</span>' +
                         '<span class="num' + stale + '">' + p.rssi + '</span>' +
                         '<span class="num wide' + stale + '">' + p.rate + '/s</span>' +
                         liveBar(p.rssi, st.median) +
-                        '<span class="num wide' + stale + '">' + (p.seconds_ago < 1 ? 'now' : Math.round(p.seconds_ago) + 's') + '</span>';
+                        '<span class="num wide' + stale + '" title="signal quality 0-99">' + liveQuality(p.rssi) + '</span>';
                 });
                 list.innerHTML = html;
             }
@@ -7104,49 +7126,60 @@ LIVE_TEMPLATE = """
         }
 
         /* Device Details > Live: NOW / FLOOR / PEAK / SPREAD tiles, a 60 s
-           trace and one row per radio path (livesignal.py). Layout idea
-           from SquachWatch-CYD's sensing screen. */
-        .live-panel { border: 1px solid var(--border-color); border-radius: 8px; padding: 0.6rem 0.7rem; background: var(--bg-tertiary); }
-        .live-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; font-family: var(--font-mono, monospace); font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
+           trace in a little OS window, a headline state and one row per
+           radio path (livesignal.py). Look after SquachWatch-CYD's sensing
+           screen (ideas only). */
+        .live-panel { --live-hot: #ec4899; margin: 0 0 1rem; border: 1px solid var(--border-color); border-radius: 8px; padding: 0.6rem 0.7rem 0.7rem; background: var(--bg-tertiary); }
+        .live-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; font-family: var(--font-mono, monospace); font-size: 0.74rem; letter-spacing: 0.04em; color: var(--text-secondary); margin-bottom: 0.55rem; text-transform: uppercase; }
         .live-head .live-on { color: var(--accent-green); font-weight: 700; }
-        .live-head .live-on::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; margin-right: 0.35rem; vertical-align: 0.05rem; }
+        .live-head .live-on::before, .live-head .live-off::before { content: ''; display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: currentColor; margin-right: 0.4rem; vertical-align: 0.02rem; }
+        .live-head .live-on::before { box-shadow: 0 0 6px currentColor; }
         .live-head .live-off { color: var(--text-muted); font-weight: 700; }
-        .live-head .live-dbm { margin-left: auto; color: var(--text-primary); }
-        .live-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; margin-bottom: 0.5rem; }
-        .live-tile { border: 1px solid var(--border-color); border-radius: 6px; padding: 0.25rem 0.4rem; text-align: center; background: var(--bg-secondary, var(--bg-panel)); }
-        .live-tile .k { font-size: 0.58rem; letter-spacing: 0.08em; color: var(--text-muted); }
-        .live-tile .v { font-family: var(--font-mono, monospace); font-size: 1.35rem; font-weight: 700; line-height: 1.15; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+        .live-head .live-dbm { margin-left: auto; color: var(--text-primary); font-weight: 700; }
+        .live-top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.45rem; margin-bottom: 0.5rem; }
+        .live-tile { border: 2px solid var(--border-color); border-radius: 3px; padding: 0.2rem 0.4rem 0.3rem; text-align: center; background: var(--bg-primary); position: relative; }
+        .live-tile::after { content: ''; position: absolute; top: -2px; right: -2px; width: 0.45rem; height: 0.45rem; border-top: 2px solid var(--text-muted); border-right: 2px solid var(--text-muted); }
+        .live-tile .k { font-family: var(--font-mono, monospace); font-size: 0.62rem; letter-spacing: 0.1em; color: var(--text-secondary); }
+        .live-tile .v { font-family: var(--font-mono, monospace); font-size: 1.9rem; font-weight: 800; line-height: 1.05; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+        .live-tile.floor .v { color: var(--accent-blue); }
         .live-tile.peak .v { color: var(--accent-amber); }
         .live-tile.spread .v { color: var(--accent-green); }
-        .live-trace { height: 110px; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; background: var(--bg-secondary, var(--bg-panel)); }
+        .live-win { border: 2px solid var(--border-color); border-radius: 3px; background: var(--bg-primary); overflow: hidden; }
+        .live-win-title { display: flex; justify-content: space-between; align-items: center; padding: 0.1rem 0.4rem; font-family: var(--font-mono, monospace); font-size: 0.62rem; letter-spacing: 0.06em; color: var(--bg-primary); background: linear-gradient(90deg, var(--accent-blue), var(--live-hot)); }
+        .live-win-title::after { content: ''; width: 0.5rem; height: 0.5rem; border: 1.5px solid var(--bg-primary); }
+        .live-trace { height: 150px; }
         .live-trace svg { width: 100%; height: 100%; display: block; }
-        .live-trace .ln { fill: none; stroke: var(--accent-blue); stroke-width: 1.6; }
+        .live-trace .ln { fill: none; stroke: var(--accent-blue); stroke-width: 2; }
         .live-trace .fill { fill: url(#liveHatch); stroke: none; }
-        .live-trace .hatch { stroke: var(--accent-blue); stroke-width: 1; opacity: 0.35; }
-        .live-trace .med { stroke: var(--accent-amber); stroke-width: 1; stroke-dasharray: 4 3; }
+        .live-trace .hatch { stroke: var(--live-hot); stroke-width: 1.2; opacity: 0.55; }
+        .live-trace .med { stroke: var(--accent-amber); stroke-width: 1.5; stroke-dasharray: 5 4; }
         .live-trace .grid { stroke: var(--border-color); stroke-width: 1; }
-        .live-trace .lbl { fill: var(--text-muted); font-size: 9px; font-family: monospace; }
-        .live-trace .medlbl { fill: var(--accent-amber); font-size: 9px; font-family: monospace; }
-        .live-trace .pt { fill: var(--accent-blue); }
-        .live-banner { display: flex; align-items: baseline; gap: 0.75rem; margin: 0.5rem 0; padding: 0.35rem 0.6rem; border: 1px solid var(--border-color); border-radius: 6px; }
-        .live-word { font-weight: 800; font-style: italic; letter-spacing: 0.04em; font-size: 1.05rem; color: var(--text-primary); }
-        .live-word.closer, .live-word.moving { color: var(--accent-red); }
+        .live-trace .lbl { fill: var(--text-muted); font-size: 10px; font-family: monospace; }
+        .live-trace .medlbl { fill: var(--accent-amber); font-size: 10px; font-family: monospace; font-weight: 700; }
+        .live-trace .pk { fill: none; stroke: var(--text-primary); stroke-width: 1.3; }
+        .live-trace .valbox { fill: var(--bg-primary); stroke: var(--live-hot); stroke-width: 1.5; }
+        .live-trace .valtxt { fill: var(--text-primary); font-size: 13px; font-weight: 800; font-family: monospace; }
+        .live-banner { display: flex; align-items: center; gap: 0.9rem; margin: 0.5rem 0; padding: 0.35rem 0.75rem; border: 2px solid var(--border-color); border-radius: 3px; background: var(--bg-primary); }
+        .live-word { font-family: Impact, 'Arial Narrow Bold', 'Bebas Neue', sans-serif; font-style: italic; font-weight: 900; letter-spacing: 0.03em; font-size: 1.75rem; line-height: 1; color: var(--text-primary); text-transform: uppercase; }
+        .live-word.closer, .live-word.moving { color: var(--live-hot); }
         .live-word.further { color: var(--accent-amber); }
         .live-word.quiet, .live-word.waiting { color: var(--text-muted); }
-        .live-sub { font-size: 0.75rem; color: var(--text-secondary); }
-        .live-paths { display: grid; grid-template-columns: minmax(6rem, 1.4fr) max-content max-content minmax(6rem, 2fr) max-content; gap: 0.25rem 0.7rem; align-items: center; font-family: var(--font-mono, monospace); font-size: 0.72rem; }
-        .live-paths .h { font-size: 0.58rem; letter-spacing: 0.08em; color: var(--text-muted); }
-        .live-paths .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
-        .live-paths .num { text-align: right; font-variant-numeric: tabular-nums; }
-        .live-paths .stale { color: var(--text-muted); }
-        .live-bar { display: flex; gap: 2px; position: relative; height: 0.7rem; }
-        .live-bar i { flex: 1; background: var(--border-color); border-radius: 1px; }
-        .live-bar i.on { background: var(--accent-blue); }
-        .live-bar i.hot { background: var(--accent-red); }
-        .live-bar b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--accent-amber); }
+        .live-sub { font-family: var(--font-mono, monospace); font-size: 0.85rem; color: var(--text-secondary); }
+        .live-paths { display: grid; grid-template-columns: minmax(6rem, 1.3fr) max-content max-content minmax(8rem, 2.4fr) max-content; gap: 0.3rem 0.8rem; align-items: center; font-family: var(--font-mono, monospace); font-size: 0.82rem; }
+        .live-paths .h { font-size: 0.66rem; letter-spacing: 0.08em; color: var(--text-secondary); text-transform: uppercase; }
+        .live-paths .h.first { background: var(--accent-blue); color: var(--bg-primary); padding: 0 0.35rem; border-radius: 2px; }
+        .live-paths .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); text-transform: uppercase; border-left: 3px solid var(--accent-blue); padding-left: 0.35rem; }
+        .live-paths .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+        .live-paths .stale, .live-paths .nm.stale { color: var(--text-muted); border-left-color: var(--border-color); }
+        .live-bar { display: flex; gap: 2px; position: relative; height: 0.85rem; }
+        .live-bar i { flex: 1; background: var(--border-color); border-radius: 1px; opacity: 0.6; }
+        .live-bar i.lo { background: var(--accent-blue); opacity: 1; }
+        .live-bar i.hi { background: var(--live-hot); opacity: 1; }
+        .live-bar b { position: absolute; top: -3px; bottom: -3px; width: 3px; background: var(--accent-amber); border-radius: 1px; }
         @media (max-width: 600px) {
-            .live-tiles { grid-template-columns: repeat(2, 1fr); }
-            .live-paths { grid-template-columns: minmax(5rem, 1fr) max-content minmax(4rem, 1.5fr); }
+            .live-top { grid-template-columns: repeat(2, 1fr); }
+            .live-tile .v { font-size: 1.5rem; }
+            .live-paths { grid-template-columns: minmax(5rem, 1fr) max-content minmax(5rem, 1.6fr); }
             .live-paths .wide { display: none; }
         }
 
@@ -9264,7 +9297,19 @@ LIVE_TEMPLATE = """
             const scanBtn = document.getElementById('scan-unit-btn');
             if (scanBtn) { scanBtn.disabled = false; scanBtn.textContent = 'Scan Unit'; }
 
-            content.innerHTML = '<div class="detail-grid">' +
+            content.innerHTML = '<div class="live-panel" id="live-panel">' +
+                '<div class="live-head"><span class="live-off" id="live-state">Live</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
+                '<div class="live-top">' +
+                '<div class="live-tile"><div class="k">NOW</div><div class="v" id="live-now">—</div></div>' +
+                '<div class="live-tile floor"><div class="k">FLOOR</div><div class="v" id="live-floor">—</div></div>' +
+                '<div class="live-tile peak"><div class="k">PEAK</div><div class="v" id="live-peak">—</div></div>' +
+                '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
+                '</div>' +
+                '<div class="live-win"><div class="live-win-title" id="live-win-title">SIGNAL.EXE  60 s</div><div class="live-trace" id="live-trace"></div></div>' +
+                '<div class="live-banner"><span class="live-word waiting" id="live-word">Listening</span><span class="live-sub" id="live-sub">waiting for the first advert</span></div>' +
+                '<div class="live-paths" id="live-paths"></div>' +
+                '</div>' +
+                '<div class="detail-grid">' +
                 '<div class="detail-item"><div class="detail-label">Address</div><div class="detail-value mono" style="font-size:' + (isMacOSUUID(d.mac) ? '0.65rem' : '0.85rem') + '; word-break: break-all;">' + obfuscateMAC(d.mac) + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Identifier' + (d.identity_mac_count > 1 ? ' <span class="identity-badge" title="' + d.identity_mac_count + ' MAC addresses clustered as one device (rotation)' + (d.identity_link_method ? ' · linked by ' + d.identity_link_method : '') + '">×' + d.identity_mac_count + '</span>' : '') + '</div><input class="form-input" id="device-identifier" value="' + escapeHtml(d.friendly_name || '') + '" placeholder="No identifier -- set manually" style="font-size: 0.85rem;" onchange="setDeviceName(\\'' + d.mac + '\\', this.value)"></div>' +
                 (d.name_conflict_at ? '<div class="detail-item full" style="border-color: var(--accent-red, #dc2626);"><div class="detail-label" style="color: var(--accent-red, #dc2626);">⚠ Possible Spoofing</div><div class="detail-value">This MAC previously advertised a different name. Now seen as: "' + escapeHtml(d.name_conflict_name || '') + '" (at ' + new Date(d.name_conflict_at).toLocaleString() + ')</div></div>' : '') +
@@ -9291,18 +9336,6 @@ LIVE_TEMPLATE = """
                 '<div class="heatmap-section" id="scan-unit-section" hidden>' +
                 '<div class="heatmap-title">Scan Unit Result</div>' +
                 '<div id="scan-unit-result" style="font-size: 0.75rem; font-family: monospace; white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow-y: auto;"></div>' +
-                '</div>' +
-                '<div class="heatmap-section live-panel" id="live-panel">' +
-                '<div class="live-head"><span class="live-off" id="live-state">LIVE</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
-                '<div class="live-tiles">' +
-                '<div class="live-tile"><div class="k">NOW</div><div class="v" id="live-now">—</div></div>' +
-                '<div class="live-tile"><div class="k">FLOOR</div><div class="v" id="live-floor">—</div></div>' +
-                '<div class="live-tile peak"><div class="k">PEAK</div><div class="v" id="live-peak">—</div></div>' +
-                '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
-                '</div>' +
-                '<div class="live-trace" id="live-trace"></div>' +
-                '<div class="live-banner"><span class="live-word waiting" id="live-word">LISTENING</span><span class="live-sub" id="live-sub">recording starts now</span></div>' +
-                '<div class="live-paths" id="live-paths"></div>' +
                 '</div>' +
                 '<div class="heatmap-cols">' +
                 '<div class="heatmap-col">' +
@@ -9995,49 +10028,59 @@ LIVE_TEMPLATE = """
         // Device Details > Live (see /api/device/{mac}/live, livesignal.py):
         // every advertisement/frame of the last 60 s, per radio path.
         const LIVE_WORDS = {
-            steady: ['STEADY', 'signal holding'], closer: ['CLOSER', 'signal rising'],
-            further: ['FURTHER', 'signal falling'], moving: ['MOVING', 'signal jumping around'],
-            quiet: ['QUIET', 'nothing heard'], waiting: ['LISTENING', 'recording starts now']
+            steady: ['Steady', 'holding still'], closer: ['Closer', 'signal is rising'],
+            further: ['Further', 'signal is falling'], moving: ['Moving', 'signal is jumping around'],
+            quiet: ['Quiet', 'nothing heard'], waiting: ['Listening', 'waiting for the first advert']
         };
         function liveSet(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+        function liveQuality(rssi) { return Math.max(0, Math.min(99, Math.round((rssi + 100) / 70 * 100))); }
         function liveBar(rssi, median) {
-            const lo = -100, hi = -30, n = 20;
-            const frac = Math.max(0, Math.min(1, (rssi - lo) / (hi - lo)));
-            const on = Math.round(frac * n);
+            const lo = -100, hi = -30, n = 24;
+            const frac = v => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+            const on = Math.round(frac(rssi) * n);
+            const mid = median != null ? Math.round(frac(median) * n) : n;
             let html = '<span class="live-bar">';
-            for (let i = 0; i < n; i++) html += '<i class="' + (i < on ? (i >= n * 0.75 ? 'hot' : 'on') : '') + '"></i>';
-            if (median != null) {
-                const m = Math.max(0, Math.min(1, (median - lo) / (hi - lo)));
-                html += '<b style="left: calc(' + (m * 100).toFixed(1) + '% - 1px);" title="median"></b>';
-            }
+            for (let i = 0; i < n; i++) html += '<i class="' + (i < on ? (i >= mid ? 'hi' : 'lo') : '') + '"></i>';
+            if (median != null) html += '<b style="left: calc(' + (frac(median) * 100).toFixed(1) + '% - 1px);" title="median"></b>';
             return html + '</span>';
         }
         function liveTrace(samples, st) {
-            const W = 600, H = 110, win = 60;
+            const W = 640, H = 150, win = 60, padR = 46;
             if (!samples.length) return '';
             const vals = samples.map(s => s[1]);
-            let lo = Math.min.apply(null, vals) - 4, hi = Math.max.apply(null, vals) + 4;
-            if (hi - lo < 16) { const mid = (hi + lo) / 2; lo = mid - 8; hi = mid + 8; }
-            const x = t => ((t + win) / win * W).toFixed(1);
-            const y = v => (H - 4 - (v - lo) / (hi - lo) * (H - 14)).toFixed(1);
+            let lo = Math.min.apply(null, vals) - 4, hi = Math.max.apply(null, vals) + 6;
+            if (hi - lo < 18) { const mid = (hi + lo) / 2; lo = mid - 9; hi = mid + 9; }
+            const x = t => ((t + win) / win * (W - padR)).toFixed(1);
+            const y = v => (H - 6 - (v - lo) / (hi - lo) * (H - 16)).toFixed(1);
             let d = '';
-            samples.forEach((s, i) => {
-                d += (i ? ' H' + x(s[0]) + ' V' + y(s[1]) : 'M' + x(s[0]) + ' ' + y(s[1]));
-            });
+            samples.forEach((s, i) => { d += (i ? ' H' + x(s[0]) + ' V' + y(s[1]) : 'M' + x(s[0]) + ' ' + y(s[1])); });
             const last = samples[samples.length - 1];
-            d += ' H' + x(Math.min(0, last[0] + 1));
+            d += ' H' + x(0);
             const area = d + ' V' + H + ' H' + x(samples[0][0]) + ' Z';
             let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-                '<defs><pattern id="liveHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>';
+                '<defs><pattern id="liveHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="7"/></pattern></defs>';
             [-45, -30, -15].forEach(t => {
-                svg += '<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="0" y2="' + H + '"/><text class="lbl" x="' + (Number(x(t)) + 3) + '" y="' + (H - 4) + '">' + t + 's</text>';
+                svg += '<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="0" y2="' + H + '"/><text class="lbl" x="' + (Number(x(t)) + 3) + '" y="' + (H - 5) + '">' + t + 's</text>';
             });
-            svg += '<path class="fill" d="' + area + '"/><path class="ln" d="' + d + '" vector-effect="non-scaling-stroke"/>';
+            svg += '<path class="fill" d="' + area + '"/>';
             if (st.median != null) {
-                svg += '<line class="med" x1="0" x2="' + W + '" y1="' + y(st.median) + '" y2="' + y(st.median) + '" vector-effect="non-scaling-stroke"/>' +
-                    '<text class="medlbl" x="4" y="' + (Number(y(st.median)) - 3) + '">MEDIAN ' + Math.round(st.median) + '</text>';
+                const my = y(st.median);
+                svg += '<line class="med" x1="0" x2="' + (W - padR) + '" y1="' + my + '" y2="' + my + '"/>' +
+                    '<text class="medlbl" x="5" y="' + (Number(my) - 4) + '">MEDIAN ' + Math.round(st.median) + '</text>';
             }
-            if (samples.length <= 240) samples.forEach(s => { svg += '<circle class="pt" cx="' + x(s[0]) + '" cy="' + y(s[1]) + '" r="1.6"/>'; });
+            svg += '<path class="ln" d="' + d + '"/>';
+            // diamonds on the peaks that stand out above the median
+            const minRise = 3;
+            for (let i = 1; i < samples.length - 1; i++) {
+                const v = samples[i][1];
+                if (v > samples[i - 1][1] && v >= samples[i + 1][1] && st.median != null && v >= st.median + minRise) {
+                    const cx = Number(x(samples[i][0])), cy = Number(y(v)) - 6;
+                    svg += '<path class="pk" d="M' + cx + ' ' + (cy - 4) + ' L' + (cx + 4) + ' ' + cy + ' L' + cx + ' ' + (cy + 4) + ' L' + (cx - 4) + ' ' + cy + ' Z"/>';
+                }
+            }
+            const vy = Math.max(12, Math.min(H - 12, Number(y(last[1]))));
+            svg += '<rect class="valbox" x="' + (W - padR + 4) + '" y="' + (vy - 11) + '" width="' + (padR - 8) + '" height="22" rx="2"/>' +
+                '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(last[1]) + '</text>';
             return svg + '</svg>';
         }
         async function fetchAndRenderLive(mac) {
@@ -10050,19 +10093,21 @@ LIVE_TEMPLATE = """
             } catch (e) { return; }
             if (mac !== currentDeviceMac) return;
             const st = data.stats || {};
+            const paths = data.paths || [];
             const word = LIVE_WORDS[st.state] || LIVE_WORDS.waiting;
             const live = st.state && st.state !== 'quiet' && st.state !== 'waiting';
             const stateEl = document.getElementById('live-state');
             if (stateEl) stateEl.className = live ? 'live-on' : 'live-off';
-            const radios = Array.from(new Set((data.paths || []).map(p => p.path.startsWith('ear:') ? 'ears' : p.path)));
-            liveSet('live-radio', radios.length ? radios.map(r => ({ble: 'Bluetooth', wifi: 'Wi-Fi', rf: 'RTL-SDR', ears: 'remote ears'})[r] || r).join(' + ') : 'listening');
+            const radios = Array.from(new Set(paths.map(p => p.path.startsWith('ear:') ? 'ears' : p.path)));
+            liveSet('live-radio', radios.length ? radios.map(r => ({ble: 'Bluetooth', wifi: 'Wi-Fi', rf: 'RTL-SDR', ears: 'Remote ears'})[r] || r).join(' + ') : 'listening');
             liveSet('live-rate', (st.rate || 0) + '/s');
-            liveSet('live-npaths', (data.paths || []).length ? (data.paths.length + (data.paths.length === 1 ? ' PATH' : ' PATHS')) : '');
+            liveSet('live-npaths', paths.length ? (paths.length + (paths.length === 1 ? ' path' : ' paths')) : '');
             liveSet('live-dbm', st.now != null ? st.now + ' dBm' : '— dBm');
             liveSet('live-now', st.now != null ? st.now : '—');
             liveSet('live-floor', st.floor != null ? st.floor : '—');
             liveSet('live-peak', st.peak != null ? st.peak : '—');
             liveSet('live-spread', st.spread != null ? '+' + st.spread : '—');
+            liveSet('live-win-title', 'SIGNAL.EXE   60 s   ADVERTS ' + (st.rate || 0) + '/s');
             const wordEl = document.getElementById('live-word');
             if (wordEl) { wordEl.textContent = word[0]; wordEl.className = 'live-word ' + (st.state || 'waiting'); }
             let sub = word[1];
@@ -10072,15 +10117,14 @@ LIVE_TEMPLATE = """
             if (trace) trace.innerHTML = liveTrace(data.samples || [], st);
             const list = document.getElementById('live-paths');
             if (list) {
-                const paths = data.paths || [];
-                let html = paths.length ? '<span class="h">PATH</span><span class="h num">DBM</span><span class="h num wide">RATE</span><span class="h">SIGNAL</span><span class="h num wide">LAST</span>' : '';
+                let html = paths.length ? '<span class="h first">Paths ' + paths.length + '</span><span class="h num">dBm</span><span class="h num wide">Rate</span><span class="h">Signal</span><span class="h num wide">Q</span>' : '';
                 paths.forEach(p => {
                     const stale = p.seconds_ago > 15 ? ' stale' : '';
-                    html += '<span class="nm' + stale + '" title="' + escapeHtml(p.ear || p.label) + '">' + escapeHtml(p.label) + '</span>' +
+                    html += '<span class="nm' + stale + '" title="' + escapeHtml((p.ear || p.label) + (stale ? ' (last heard ' + Math.round(p.seconds_ago) + ' s ago)' : '')) + '">' + escapeHtml(p.label) + '</span>' +
                         '<span class="num' + stale + '">' + p.rssi + '</span>' +
                         '<span class="num wide' + stale + '">' + p.rate + '/s</span>' +
                         liveBar(p.rssi, st.median) +
-                        '<span class="num wide' + stale + '">' + (p.seconds_ago < 1 ? 'now' : Math.round(p.seconds_ago) + 's') + '</span>';
+                        '<span class="num wide' + stale + '" title="signal quality 0-99">' + liveQuality(p.rssi) + '</span>';
                 });
                 list.innerHTML = html;
             }

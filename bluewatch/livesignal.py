@@ -2,9 +2,9 @@
 Details: every advertisement or frame heard from it, per radio path (this
 unit's Bluetooth, Wi-Fi ears, the RTL-SDR, each remote ear listener).
 
-Nothing is kept for devices nobody is looking at: the panel asks to watch
-a device while it is open, and only watched devices get their samples
-recorded. All in memory, gone on restart.
+Every device heard keeps its last minute or so (a short ring per path),
+so the panel is full the moment it opens; a device not heard for a while
+is dropped. All in memory, gone on restart.
 
 Layout idea (NOW / FLOOR / PEAK tiles, a 60 s trace with a threshold line,
 a list of radio paths with dBm, rate and a bar) from SquachWatch-CYD's
@@ -22,7 +22,9 @@ WATCH_SECONDS = 90.0     # a watch lapses this long after the panel's last poll
 WINDOW_SECONDS = 60.0
 RATE_SECONDS = 10.0
 QUIET_SECONDS = 15.0
-MAX_SAMPLES = 1500       # per path
+MAX_SAMPLES = 400        # per path
+KEEP_SECONDS = WINDOW_SECONDS + 15  # a device unheard this long is dropped
+PRUNE_EVERY = 5000       # notes between prunes
 MOVING_STD_DB = 5.0
 TREND_DB = 4.0
 
@@ -31,27 +33,34 @@ class LiveSignal:
     def __init__(self) -> None:
         self._watch: dict[str, float] = {}                       # MAC -> watch expiry
         self._paths: dict[str, dict[str, deque]] = {}            # MAC -> path -> (t, rssi)
+        self._notes = 0
 
     def watch(self, mac: str, now: Optional[float] = None) -> None:
         now = time.monotonic() if now is None else now
         mac = mac.upper()
         self._watch[mac] = now + WATCH_SECONDS
-        self._paths.setdefault(mac, {})
         for m in [m for m, until in self._watch.items() if until < now]:
             del self._watch[m]
-            self._paths.pop(m, None)
 
     def note(self, mac: str, rssi, path: str, at: Optional[float] = None) -> None:
-        """Called for every advertisement/frame; cheap when not watched."""
-        if rssi is None or not self._watch:
+        """Called for every advertisement/frame heard."""
+        if rssi is None:
             return
-        paths = self._paths.get(mac.upper())
-        if paths is None:
-            return
+        at = time.monotonic() if at is None else at
+        paths = self._paths.setdefault(mac.upper(), {})
         ring = paths.get(path)
         if ring is None:
             ring = paths[path] = deque(maxlen=MAX_SAMPLES)
-        ring.append((time.monotonic() if at is None else at, float(rssi)))
+        ring.append((at, float(rssi)))
+        self._notes += 1
+        if self._notes >= PRUNE_EVERY:
+            self._notes = 0
+            self.prune(at)
+
+    def prune(self, now: float) -> None:
+        for mac in [m for m, paths in self._paths.items()
+                    if m not in self._watch and all(not r or now - r[-1][0] > KEEP_SECONDS for r in paths.values())]:
+            del self._paths[mac]
 
     def snapshot(self, mac: str, now: Optional[float] = None) -> dict:
         now = time.monotonic() if now is None else now
