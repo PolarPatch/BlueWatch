@@ -15,7 +15,7 @@ from typing import Optional
 
 import aiohttp
 
-from . import active_scan, crowd, db, ears, rfband, timefmt, wifi, wifi_sniffer, wigle, __version__
+from . import active_scan, crowd, db, ears, livesignal, rfband, timefmt, wifi, wifi_sniffer, wigle, __version__
 from .classifier import CLASSIFIER_VERSION, is_randomized_mac
 from .config import DATA_DIR, SCAN_INTERVAL, SOCKET_PATH, METRICS_PORT, WEB_PORT, WIFI_IFACE, WIFI_PCAP
 from .scanner import BluetoothScanner, ScannedDevice, list_adapters
@@ -352,6 +352,7 @@ class BlueWatchDaemon:
                     hit, event = watch.feed(frame, ts)
                     if hit is not None:
                         pending[hit.mac] = hit
+                        livesignal.LIVE.note(hit.mac, hit.rssi, "wifi")
                     if event is not None:
                         wifi_sniffer.note_event(event)
                         await self._notifications.on_wifi_event(event)
@@ -645,6 +646,7 @@ class BlueWatchDaemon:
             if scanner is not None:
                 try:
                     for device in await scanner.scan():
+                        livesignal.LIVE.note(device.key, device.rssi, "rf")
                         try:
                             await db.log_rf_event(
                                 model=device.model,

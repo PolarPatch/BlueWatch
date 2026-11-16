@@ -16,7 +16,7 @@ from typing import Optional
 
 from aiohttp import web
 
-from .. import archive, crowd, db, ears, rfband, rpa, timefmt, __version__
+from .. import archive, crowd, db, ears, livesignal, rfband, rpa, timefmt, __version__
 from ..classifier import classify_device, get_type_icon, get_type_label, get_all_types, is_randomized_mac, is_macos_uuid, is_mdns_key, get_uuid_names, surveillance_evidence
 from ..config import NTFY_SERVER
 from ..patterns import generate_hourly_heatmap, generate_daily_heatmap
@@ -209,6 +209,7 @@ class WebServer:
         self.app.router.add_delete("/api/scan-unit/batch", self.api_scan_batch_cancel)
         self.app.router.add_get("/api/device/{mac}/rssi", self.api_device_rssi)
         self.app.router.add_get("/api/device/{mac}/live-signal", self.api_device_live_signal)
+        self.app.router.add_get("/api/device/{mac}/live", self.api_device_live)
         self.app.router.add_get("/api/devices/priority", self.api_priority_devices)
         self.app.router.add_post("/api/priority/alerts/dismiss-all", self.api_dismiss_all_alerts)
         self.app.router.add_post("/api/priority/alerts/{alert_id}/dismiss", self.api_dismiss_alert)
@@ -1193,6 +1194,27 @@ class WebServer:
 
         rssi_history = await db.get_rssi_history(mac, days)
         return json_response({"mac": mac, "rssi_history": rssi_history})
+
+    async def api_device_live(self, request: web.Request) -> web.Response:
+        """Every advertisement/frame heard from this device in the last 60 s,
+        per radio path, while Device Details is open (livesignal.py). The
+        first call starts recording, so the panel fills from then on."""
+        mac = request.match_info["mac"].upper()
+        livesignal.LIVE.watch(mac)
+        snap = livesignal.LIVE.snapshot(mac)
+        names = None
+        for p in snap["paths"]:
+            if p["path"].startswith("ear:"):
+                if names is None:
+                    names = {row["id"]: row["name"] for row in await db.list_ears()}
+                _, ear_id, listener = p["path"].split(":", 2)
+                ear = names.get(int(ear_id), "ear") if ear_id.isdigit() else "ear"
+                p["label"] = listener if listener and listener != ear else ear
+                p["ear"] = ear
+            else:
+                p["label"] = {"ble": "This unit (Bluetooth)", "wifi": "This unit (Wi-Fi ears)",
+                              "rf": "This unit (RTL-SDR)"}.get(p["path"], p["path"])
+        return json_response(snap)
 
     async def api_device_live_signal(self, request: web.Request) -> web.Response:
         """Live signal-strength snapshot for the Device Details modal --

@@ -886,6 +886,53 @@ HTML_TEMPLATE = """
             margin-top: 1rem;
         }
 
+        /* Device Details > Live: NOW / FLOOR / PEAK / SPREAD tiles, a 60 s
+           trace and one row per radio path (livesignal.py). Layout idea
+           from SquachWatch-CYD's sensing screen. */
+        .live-panel { border: 1px solid var(--border-color); border-radius: 8px; padding: 0.6rem 0.7rem; background: var(--bg-tertiary); }
+        .live-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; font-family: var(--font-mono, monospace); font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
+        .live-head .live-on { color: var(--accent-green); font-weight: 700; }
+        .live-head .live-on::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; margin-right: 0.35rem; vertical-align: 0.05rem; }
+        .live-head .live-off { color: var(--text-muted); font-weight: 700; }
+        .live-head .live-dbm { margin-left: auto; color: var(--text-primary); }
+        .live-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; margin-bottom: 0.5rem; }
+        .live-tile { border: 1px solid var(--border-color); border-radius: 6px; padding: 0.25rem 0.4rem; text-align: center; background: var(--bg-secondary, var(--bg-panel)); }
+        .live-tile .k { font-size: 0.58rem; letter-spacing: 0.08em; color: var(--text-muted); }
+        .live-tile .v { font-family: var(--font-mono, monospace); font-size: 1.35rem; font-weight: 700; line-height: 1.15; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+        .live-tile.peak .v { color: var(--accent-amber); }
+        .live-tile.spread .v { color: var(--accent-green); }
+        .live-trace { height: 110px; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; background: var(--bg-secondary, var(--bg-panel)); }
+        .live-trace svg { width: 100%; height: 100%; display: block; }
+        .live-trace .ln { fill: none; stroke: var(--accent-blue); stroke-width: 1.6; }
+        .live-trace .fill { fill: url(#liveHatch); stroke: none; }
+        .live-trace .hatch { stroke: var(--accent-blue); stroke-width: 1; opacity: 0.35; }
+        .live-trace .med { stroke: var(--accent-amber); stroke-width: 1; stroke-dasharray: 4 3; }
+        .live-trace .grid { stroke: var(--border-color); stroke-width: 1; }
+        .live-trace .lbl { fill: var(--text-muted); font-size: 9px; font-family: monospace; }
+        .live-trace .medlbl { fill: var(--accent-amber); font-size: 9px; font-family: monospace; }
+        .live-trace .pt { fill: var(--accent-blue); }
+        .live-banner { display: flex; align-items: baseline; gap: 0.75rem; margin: 0.5rem 0; padding: 0.35rem 0.6rem; border: 1px solid var(--border-color); border-radius: 6px; }
+        .live-word { font-weight: 800; font-style: italic; letter-spacing: 0.04em; font-size: 1.05rem; color: var(--text-primary); }
+        .live-word.closer, .live-word.moving { color: var(--accent-red); }
+        .live-word.further { color: var(--accent-amber); }
+        .live-word.quiet, .live-word.waiting { color: var(--text-muted); }
+        .live-sub { font-size: 0.75rem; color: var(--text-secondary); }
+        .live-paths { display: grid; grid-template-columns: minmax(6rem, 1.4fr) max-content max-content minmax(6rem, 2fr) max-content; gap: 0.25rem 0.7rem; align-items: center; font-family: var(--font-mono, monospace); font-size: 0.72rem; }
+        .live-paths .h { font-size: 0.58rem; letter-spacing: 0.08em; color: var(--text-muted); }
+        .live-paths .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+        .live-paths .num { text-align: right; font-variant-numeric: tabular-nums; }
+        .live-paths .stale { color: var(--text-muted); }
+        .live-bar { display: flex; gap: 2px; position: relative; height: 0.7rem; }
+        .live-bar i { flex: 1; background: var(--border-color); border-radius: 1px; }
+        .live-bar i.on { background: var(--accent-blue); }
+        .live-bar i.hot { background: var(--accent-red); }
+        .live-bar b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--accent-amber); }
+        @media (max-width: 600px) {
+            .live-tiles { grid-template-columns: repeat(2, 1fr); }
+            .live-paths { grid-template-columns: minmax(5rem, 1fr) max-content minmax(4rem, 1.5fr); }
+            .live-paths .wide { display: none; }
+        }
+
         .heatmap-title {
             font-size: 0.65rem;
 
@@ -2984,6 +3031,18 @@ HTML_TEMPLATE = """
                 '<div class="heatmap-title">Scan Unit Result</div>' +
                 '<div id="scan-unit-result" style="font-size: 0.75rem; font-family: monospace; white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow-y: auto;"></div>' +
                 '</div>' +
+                '<div class="heatmap-section live-panel" id="live-panel">' +
+                '<div class="live-head"><span class="live-off" id="live-state">LIVE</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
+                '<div class="live-tiles">' +
+                '<div class="live-tile"><div class="k">NOW</div><div class="v" id="live-now">—</div></div>' +
+                '<div class="live-tile"><div class="k">FLOOR</div><div class="v" id="live-floor">—</div></div>' +
+                '<div class="live-tile peak"><div class="k">PEAK</div><div class="v" id="live-peak">—</div></div>' +
+                '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
+                '</div>' +
+                '<div class="live-trace" id="live-trace"></div>' +
+                '<div class="live-banner"><span class="live-word waiting" id="live-word">LISTENING</span><span class="live-sub" id="live-sub">recording starts now</span></div>' +
+                '<div class="live-paths" id="live-paths"></div>' +
+                '</div>' +
                 '<div class="heatmap-cols">' +
                 '<div class="heatmap-col">' +
                 '<div class="heatmap-section" style="order:1;" id="live-signal-section">' +
@@ -3610,11 +3669,13 @@ HTML_TEMPLATE = """
         function startLiveSignalPolling(mac) {
             stopLiveSignalPolling();
             fetchAndRenderLiveSignal(mac);
+            fetchAndRenderLive(mac);
             fetchAndRenderEars(mac);
             let ticks = 0;
             liveSignalPollTimer = setInterval(function() {
                 if (mac !== currentDeviceMac) { stopLiveSignalPolling(); return; }
                 fetchAndRenderLiveSignal(mac);
+                fetchAndRenderLive(mac);
                 if (++ticks % 3 === 0) fetchAndRenderEars(mac);
             }, LIVE_SIGNAL_POLL_MS);
         }
@@ -3668,6 +3729,100 @@ HTML_TEMPLATE = """
             }
             el.innerHTML = html;
             item.hidden = false;
+        }
+
+        // Device Details > Live (see /api/device/{mac}/live, livesignal.py):
+        // every advertisement/frame of the last 60 s, per radio path.
+        const LIVE_WORDS = {
+            steady: ['STEADY', 'signal holding'], closer: ['CLOSER', 'signal rising'],
+            further: ['FURTHER', 'signal falling'], moving: ['MOVING', 'signal jumping around'],
+            quiet: ['QUIET', 'nothing heard'], waiting: ['LISTENING', 'recording starts now']
+        };
+        function liveSet(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+        function liveBar(rssi, median) {
+            const lo = -100, hi = -30, n = 20;
+            const frac = Math.max(0, Math.min(1, (rssi - lo) / (hi - lo)));
+            const on = Math.round(frac * n);
+            let html = '<span class="live-bar">';
+            for (let i = 0; i < n; i++) html += '<i class="' + (i < on ? (i >= n * 0.75 ? 'hot' : 'on') : '') + '"></i>';
+            if (median != null) {
+                const m = Math.max(0, Math.min(1, (median - lo) / (hi - lo)));
+                html += '<b style="left: calc(' + (m * 100).toFixed(1) + '% - 1px);" title="median"></b>';
+            }
+            return html + '</span>';
+        }
+        function liveTrace(samples, st) {
+            const W = 600, H = 110, win = 60;
+            if (!samples.length) return '';
+            const vals = samples.map(s => s[1]);
+            let lo = Math.min.apply(null, vals) - 4, hi = Math.max.apply(null, vals) + 4;
+            if (hi - lo < 16) { const mid = (hi + lo) / 2; lo = mid - 8; hi = mid + 8; }
+            const x = t => ((t + win) / win * W).toFixed(1);
+            const y = v => (H - 4 - (v - lo) / (hi - lo) * (H - 14)).toFixed(1);
+            let d = '';
+            samples.forEach((s, i) => {
+                d += (i ? ' H' + x(s[0]) + ' V' + y(s[1]) : 'M' + x(s[0]) + ' ' + y(s[1]));
+            });
+            const last = samples[samples.length - 1];
+            d += ' H' + x(Math.min(0, last[0] + 1));
+            const area = d + ' V' + H + ' H' + x(samples[0][0]) + ' Z';
+            let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+                '<defs><pattern id="liveHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>';
+            [-45, -30, -15].forEach(t => {
+                svg += '<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="0" y2="' + H + '"/><text class="lbl" x="' + (Number(x(t)) + 3) + '" y="' + (H - 4) + '">' + t + 's</text>';
+            });
+            svg += '<path class="fill" d="' + area + '"/><path class="ln" d="' + d + '" vector-effect="non-scaling-stroke"/>';
+            if (st.median != null) {
+                svg += '<line class="med" x1="0" x2="' + W + '" y1="' + y(st.median) + '" y2="' + y(st.median) + '" vector-effect="non-scaling-stroke"/>' +
+                    '<text class="medlbl" x="4" y="' + (Number(y(st.median)) - 3) + '">MEDIAN ' + Math.round(st.median) + '</text>';
+            }
+            if (samples.length <= 240) samples.forEach(s => { svg += '<circle class="pt" cx="' + x(s[0]) + '" cy="' + y(s[1]) + '" r="1.6"/>'; });
+            return svg + '</svg>';
+        }
+        async function fetchAndRenderLive(mac) {
+            if (!document.getElementById('live-panel')) return;
+            let data;
+            try {
+                const r = await fetch('/api/device/' + encodeURIComponent(mac) + '/live');
+                if (!r.ok) return;
+                data = await r.json();
+            } catch (e) { return; }
+            if (mac !== currentDeviceMac) return;
+            const st = data.stats || {};
+            const word = LIVE_WORDS[st.state] || LIVE_WORDS.waiting;
+            const live = st.state && st.state !== 'quiet' && st.state !== 'waiting';
+            const stateEl = document.getElementById('live-state');
+            if (stateEl) stateEl.className = live ? 'live-on' : 'live-off';
+            const radios = Array.from(new Set((data.paths || []).map(p => p.path.startsWith('ear:') ? 'ears' : p.path)));
+            liveSet('live-radio', radios.length ? radios.map(r => ({ble: 'Bluetooth', wifi: 'Wi-Fi', rf: 'RTL-SDR', ears: 'remote ears'})[r] || r).join(' + ') : 'listening');
+            liveSet('live-rate', (st.rate || 0) + '/s');
+            liveSet('live-npaths', (data.paths || []).length ? (data.paths.length + (data.paths.length === 1 ? ' PATH' : ' PATHS')) : '');
+            liveSet('live-dbm', st.now != null ? st.now + ' dBm' : '— dBm');
+            liveSet('live-now', st.now != null ? st.now : '—');
+            liveSet('live-floor', st.floor != null ? st.floor : '—');
+            liveSet('live-peak', st.peak != null ? st.peak : '—');
+            liveSet('live-spread', st.spread != null ? '+' + st.spread : '—');
+            const wordEl = document.getElementById('live-word');
+            if (wordEl) { wordEl.textContent = word[0]; wordEl.className = 'live-word ' + (st.state || 'waiting'); }
+            let sub = word[1];
+            if (st.state === 'quiet' && data.samples && data.samples.length) sub += ' for ' + Math.round(-data.samples[data.samples.length - 1][0]) + ' s';
+            liveSet('live-sub', sub);
+            const trace = document.getElementById('live-trace');
+            if (trace) trace.innerHTML = liveTrace(data.samples || [], st);
+            const list = document.getElementById('live-paths');
+            if (list) {
+                const paths = data.paths || [];
+                let html = paths.length ? '<span class="h">PATH</span><span class="h num">DBM</span><span class="h num wide">RATE</span><span class="h">SIGNAL</span><span class="h num wide">LAST</span>' : '';
+                paths.forEach(p => {
+                    const stale = p.seconds_ago > 15 ? ' stale' : '';
+                    html += '<span class="nm' + stale + '" title="' + escapeHtml(p.ear || p.label) + '">' + escapeHtml(p.label) + '</span>' +
+                        '<span class="num' + stale + '">' + p.rssi + '</span>' +
+                        '<span class="num wide' + stale + '">' + p.rate + '/s</span>' +
+                        liveBar(p.rssi, st.median) +
+                        '<span class="num wide' + stale + '">' + (p.seconds_ago < 1 ? 'now' : Math.round(p.seconds_ago) + 's') + '</span>';
+                });
+                list.innerHTML = html;
+            }
         }
 
         function stopLiveSignalPolling() {
@@ -6948,6 +7103,53 @@ LIVE_TEMPLATE = """
             margin-top: 1rem;
         }
 
+        /* Device Details > Live: NOW / FLOOR / PEAK / SPREAD tiles, a 60 s
+           trace and one row per radio path (livesignal.py). Layout idea
+           from SquachWatch-CYD's sensing screen. */
+        .live-panel { border: 1px solid var(--border-color); border-radius: 8px; padding: 0.6rem 0.7rem; background: var(--bg-tertiary); }
+        .live-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; font-family: var(--font-mono, monospace); font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
+        .live-head .live-on { color: var(--accent-green); font-weight: 700; }
+        .live-head .live-on::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: currentColor; margin-right: 0.35rem; vertical-align: 0.05rem; }
+        .live-head .live-off { color: var(--text-muted); font-weight: 700; }
+        .live-head .live-dbm { margin-left: auto; color: var(--text-primary); }
+        .live-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; margin-bottom: 0.5rem; }
+        .live-tile { border: 1px solid var(--border-color); border-radius: 6px; padding: 0.25rem 0.4rem; text-align: center; background: var(--bg-secondary, var(--bg-panel)); }
+        .live-tile .k { font-size: 0.58rem; letter-spacing: 0.08em; color: var(--text-muted); }
+        .live-tile .v { font-family: var(--font-mono, monospace); font-size: 1.35rem; font-weight: 700; line-height: 1.15; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+        .live-tile.peak .v { color: var(--accent-amber); }
+        .live-tile.spread .v { color: var(--accent-green); }
+        .live-trace { height: 110px; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; background: var(--bg-secondary, var(--bg-panel)); }
+        .live-trace svg { width: 100%; height: 100%; display: block; }
+        .live-trace .ln { fill: none; stroke: var(--accent-blue); stroke-width: 1.6; }
+        .live-trace .fill { fill: url(#liveHatch); stroke: none; }
+        .live-trace .hatch { stroke: var(--accent-blue); stroke-width: 1; opacity: 0.35; }
+        .live-trace .med { stroke: var(--accent-amber); stroke-width: 1; stroke-dasharray: 4 3; }
+        .live-trace .grid { stroke: var(--border-color); stroke-width: 1; }
+        .live-trace .lbl { fill: var(--text-muted); font-size: 9px; font-family: monospace; }
+        .live-trace .medlbl { fill: var(--accent-amber); font-size: 9px; font-family: monospace; }
+        .live-trace .pt { fill: var(--accent-blue); }
+        .live-banner { display: flex; align-items: baseline; gap: 0.75rem; margin: 0.5rem 0; padding: 0.35rem 0.6rem; border: 1px solid var(--border-color); border-radius: 6px; }
+        .live-word { font-weight: 800; font-style: italic; letter-spacing: 0.04em; font-size: 1.05rem; color: var(--text-primary); }
+        .live-word.closer, .live-word.moving { color: var(--accent-red); }
+        .live-word.further { color: var(--accent-amber); }
+        .live-word.quiet, .live-word.waiting { color: var(--text-muted); }
+        .live-sub { font-size: 0.75rem; color: var(--text-secondary); }
+        .live-paths { display: grid; grid-template-columns: minmax(6rem, 1.4fr) max-content max-content minmax(6rem, 2fr) max-content; gap: 0.25rem 0.7rem; align-items: center; font-family: var(--font-mono, monospace); font-size: 0.72rem; }
+        .live-paths .h { font-size: 0.58rem; letter-spacing: 0.08em; color: var(--text-muted); }
+        .live-paths .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+        .live-paths .num { text-align: right; font-variant-numeric: tabular-nums; }
+        .live-paths .stale { color: var(--text-muted); }
+        .live-bar { display: flex; gap: 2px; position: relative; height: 0.7rem; }
+        .live-bar i { flex: 1; background: var(--border-color); border-radius: 1px; }
+        .live-bar i.on { background: var(--accent-blue); }
+        .live-bar i.hot { background: var(--accent-red); }
+        .live-bar b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--accent-amber); }
+        @media (max-width: 600px) {
+            .live-tiles { grid-template-columns: repeat(2, 1fr); }
+            .live-paths { grid-template-columns: minmax(5rem, 1fr) max-content minmax(4rem, 1.5fr); }
+            .live-paths .wide { display: none; }
+        }
+
         .heatmap-title {
             font-size: 0.65rem;
 
@@ -9090,6 +9292,18 @@ LIVE_TEMPLATE = """
                 '<div class="heatmap-title">Scan Unit Result</div>' +
                 '<div id="scan-unit-result" style="font-size: 0.75rem; font-family: monospace; white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow-y: auto;"></div>' +
                 '</div>' +
+                '<div class="heatmap-section live-panel" id="live-panel">' +
+                '<div class="live-head"><span class="live-off" id="live-state">LIVE</span><span id="live-radio">listening</span><span id="live-rate">0/s</span><span id="live-npaths"></span><span class="live-dbm" id="live-dbm">— dBm</span></div>' +
+                '<div class="live-tiles">' +
+                '<div class="live-tile"><div class="k">NOW</div><div class="v" id="live-now">—</div></div>' +
+                '<div class="live-tile"><div class="k">FLOOR</div><div class="v" id="live-floor">—</div></div>' +
+                '<div class="live-tile peak"><div class="k">PEAK</div><div class="v" id="live-peak">—</div></div>' +
+                '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
+                '</div>' +
+                '<div class="live-trace" id="live-trace"></div>' +
+                '<div class="live-banner"><span class="live-word waiting" id="live-word">LISTENING</span><span class="live-sub" id="live-sub">recording starts now</span></div>' +
+                '<div class="live-paths" id="live-paths"></div>' +
+                '</div>' +
                 '<div class="heatmap-cols">' +
                 '<div class="heatmap-col">' +
                 '<div class="heatmap-section" style="order:1;" id="live-signal-section">' +
@@ -9716,11 +9930,13 @@ LIVE_TEMPLATE = """
         function startLiveSignalPolling(mac) {
             stopLiveSignalPolling();
             fetchAndRenderLiveSignal(mac);
+            fetchAndRenderLive(mac);
             fetchAndRenderEars(mac);
             let ticks = 0;
             liveSignalPollTimer = setInterval(function() {
                 if (mac !== currentDeviceMac) { stopLiveSignalPolling(); return; }
                 fetchAndRenderLiveSignal(mac);
+                fetchAndRenderLive(mac);
                 if (++ticks % 3 === 0) fetchAndRenderEars(mac);
             }, LIVE_SIGNAL_POLL_MS);
         }
@@ -9774,6 +9990,100 @@ LIVE_TEMPLATE = """
             }
             el.innerHTML = html;
             item.hidden = false;
+        }
+
+        // Device Details > Live (see /api/device/{mac}/live, livesignal.py):
+        // every advertisement/frame of the last 60 s, per radio path.
+        const LIVE_WORDS = {
+            steady: ['STEADY', 'signal holding'], closer: ['CLOSER', 'signal rising'],
+            further: ['FURTHER', 'signal falling'], moving: ['MOVING', 'signal jumping around'],
+            quiet: ['QUIET', 'nothing heard'], waiting: ['LISTENING', 'recording starts now']
+        };
+        function liveSet(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+        function liveBar(rssi, median) {
+            const lo = -100, hi = -30, n = 20;
+            const frac = Math.max(0, Math.min(1, (rssi - lo) / (hi - lo)));
+            const on = Math.round(frac * n);
+            let html = '<span class="live-bar">';
+            for (let i = 0; i < n; i++) html += '<i class="' + (i < on ? (i >= n * 0.75 ? 'hot' : 'on') : '') + '"></i>';
+            if (median != null) {
+                const m = Math.max(0, Math.min(1, (median - lo) / (hi - lo)));
+                html += '<b style="left: calc(' + (m * 100).toFixed(1) + '% - 1px);" title="median"></b>';
+            }
+            return html + '</span>';
+        }
+        function liveTrace(samples, st) {
+            const W = 600, H = 110, win = 60;
+            if (!samples.length) return '';
+            const vals = samples.map(s => s[1]);
+            let lo = Math.min.apply(null, vals) - 4, hi = Math.max.apply(null, vals) + 4;
+            if (hi - lo < 16) { const mid = (hi + lo) / 2; lo = mid - 8; hi = mid + 8; }
+            const x = t => ((t + win) / win * W).toFixed(1);
+            const y = v => (H - 4 - (v - lo) / (hi - lo) * (H - 14)).toFixed(1);
+            let d = '';
+            samples.forEach((s, i) => {
+                d += (i ? ' H' + x(s[0]) + ' V' + y(s[1]) : 'M' + x(s[0]) + ' ' + y(s[1]));
+            });
+            const last = samples[samples.length - 1];
+            d += ' H' + x(Math.min(0, last[0] + 1));
+            const area = d + ' V' + H + ' H' + x(samples[0][0]) + ' Z';
+            let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+                '<defs><pattern id="liveHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs>';
+            [-45, -30, -15].forEach(t => {
+                svg += '<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="0" y2="' + H + '"/><text class="lbl" x="' + (Number(x(t)) + 3) + '" y="' + (H - 4) + '">' + t + 's</text>';
+            });
+            svg += '<path class="fill" d="' + area + '"/><path class="ln" d="' + d + '" vector-effect="non-scaling-stroke"/>';
+            if (st.median != null) {
+                svg += '<line class="med" x1="0" x2="' + W + '" y1="' + y(st.median) + '" y2="' + y(st.median) + '" vector-effect="non-scaling-stroke"/>' +
+                    '<text class="medlbl" x="4" y="' + (Number(y(st.median)) - 3) + '">MEDIAN ' + Math.round(st.median) + '</text>';
+            }
+            if (samples.length <= 240) samples.forEach(s => { svg += '<circle class="pt" cx="' + x(s[0]) + '" cy="' + y(s[1]) + '" r="1.6"/>'; });
+            return svg + '</svg>';
+        }
+        async function fetchAndRenderLive(mac) {
+            if (!document.getElementById('live-panel')) return;
+            let data;
+            try {
+                const r = await fetch('/api/device/' + encodeURIComponent(mac) + '/live');
+                if (!r.ok) return;
+                data = await r.json();
+            } catch (e) { return; }
+            if (mac !== currentDeviceMac) return;
+            const st = data.stats || {};
+            const word = LIVE_WORDS[st.state] || LIVE_WORDS.waiting;
+            const live = st.state && st.state !== 'quiet' && st.state !== 'waiting';
+            const stateEl = document.getElementById('live-state');
+            if (stateEl) stateEl.className = live ? 'live-on' : 'live-off';
+            const radios = Array.from(new Set((data.paths || []).map(p => p.path.startsWith('ear:') ? 'ears' : p.path)));
+            liveSet('live-radio', radios.length ? radios.map(r => ({ble: 'Bluetooth', wifi: 'Wi-Fi', rf: 'RTL-SDR', ears: 'remote ears'})[r] || r).join(' + ') : 'listening');
+            liveSet('live-rate', (st.rate || 0) + '/s');
+            liveSet('live-npaths', (data.paths || []).length ? (data.paths.length + (data.paths.length === 1 ? ' PATH' : ' PATHS')) : '');
+            liveSet('live-dbm', st.now != null ? st.now + ' dBm' : '— dBm');
+            liveSet('live-now', st.now != null ? st.now : '—');
+            liveSet('live-floor', st.floor != null ? st.floor : '—');
+            liveSet('live-peak', st.peak != null ? st.peak : '—');
+            liveSet('live-spread', st.spread != null ? '+' + st.spread : '—');
+            const wordEl = document.getElementById('live-word');
+            if (wordEl) { wordEl.textContent = word[0]; wordEl.className = 'live-word ' + (st.state || 'waiting'); }
+            let sub = word[1];
+            if (st.state === 'quiet' && data.samples && data.samples.length) sub += ' for ' + Math.round(-data.samples[data.samples.length - 1][0]) + ' s';
+            liveSet('live-sub', sub);
+            const trace = document.getElementById('live-trace');
+            if (trace) trace.innerHTML = liveTrace(data.samples || [], st);
+            const list = document.getElementById('live-paths');
+            if (list) {
+                const paths = data.paths || [];
+                let html = paths.length ? '<span class="h">PATH</span><span class="h num">DBM</span><span class="h num wide">RATE</span><span class="h">SIGNAL</span><span class="h num wide">LAST</span>' : '';
+                paths.forEach(p => {
+                    const stale = p.seconds_ago > 15 ? ' stale' : '';
+                    html += '<span class="nm' + stale + '" title="' + escapeHtml(p.ear || p.label) + '">' + escapeHtml(p.label) + '</span>' +
+                        '<span class="num' + stale + '">' + p.rssi + '</span>' +
+                        '<span class="num wide' + stale + '">' + p.rate + '/s</span>' +
+                        liveBar(p.rssi, st.median) +
+                        '<span class="num wide' + stale + '">' + (p.seconds_ago < 1 ? 'now' : Math.round(p.seconds_ago) + 's') + '</span>';
+                });
+                list.innerHTML = html;
+            }
         }
 
         function stopLiveSignalPolling() {

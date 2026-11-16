@@ -33,6 +33,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
+from . import livesignal
 from .scanner import ScannedDevice
 
 PROTOCOL_VERSION = 1
@@ -235,6 +236,7 @@ class EarHub:
                 row[2] = max(row[2], h.rssi)
                 row[3] += 1
             self._live.setdefault(h.mac, {})[(ear_id, h.listener)] = (seen_at, h.rssi)
+            livesignal.LIVE.note(h.mac, h.rssi, f"ear:{ear_id}:{h.listener}", seen_at)
 
     def drain(self) -> tuple[list[ScannedDevice], list[tuple]]:
         """Hand over everything heard since the last call: one ScannedDevice

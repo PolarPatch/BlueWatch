@@ -31,6 +31,7 @@ MACVENDORS_API_URL = "https://api.macvendors.com/"
 # that would otherwise show up as an unidentifiable vendor).
 MACLOOKUP_CSV_URL = "https://maclookup.app/downloads/csv-database/get-db"
 
+from . import livesignal
 from .classifier import is_macos_uuid
 from .config import SCAN_DURATION, BLUETOOTH_ADAPTER, CLASSIC_BLUETOOTH_ADAPTER, DATA_DIR
 
@@ -615,11 +616,13 @@ class BluetoothScanner:
         the latest advertisement seen for this address. Kept cheap and
         synchronous since bleak calls this directly from its D-Bus
         message-handling path."""
+        now = time.monotonic()
         self._live_ble[device.address] = {
             "device": device,
             "adv": adv_data,
-            "seen_at": time.monotonic(),
+            "seen_at": now,
         }
+        livesignal.LIVE.note(device.address, adv_data.rssi, "ble", now)
 
     def get_live_rssi(self, mac: str) -> Optional[dict]:
         """Instant read of a device's latest advertisement, straight from
