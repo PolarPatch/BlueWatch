@@ -54,7 +54,10 @@ CROWD_PAGE = ui2.apply(CROWD_TEMPLATE.replace(_CROWD_CTRL, "\n"), "crowd", "CROW
 _MESH_CTRL = re.search(r'\n        <div class="controls">.*?\n        </div>\n', MESH_TEMPLATE, re.S).group(0)
 MESH_PAGE = ui2.apply(MESH_TEMPLATE.replace(_MESH_CTRL, "\n"), "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE),
                       tools='<div class="ui2-toolbox">' + _MESH_CTRL.strip() + '</div>')
-RF_PAGE = ui2.apply(RF_TEMPLATE, "rf", "RF LOG", "アールエフ", _note(RF_TEMPLATE))
+# RF log: title left, intro in the middle, count / Pause / Refresh in a box on the right.
+_RF_CTRL = re.search(r'\n        <div class="controls">.*?\n        </div>\n', RF_TEMPLATE, re.S).group(0)
+RF_PAGE = ui2.apply(RF_TEMPLATE.replace(_RF_CTRL, "\n"), "rf", "RF LOG", "アールエフ", _note(RF_TEMPLATE),
+                    tools='<div class="ui2-toolbox">' + _RF_CTRL.strip() + '</div>')
 
 logger = logging.getLogger(__name__)
 
