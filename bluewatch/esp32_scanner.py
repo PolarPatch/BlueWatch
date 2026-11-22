@@ -55,6 +55,13 @@ def _uuid_from_128bit_le(data: bytes) -> str:
     return f"{hexstr[0:8]}-{hexstr[8:12]}-{hexstr[12:16]}-{hexstr[16:20]}-{hexstr[20:32]}"
 
 
+# Malformed-advert check, idea from lukeswitz/AntiHunter
+# (validateBleAdvStructure; AGPL, idea only, no code). The largest
+# advertising payload BLE allows is 254 bytes (extended advertising).
+MAX_ADV_PAYLOAD = 254
+MALFORMED_TAG = "ble-sig:malformed"
+
+
 def parse_ad_structures(hex_str: str) -> dict:
     """Parse a raw BLE advertisement/scan-response payload (hex string, no
     separators) into the AD-structure envelope: length(1) + type(1) +
@@ -66,6 +73,7 @@ def parse_ad_structures(hex_str: str) -> dict:
         "service_data": {},
         "local_name": None,
         "appearance": None,
+        "malformed": None,
     }
     if not hex_str:
         return result
@@ -76,12 +84,17 @@ def parse_ad_structures(hex_str: str) -> dict:
 
     i = 0
     n = len(data)
+    if n > MAX_ADV_PAYLOAD:
+        result["malformed"] = "payload over 254 bytes"
     while i < n:
         length = data[i]
         if length == 0:
             break
         end = i + 1 + length
         if end > n:
+            # A length byte that runs past the end of the payload: a real
+            # stack never sends this, BLE fuzzers and crash tools do.
+            result["malformed"] = "length field past the end"
             break
         ad_type = data[i + 1]
         payload = data[i + 2:end]
@@ -136,6 +149,7 @@ def _merge_ad(adv: dict, scan_rsp: dict) -> dict:
         "service_data": {**adv["service_data"], **scan_rsp["service_data"]},
         "local_name": scan_rsp["local_name"] or adv["local_name"],
         "appearance": adv["appearance"] if adv["appearance"] is not None else scan_rsp["appearance"],
+        "malformed": adv.get("malformed") or scan_rsp.get("malformed"),
     }
     return merged
 
@@ -351,7 +365,7 @@ class ESP32Scanner:
                 name=entry["name"],
                 rssi=entry["rssi"] if entry["rssi"] is not None else -100,
                 vendor=vendor,
-                service_uuids=list(merged["service_uuids"]),
+                service_uuids=list(merged["service_uuids"]) + ([MALFORMED_TAG] if merged.get("malformed") else []),
                 bt_type="ble",
                 manufacturer_data=dict(merged["manufacturer_data"]),
                 service_data=dict(merged["service_data"]),

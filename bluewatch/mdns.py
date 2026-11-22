@@ -29,6 +29,9 @@ MDNS_TYPES = [
     "_spotify-connect._tcp.local.", "_hap._tcp.local.", "_ipp._tcp.local.",
     "_smb._tcp.local.", "_ssh._tcp.local.", "_esphome._tcp.local.",
     "_yandexio._tcp.local.",
+    # Meshtastic nodes with Wi-Fi (firmware src/mesh/wifi/WiFiAPClient.cpp:
+    # TXT shortname, id, pio_env = the board build).
+    "_meshtastic._tcp.local.",
 ]
 
 # HomeKit accessory category ids (the `ci` TXT field of _hap, per the HomeKit
@@ -47,6 +50,7 @@ _MODEL_KEYS = {
     "_googlecast._tcp": ("md",),
     "_ipp._tcp": ("ty", "usb_MDL"),
     "_hap._tcp": ("md",),
+    "_meshtastic._tcp": ("pio_env",),
 }
 
 

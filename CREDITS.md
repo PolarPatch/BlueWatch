@@ -430,3 +430,21 @@ copied.
   ideas only, no code): detecting beacon floods, Karma/MANA rogue access
   points and PMKID/handshake harvesting from Wi-Fi ears. Thresholds and
   implementation are BlueWatch's own.
+
+## Review pass 2026-11-22 (AntiHunter review 3)
+
+- [lukeswitz/AntiHunter](https://github.com/lukeswitz/AntiHunter) (AGPL-3.0,
+  firmware `480feff3`, ideas only, no code copied):
+  - Which Bluetooth SIG numbers were worth a type. Every number in
+    `bluewatch/sigtypes.py` was checked one by one against the
+    [Bluetooth SIG assigned numbers](https://bitbucket.org/bluetooth-SIG/public)
+    (`member_uuids.yaml`, `service_uuids.yaml`, `company_identifiers.yaml`),
+    and the type mapping is BlueWatch's own. Two of AntiHunter's labels
+    disagree with the registry and are corrected (`0x0043` Parrot
+    Automotive, `0x0089` GN Hearing).
+  - The malformed-advert check (`validateBleAdvStructure`).
+  - Rotation gap and RSSI continuity as extra evidence when linking
+    randomized addresses (`randomization.cpp`).
+- [meshtastic/firmware](https://github.com/meshtastic/firmware) (GPL-3.0,
+  fact only): Wi-Fi nodes announce `_meshtastic._tcp` over mDNS with
+  `shortname`, `id` and `pio_env` TXT records (`src/mesh/wifi/WiFiAPClient.cpp`).

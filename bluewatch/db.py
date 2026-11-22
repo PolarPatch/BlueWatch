@@ -1744,11 +1744,16 @@ async def upsert_device(
                     appearance,
                 )
                 if fp:
+                    # Candidates: other randomized addresses with the same
+                    # fingerprint that went quiet 10 s to 20 min ago. Then
+                    # classifier.pick_rotation_match() keeps the one whose
+                    # last signal fits the new one (rotation handover) and
+                    # refuses when two fit equally well.
                     cutoff = (now - timedelta(minutes=20)).isoformat()
-                    grace = (now - timedelta(seconds=30)).isoformat()
+                    grace = (now - timedelta(seconds=10)).isoformat()
                     async with db.execute(
                         """
-                        SELECT mac, identity_id FROM devices
+                        SELECT mac, identity_id, last_seen FROM devices
                         WHERE mac != ?
                           AND last_seen >= ? AND last_seen <= ?
                         ORDER BY last_seen DESC
@@ -1757,7 +1762,7 @@ async def upsert_device(
                         (mac, cutoff, grace),
                     ) as cursor:
                         candidates = await cursor.fetchall()
-                    match = None
+                    same_fp = []
                     for cand in candidates:
                         if not _is_randomized_mac(cand["mac"]):
                             continue
@@ -1772,9 +1777,22 @@ async def upsert_device(
                             json.loads(cand_row["service_data"]) if cand_row["service_data"] else {},
                             cand_row["appearance"],
                         )
-                        if cand_fp == fp:
-                            match = cand
-                            break
+                        if cand_fp != fp:
+                            continue
+                        async with db.execute(
+                            "SELECT rssi FROM sightings WHERE mac = ? ORDER BY timestamp DESC LIMIT 1",
+                            (cand["mac"],),
+                        ) as cursor:
+                            last = await cursor.fetchone()
+                        try:
+                            gap_s = (now - datetime.fromisoformat(cand["last_seen"])).total_seconds()
+                        except (TypeError, ValueError):
+                            continue
+                        same_fp.append({
+                            "mac": cand["mac"], "identity_id": cand["identity_id"],
+                            "gap_s": gap_s, "last_rssi": last["rssi"] if last else None,
+                        })
+                    match = classifier.pick_rotation_match(same_fp, rssi)
                     if match:
                         if match["identity_id"] is not None:
                             target_identity_id = match["identity_id"]

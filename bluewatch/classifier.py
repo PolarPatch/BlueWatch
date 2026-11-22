@@ -6,6 +6,7 @@ from . import advdecode as _advdecode
 from typing import Optional
 
 from . import rtl433
+from . import sigtypes as _sigtypes
 from .fastpair_models import identify_fastpair_device
 
 # macOS CoreBluetooth provides UUIDs instead of real MAC addresses for privacy.
@@ -151,7 +152,45 @@ TYPE_ATTACK = "attack"
 TYPE_LOCK = "lock"
 TYPE_METER = "meter"
 TYPE_RADIO = "radio"
+TYPE_HEALTH = "health"
 TYPE_UNKNOWN = "unknown"
+
+# Rotation handover check for behavioral_fingerprint() links. Idea from
+# lukeswitz/AntiHunter's randomization.cpp (rotation gap, RSSI consistency;
+# AGPL, idea only, no code); thresholds are BlueWatch's own. A phone that
+# rotates its address goes quiet on the old one and shows up on the new one
+# within seconds, from the same spot, so its signal barely moves.
+ROTATION_MAX_RSSI_JUMP = 15     # dB between the old address's last reading and the new one
+ROTATION_AMBIGUITY_MARGIN = 5   # score points the best candidate must win by
+
+
+def pick_rotation_match(candidates: list[dict], new_rssi: Optional[int]) -> Optional[dict]:
+    """Choose which quiet address a new randomized address most likely took
+    over from, or None when no candidate fits or two fit about equally well.
+
+    Each candidate is a dict with `gap_s` (seconds since it was last seen,
+    i.e. how long before the new address appeared) and `last_rssi` (its last
+    reading, or None). Lower score is better: one point per dB of RSSI change
+    and one per minute of silence. Unknown RSSI counts as a middling 10 dB.
+    Refusing ambiguous cases is deliberate: two identical earbuds in the same
+    room must not be merged into one identity."""
+    scored = []
+    for cand in candidates:
+        last = cand.get("last_rssi")
+        if last is not None and new_rssi is not None:
+            jump = abs(int(new_rssi) - int(last))
+            if jump > ROTATION_MAX_RSSI_JUMP:
+                continue
+        else:
+            jump = 10
+        scored.append((jump + max(0.0, float(cand.get("gap_s") or 0)) / 60.0, cand))
+    if not scored:
+        return None
+    scored.sort(key=lambda x: x[0])
+    if len(scored) > 1 and scored[1][0] - scored[0][0] < ROTATION_AMBIGUITY_MARGIN:
+        return None
+    return scored[0][1]
+
 
 # GAP Appearance (advertising AD type 0x19) is a Bluetooth SIG-standardized
 # 16-bit device-category code -- the high 10 bits are a category, e.g.
@@ -274,6 +313,7 @@ TYPE_ICONS = {
     TYPE_LOCK: "[LCK]",
     TYPE_METER: "[MTR]",
     TYPE_RADIO: "[RAD]",
+    TYPE_HEALTH: "[MED]",
     TYPE_UNKNOWN: "[---]",
 }
 
@@ -301,10 +341,11 @@ TYPE_LABELS = {
     TYPE_MESH: "Mesh Radio",
     TYPE_SKIMMER: "Possible Skimmer",
     TYPE_DRONE: "Drone (Remote ID)",
-    TYPE_ATTACK: "Wi-Fi Attack Tool",
+    TYPE_ATTACK: "Attack Tool",
     TYPE_LOCK: "Smart Lock",
     TYPE_METER: "Utility Meter",
     TYPE_RADIO: "Two-way Radio",
+    TYPE_HEALTH: "Health Device",
     TYPE_UNKNOWN: "Unknown",
 }
 
@@ -1571,7 +1612,7 @@ def classify_by_vendor_company_id(manufacturer_data: Optional[dict]) -> Optional
 # Patterns are matched case-insensitively
 # Bump this when the classification rules change: on the next start every
 # stored automatic type is recomputed in the background (manual types are kept).
-CLASSIFIER_VERSION = 9
+CLASSIFIER_VERSION = 10
 
 VENDOR_PATTERNS = [
     # Surveillance and security cameras, matched by the registered vendor name.
@@ -1947,6 +1988,9 @@ def get_uuid_names(service_uuids: Optional[list[str]]) -> list[str]:
             if pattern in normalized:
                 names.append(name)
                 break
+    for name in _sigtypes.uuid_names(service_uuids):
+        if name not in names:
+            names.append(name)
     return names
 
 
@@ -2027,6 +2071,8 @@ def classify_mdns(name: Optional[str], service_uuids: Optional[list[str]], weak:
             return TYPE_PRINTER
         if "_esphome._tcp" in services:
             return TYPE_SMART_HOME
+        if "_meshtastic._tcp" in services:
+            return TYPE_MESH
         if "appletv" in lname or "apple tv" in lname:
             return TYPE_TV
         if "audioaccessory" in lname or "homepod" in lname:
@@ -2102,6 +2148,10 @@ def classify_device(
     wifi_type = classify_wifi(service_uuids)
     if wifi_type:
         return wifi_type
+    # A BLE advert with a broken AD structure (see esp32_scanner.py): only
+    # fuzzers and crash tools send these.
+    if service_uuids and "ble-sig:malformed" in service_uuids:
+        return TYPE_ATTACK
 
     # A resolved Fast Pair Model ID names the exact product (e.g. "Sonos
     # Ace"), so it's a stronger signal than any generic UUID/company-ID
@@ -2287,6 +2337,12 @@ def classify_device(
     appearance_type = classify_by_appearance(appearance)
     if appearance_type:
         return appearance_type
+
+    # Bluetooth SIG service and member UUIDs (sigtypes.py): the company or
+    # service the UUID is registered to, checked one by one in the registry.
+    sig_type = _sigtypes.uuid_type(list(service_uuids or []) + [str(k) for k in (service_data or {})])
+    if sig_type:
+        return sig_type
 
     # Check name if provided (some devices advertise their type)
     if name:
@@ -2479,6 +2535,9 @@ def classify_device(
     # device_class since it can't distinguish a vendor's product line.
     if manufacturer_data:
         vendor_id_type = classify_by_vendor_company_id(manufacturer_data)
+        if vendor_id_type:
+            return vendor_id_type
+        vendor_id_type = _sigtypes.company_type(manufacturer_data)
         if vendor_id_type:
             return vendor_id_type
 
