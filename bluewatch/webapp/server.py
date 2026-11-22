@@ -200,6 +200,7 @@ class WebServer:
         self.app.router.add_get("/settings", self.settings_page)
         self.app.router.add_get("/about", self.about_page)
         self.app.router.add_get("/all", self.index)
+        self.app.router.add_get("/devices", self.index)  # 2.0 name for the All devices page
         self.app.router.add_get("/radar", self.radar_page)
         self.app.router.add_get("/rf", self.rf_page)
         self.app.router.add_get("/api/rf-log", self.api_rf_log)

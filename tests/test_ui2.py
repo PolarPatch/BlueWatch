@@ -33,7 +33,8 @@ class Pages(unittest.TestCase):
     def test_dashboard_layout(self):
         live = server.LIVE_PAGE
         self.assertIn('id="dayring"', live)
-        self.assertIn('href="/all"', live.split('id="dayring"')[1][:2000])
+        self.assertIn('href="/devices"', live.split('id="dayring"')[1])
+        self.assertNotIn("dr-all", live)
         for kept in ("stat-active-now", "most-seen-list", "priority-list", "search-start"):
             self.assertIn(f'id="{kept}"', live)  # still there for the page JS
 

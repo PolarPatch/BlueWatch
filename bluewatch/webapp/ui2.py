@@ -232,7 +232,8 @@ html[data-ui="2"] .dr-btns { display: flex; gap: .4rem; }
 html[data-ui="2"] .dr-btn { font: 600 .62rem var(--font-mono, monospace); letter-spacing: .12em; padding: .35rem .65rem; background: var(--ui-card-2);
   color: var(--text-secondary); border: 0; cursor: pointer; text-decoration: none; }
 html[data-ui="2"] .dr-btn:hover { color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--ui-accent); }
-html[data-ui="2"] .dr-all { color: var(--ui-accent); }
+html[data-ui="2"] .stat-link { text-decoration: none; color: inherit; cursor: pointer; }
+html[data-ui="2"] .stat-link:hover { background: var(--ui-track) !important; }
 html[data-ui="2"] .dr-body { overflow: hidden; margin-top: .8rem; transition: height .35s cubic-bezier(.2,.7,.2,1), opacity .25s ease; }
 html[data-ui="2"] .dayring.closed .dr-body { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { html[data-ui="2"] .dr-body { transition: none; } }

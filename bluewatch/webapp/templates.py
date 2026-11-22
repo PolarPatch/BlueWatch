@@ -7512,7 +7512,6 @@ LIVE_TEMPLATE = """
                 <div class="dr-head">
                     <span class="stat-cap">The day around you &middot; today vs usual</span>
                     <span class="dr-btns">
-                        <a class="dr-btn dr-all" href="/all" title="Every device BlueWatch has heard, with search">ALL DEVICES &rarr;</a>
                         <button type="button" class="dr-btn" id="dr-toggle" aria-expanded="true" aria-controls="dr-body">HIDE &#10005;</button>
                     </span>
                 </div>
@@ -7525,7 +7524,7 @@ LIVE_TEMPLATE = """
                         <div class="dr-side">
                             <div class="stat-card stat-box stat-numbers">
                     <div class="stat-cell"><div class="stat-num" id="stat-active-now">--</div><div class="stat-cap">Active now</div></div>
-                    <div class="stat-cell"><div class="stat-num" id="stat-total-devices">--</div><div class="stat-cap">All known devices</div></div>
+                    <a class="stat-cell stat-link" href="/devices" title="Every device BlueWatch has heard, with search"><div class="stat-num" id="stat-total-devices">--</div><div class="stat-cap">All known devices &rarr;</div></a>
                     <div class="stat-cell"><div class="stat-num" id="stat-new-today">--</div><div class="stat-cap">New today (inc. MAC-change)</div></div>
                     <div class="stat-cell"><div class="stat-num" id="stat-new-today-fixed">--</div><div class="stat-cap">New today (fixed)</div></div>
                 </div>
