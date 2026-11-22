@@ -297,6 +297,9 @@ html[data-ui="2"] .device-table th.ui2-drop-l { box-shadow: inset 3px 0 0 var(--
 html[data-ui="2"] .device-table th.ui2-drop-r { box-shadow: inset -3px 0 0 var(--ui-accent); }
 html[data-ui="2"] .ui2-colreset { margin-left: .5rem; }
 
+/* Device Details: signal charts right under the Live panel */
+html[data-ui="2"] .signal-cols { margin: .9rem 0 .4rem; }
+
 /* high contrast extras */
 html[data-ui="2"][data-theme^="contrast"] body { font-size: 1.06em; }
 html[data-ui="2"][data-theme^="contrast"] .nav-link.active { text-decoration: underline; text-underline-offset: 5px; }

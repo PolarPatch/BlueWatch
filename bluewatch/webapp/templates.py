@@ -3031,7 +3031,7 @@ HTML_TEMPLATE = """
                 '<div class="live-tile peak"><div class="k">PEAK</div><div class="v" id="live-peak">—</div></div>' +
                 '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
                 '</div>' +
-                '<div class="live-win"><div class="live-win-title" id="live-win-title">SIGNAL.EXE  60 s</div><div class="live-trace" id="live-trace"></div></div>' +
+                '<div class="live-win"><div class="live-win-title" id="live-win-title">SIGNAL  60 s</div><div class="live-trace" id="live-trace"></div></div>' +
                 '<div class="live-paths" id="live-paths" style="margin-top: 0.55rem;"></div>' +
                 '</div>' +
                 '<div class="detail-grid">' +
@@ -3865,7 +3865,7 @@ HTML_TEMPLATE = """
             liveSet('live-floor', st.floor != null ? st.floor : '—');
             liveSet('live-peak', st.peak != null ? st.peak : '—');
             liveSet('live-spread', st.spread != null ? '+' + st.spread : '—');
-            liveSet('live-win-title', 'SIGNAL.EXE   60 s   ADVERTS ' + (st.rate || 0) + '/s');
+            liveSet('live-win-title', 'SIGNAL   60 s   ADVERTS ' + (st.rate || 0) + '/s');
             const wordEl = document.getElementById('live-word');
             if (wordEl) {
                 wordEl.textContent = live || st.state === 'quiet' ? word[0] : '';
@@ -9392,8 +9392,32 @@ LIVE_TEMPLATE = """
                 '<div class="live-tile peak"><div class="k">PEAK</div><div class="v" id="live-peak">—</div></div>' +
                 '<div class="live-tile spread"><div class="k">SPREAD</div><div class="v" id="live-spread">—</div></div>' +
                 '</div>' +
-                '<div class="live-win"><div class="live-win-title" id="live-win-title">SIGNAL.EXE  60 s</div><div class="live-trace" id="live-trace"></div></div>' +
+                '<div class="live-win"><div class="live-win-title" id="live-win-title">SIGNAL  60 s</div><div class="live-trace" id="live-trace"></div></div>' +
                 '<div class="live-paths" id="live-paths" style="margin-top: 0.55rem;"></div>' +
+                '</div>' +
+                // 2.0: the two signal charts sit right under the Live panel.
+                '<div class="heatmap-cols signal-cols">' +
+                '<div class="heatmap-col">' +
+                '<div class="heatmap-section" id="live-signal-section">' +
+                '<div class="heatmap-title">Live Signal</div>' +
+                '<div class="rssi-chart" id="live-signal-chart" style="height: 120px;"></div>' +
+                '<div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">' +
+                '<span style="display: flex; align-items: baseline; gap: 0.3rem;"><span id="live-signal-rssi" style="font-weight: 400; color: var(--text-primary);">—</span><span id="live-signal-trend" style="font-family: monospace; font-weight: 700;"></span><span id="live-signal-avg">avg —</span></span>' +
+                '<span id="live-signal-footer">first — · last —</span>' +
+                '</div>' +
+                '<div style="margin-top: 0.35rem;">' +
+                '<div style="display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-muted); margin-bottom: 0.15rem;">' +
+                '<span>Presence (last 15 min)</span><span id="live-signal-presence-pct">0%</span>' +
+                '</div>' +
+                '<div id="live-signal-presence-track" style="height: 10px;"></div>' +
+                '</div></div>' +
+                '</div>' +
+                '<div class="heatmap-col">' +
+                '<div class="heatmap-section" id="rssi-section">' +
+                '<div class="heatmap-title">Signal History (7d)</div>' +
+                '<div class="rssi-chart" id="rssi-chart" style="height: 120px;"><div style="color: var(--text-muted); font-size: 0.75rem; text-align: center; padding-top: 1.5rem;">Loading...</div></div>' +
+                '</div>' +
+                '</div>' +
                 '</div>' +
                 '<div class="detail-grid">' +
                 '<div class="detail-item"><div class="detail-label">Address</div><div class="detail-value mono" style="font-size:' + (isMacOSUUID(d.mac) ? '0.65rem' : '0.85rem') + '; word-break: break-all;">' + obfuscateMAC(d.mac) + '</div></div>' +
@@ -9426,19 +9450,6 @@ LIVE_TEMPLATE = """
                 '</div>' +
                 '<div class="heatmap-cols">' +
                 '<div class="heatmap-col">' +
-                '<div class="heatmap-section" style="order:1;" id="live-signal-section">' +
-                '<div class="heatmap-title">Live Signal</div>' +
-                '<div class="rssi-chart" id="live-signal-chart" style="height: 120px;"></div>' +
-                '<div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">' +
-                '<span style="display: flex; align-items: baseline; gap: 0.3rem;"><span id="live-signal-rssi" style="font-weight: 400; color: var(--text-primary);">—</span><span id="live-signal-trend" style="font-family: monospace; font-weight: 700;"></span><span id="live-signal-avg">avg —</span></span>' +
-                '<span id="live-signal-footer">first — · last —</span>' +
-                '</div>' +
-                '<div style="margin-top: 0.35rem;">' +
-                '<div style="display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-muted); margin-bottom: 0.15rem;">' +
-                '<span>Presence (last 15 min)</span><span id="live-signal-presence-pct">0%</span>' +
-                '</div>' +
-                '<div id="live-signal-presence-track" style="height: 10px;"></div>' +
-                '</div></div>' +
                 '<div class="heatmap-section" style="order:3;">' +
                 '<div class="heatmap-title">Time Nearby (30d)</div>' +
                 '<div id="dwell-stats" class="heatmap" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem;"><div style="color: var(--text-muted);">Loading...</div></div>' +
@@ -9449,10 +9460,6 @@ LIVE_TEMPLATE = """
                 '</div>' +
                 '</div>' +
                 '<div class="heatmap-col">' +
-                '<div class="heatmap-section" style="order:2;" id="rssi-section">' +
-                '<div class="heatmap-title">Signal History (7d)</div>' +
-                '<div class="rssi-chart" id="rssi-chart" style="height: 120px;"><div style="color: var(--text-muted); font-size: 0.75rem; text-align: center; padding-top: 1.5rem;">Loading...</div></div>' +
-                '</div>' +
                 '<div class="heatmap-section" style="order:4;">' +
                 '<div class="heatmap-title">Daily Activity</div>' +
                 '<div class="heatmap">' + renderDailyHeatmap(data.daily_data) + '</div>' +
@@ -10226,7 +10233,7 @@ LIVE_TEMPLATE = """
             liveSet('live-floor', st.floor != null ? st.floor : '—');
             liveSet('live-peak', st.peak != null ? st.peak : '—');
             liveSet('live-spread', st.spread != null ? '+' + st.spread : '—');
-            liveSet('live-win-title', 'SIGNAL.EXE   60 s   ADVERTS ' + (st.rate || 0) + '/s');
+            liveSet('live-win-title', 'SIGNAL   60 s   ADVERTS ' + (st.rate || 0) + '/s');
             const wordEl = document.getElementById('live-word');
             if (wordEl) {
                 wordEl.textContent = live || st.state === 'quiet' ? word[0] : '';
