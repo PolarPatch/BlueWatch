@@ -88,6 +88,16 @@ SSID_PREFIXES = (
     ("hcam-", "hidden-cam-ssid", "TinyCam camera"), ("cloudcam_", "hidden-cam-ssid", "YCC365 camera"),
     ("meye_", "hidden-cam-ssid", "Sricam camera"), ("gw_ipc", "hidden-cam-ssid", "Yoosee camera"),
     ("ipc_ap_", "hidden-cam-ssid", "Zosi camera"),
+    # Drones' own networks (Kismet kismet_uav.conf, GPL-2: names as facts)
+    ("propel ", "drone-ssid", "Propel drone"), ("sky rider", "drone-ssid", "Propel Sky Rider"),
+    ("360 flight-", "drone-ssid", "360 Flight drone"), ("360-l flight-", "drone-ssid", "360 Flight drone"),
+    ("sololink_", "drone-ssid", "3DR Solo"), ("phantom3_", "drone-ssid", "DJI Phantom 3"),
+    ("mavic_", "drone-ssid", "DJI Mavic"), ("mavic-", "drone-ssid", "DJI Mavic"), ("dji-mavic", "drone-ssid", "DJI Mavic"),
+    ("dji-mini", "drone-ssid", "DJI Mini"), ("spark-", "drone-ssid", "DJI Spark"), ("tello", "drone-ssid", "DJI Tello"),
+    ("yd_ufo", "drone-ssid", "Attop UFO drone"), ("yd-ufo", "drone-ssid", "Attop UFO drone"),
+    ("xbm-720p-", "drone-ssid", "XBM drone"), ("bebopdrone", "drone-ssid", "Parrot Bebop"), ("bebop2", "drone-ssid", "Parrot Bebop 2"),
+    ("jumpingsumo-", "drone-ssid", "Parrot Jumping Sumo"), ("ardrone", "drone-ssid", "Parrot AR.Drone"),
+    ("skycontroller", "drone-ssid", "Parrot SkyController"),
 )
 # Whole-name shapes, case-sensitive as the devices send them.
 SSID_PATTERNS = (
@@ -96,6 +106,7 @@ SSID_PATTERNS = (
     (re.compile(r'^MV\d{6,}$'), "hidden-cam-ssid", "V380 camera"),
     (re.compile(r'_VANTRUE_'), "dashcam-ssid", "Vantrue dashcam"),
     (re.compile(r'^GoogleHome\d{4}$'), "speaker-ssid", "Google Home speaker in setup"),
+    (re.compile(r'^FPV_WIFI__[0-9A-F]{4}$'), "drone-ssid", "Syma FPV drone"),
     (re.compile(r'^GMC.{4}$'), "car-ssid", "GM hotspot"),
     # Pulsar thermal / night-vision optics (Stream Vision app), Fieldwatch catalog 114
     (re.compile(r'^((Accolade 2 LRF|Axion2?|Digex|Forward F|Helion2?|Krypton2?|Merger|Talion|Telos|Thermion2?|ThermionDuo)_.{4}|(Oryx|Symbion)_.+)$'),
@@ -127,6 +138,15 @@ OUI_TAGS = {
     # ambulances, so a weak hint), Rokid / Vuzix glasses and Sonos speakers.
     "F0:C8:8B": ("camera-oui", "Wyze"), "80:48:2C": ("camera-oui", "Wyze"),
     "F8:51:28": ("camera-oui", "SimpliSafe"),
+    # Security / CCTV camera makers' own blocks (AirHound builtin pack, MIT)
+    "70:1A:D5": ("camera-oui", "Avigilon"),
+    "00:40:8C": ("camera-oui", "Axis"), "AC:CC:8E": ("camera-oui", "Axis"), "B8:A4:4F": ("camera-oui", "Axis"),
+    "E8:27:25": ("camera-oui", "Axis"),
+    "00:40:7F": ("camera-oui", "FLIR"), "00:1B:D8": ("camera-oui", "FLIR"), "00:13:56": ("camera-oui", "FLIR"),
+    "00:13:E2": ("camera-oui", "GeoVision"),
+    "44:B4:23": ("camera-oui", "Hanwha Vision"), "8C:1D:55": ("camera-oui", "Hanwha Vision"), "E4:30:22": ("camera-oui", "Hanwha Vision"),
+    "00:10:BE": ("camera-oui", "March Networks"), "00:12:81": ("camera-oui", "March Networks"),
+    "00:03:C5": ("camera-oui", "Mobotix"), "00:1C:27": ("camera-oui", "Sunell"),
     "00:25:42": ("dashcam-oui", "BlackVue"), "44:27:F3": ("dashcam-oui", "70mai"),
     "B8:59:C8": ("dashcam-oui", "70mai"), "00:1F:4F": ("dashcam-oui", "Thinkware"),
     "00:16:B2": ("fleetcam-oui", "Lytx DriveCam"), "2C:42:05": ("fleetcam-oui", "Lytx"),

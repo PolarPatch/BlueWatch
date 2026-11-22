@@ -74,11 +74,23 @@ def meshtastic_channel_hash(name: str, key: bytes) -> int:
     return _xor(name.encode("utf-8")) ^ _xor(key)
 
 
+# Well-known event channels whose full keys are published (Kismet's
+# kismet_meshtastic.conf lists the same two): HackerComms and DEF CON's.
+MESHTASTIC_PUBLISHED_CHANNELS = (
+    ("HackerComms", "6IzsaoVhx1ETWeWuu0dUWMLqItvYJLbRzwgTAKCfvtY="),
+    ("DEFCONnect", "OEu8wB3AItGBvza4YSHh+5a3LlW/dCJ+nWr7SNZMsaE="),
+)
+
+
 def _known_meshtastic_channels(extra_names=()) -> dict[int, list[tuple[str, bytes]]]:
+    import base64
     table: dict[int, list[tuple[str, bytes]]] = {}
     for name in list(MESHTASTIC_PRESET_NAMES) + [n for n in extra_names if n]:
         for _, key in meshtastic_default_keys():
             table.setdefault(meshtastic_channel_hash(name, key), []).append((name, key))
+    for name, b64 in MESHTASTIC_PUBLISHED_CHANNELS:
+        key = base64.b64decode(b64)
+        table.setdefault(meshtastic_channel_hash(name, key), []).append((name, key))
     return table
 
 

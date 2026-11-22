@@ -84,5 +84,26 @@ class WifiTest(unittest.TestCase):
         self.assertEqual(wifi_type("5C:AA:FD:00:00:01", "x"), c.TYPE_SPEAKER)            # Sonos
 
 
+class Review2Test(unittest.TestCase):
+    """Spectacle, ESP-GlassHole, AirHound and Kismet (2026-11-23)."""
+
+    def test_rayban_payload_on_meta_tech_id(self):
+        self.assertEqual(classify(manufacturer_data={0x058E: b"\x02META_RB_GLASS\x00"}), c.TYPE_GLASSES)
+        self.assertEqual(classify(manufacturer_data={0x058E: b"\x02\x03"}), c.TYPE_GAMING)
+
+    def test_glasses_names_and_bodycam(self):
+        for n in ("XREAL Air 2", "Rokid Max", "INMO Air3", "Solos AirGo3", "Echo Frames"):
+            with self.subTest(n=n):
+                self.assertEqual(classify(name=n), c.TYPE_GLASSES)
+        self.assertEqual(classify(mac="12:20:13:AA:BB:CC"), c.TYPE_CAMERA)
+        self.assertEqual(classify(name="Axon-X 1234"), c.TYPE_CAMERA)
+
+    def test_drone_ssids_and_camera_ouis(self):
+        for ssid in ("Mavic_1234", "DJI-MINI3-Pro-AB12", "TELLO-5A1B2C", "Bebop2-123", "FPV_WIFI__1A2B", "SoloLink_42"):
+            with self.subTest(ssid=ssid):
+                self.assertEqual(wifi_type("12:34:56:00:00:01", ssid), c.TYPE_DRONE)
+        self.assertEqual(wifi_type("00:40:8C:00:00:01", "x"), c.TYPE_CAMERA)   # Axis
+
+
 if __name__ == "__main__":
     unittest.main()

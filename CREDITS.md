@@ -515,3 +515,18 @@ copied.
 - [OffGridPete/Fieldwatch](https://github.com/OffGridPete/Fieldwatch) 1.2.0
   (MIT, idea): the drone swarm warning. BlueWatch alerts on every drone
   without a distance filter.
+
+## Review pass 2026-11-23 (Spectacle, ESP-GlassHole, AirHound, Kismet)
+
+- [kevinl95/Spectacle](https://github.com/kevinl95/Spectacle) (MIT) and
+  [surveillancewatch/ESP-GlassHole](https://github.com/surveillancewatch/ESP-GlassHole)
+  (AGPL-3.0, facts only): Ray-Ban Meta's `META_RB_GLASS` payload on Meta's
+  `0x058E` (from the banrays captures), and glasses names (Solos, XREAL,
+  Nreal, INMO, Rokid, Echo Frames, Monocle).
+- [dougborg/AirHound](https://github.com/dougborg/AirHound) (MIT): the
+  address blocks of security camera makers (Avigilon, Axis, FLIR, GeoVision,
+  Hanwha Vision, March Networks, Mobotix, Sunell).
+- [Kismet](https://github.com/kismetwireless/kismet) (GPL-2.0, facts only,
+  no code): drone network names from `kismet_uav.conf`, the Axon body camera
+  address prefix `12:20:13` and `Axon-X` name, and the published HackerComms
+  and DEFCONnect Meshtastic channel keys.

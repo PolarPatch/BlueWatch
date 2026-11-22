@@ -396,7 +396,7 @@ _FLOCK_NAME_RE = re.compile(
 _FLOCK_WEAK_NAME_RE = re.compile(r'flock|\b(condor|falcon|sparrow)\b', re.IGNORECASE)
 # Axon Enterprise (body cameras, fleet cameras, docks). IEEE MA-L block.
 AXON_MAC_OUI = "00:25:DF"
-_AXON_NAME_RE = re.compile(r'^axon (body|flex|fleet|dock)', re.IGNORECASE)
+_AXON_NAME_RE = re.compile(r'^(axon (body|flex|fleet|dock)|axon-x)', re.IGNORECASE)  # Axon-X: Kismet's bodycam rule
 # Bluetooth SIG company ID "TASER International" (= Axon), and the 16-bit
 # member service UUIDs registered to TASER (0xFE6B, 0xFE6C) and Axon
 # (0xFC81). Unlike the OUI these still match on randomized addresses.
@@ -1406,9 +1406,13 @@ def classify_by_manufacturer_data(manufacturer_data: Optional[dict]) -> Optional
             or COMPANY_ID_EVEN_REALITIES in manufacturer_data or COMPANY_ID_VUZIX in manufacturer_data
             or COMPANY_ID_LUXOTTICA in manufacturer_data or COMPANY_ID_SNAP in manufacturer_data):
         return TYPE_GLASSES
-    # Meta Platforms Technologies (0x058E) is what Quest headsets send, not
-    # the glasses (SquachWatch-CYD v1.50, DETECTIONS.md).
+    # Meta Platforms Technologies (0x058E) is what Quest headsets send
+    # (SquachWatch-CYD v1.50), unless the payload carries Ray-Ban Meta's
+    # "META_RB_GLASS" tag (Spectacle / ESP-GlassHole, from banrays captures).
     if COMPANY_ID_META_PLATFORMS_TECH in manufacturer_data:
+        payload = manufacturer_data.get(COMPANY_ID_META_PLATFORMS_TECH) or b""
+        if isinstance(payload, (bytes, bytearray)) and b"META_RB_GLASS" in payload:
+            return TYPE_GLASSES
         return TYPE_GAMING
 
     # Smart-lock makers (source: OffGridPete/Fieldwatch -- see
@@ -1601,6 +1605,8 @@ _CATALOG_NAME_RULES = [
     (re.compile(r'^LG_Speaker'), TYPE_SPEAKER),
     (re.compile(r'^(GM_PEPS|Mazda.*_SPL$|ClearSky Smart Fleet$|ROVE(?![A-Za-z]))'), TYPE_VEHICLE),  # phone-as-key, JLG fleet, Rove dashcam
     (re.compile(r'^(Mentra_Live|XyBLE_|Even G2_)'), TYPE_GLASSES),    # Mentra Live (camera), Even Realities G2
+    # Smart glasses by name (Spectacle, ESP-GlassHole, Nov 2026)
+    (re.compile(r'^(Solos|AirGo|XREAL|Nreal|INMO|Rokid|Echo Frames|Monocle)', re.IGNORECASE), TYPE_GLASSES),
     (re.compile(r'^RNode [0-9A-Fa-f]{4}$'), TYPE_MESH),               # Reticulum LoRa modem
     # Thermal / night-vision optics and laser rangefinder binoculars
     (re.compile(r'^(Burris_BTH|Nighthunter[ -]|STEINER Thermal Handheld|Steiner LRF|LRF X|LRF1535)'), TYPE_CAMERA),
@@ -1640,7 +1646,7 @@ def classify_by_vendor_company_id(manufacturer_data: Optional[dict]) -> Optional
 # Patterns are matched case-insensitively
 # Bump this when the classification rules change: on the next start every
 # stored automatic type is recomputed in the background (manual types are kept).
-CLASSIFIER_VERSION = 11
+CLASSIFIER_VERSION = 12
 
 VENDOR_PATTERNS = [
     # Surveillance and security cameras, matched by the registered vendor name.
@@ -2217,7 +2223,7 @@ _WIFI_TAG_TYPES = {
     "bodycam-oui": TYPE_CAMERA, "shotspotter-oui": TYPE_CAMERA, "camera-oui": TYPE_CAMERA,
     "osmo-ssid": TYPE_CAMERA, "glasses-oui": TYPE_GLASSES, "drone-oui": TYPE_DRONE,
     "radio-ssid": TYPE_RADIO,
-    "hidden-cam-ssid": TYPE_CAMERA, "optic-ssid": TYPE_CAMERA, "rc-ssid": TYPE_DRONE,
+    "hidden-cam-ssid": TYPE_CAMERA, "drone-ssid": TYPE_DRONE, "optic-ssid": TYPE_CAMERA, "rc-ssid": TYPE_DRONE,
     "dashcam-ssid": TYPE_VEHICLE, "dashcam-oui": TYPE_VEHICLE, "fleetcam-oui": TYPE_VEHICLE,
     "fleet-router-oui": TYPE_VEHICLE, "car-ssid": TYPE_VEHICLE, "eld-ssid": TYPE_VEHICLE,
     "speaker-ssid": TYPE_SPEAKER, "speaker-oui": TYPE_SPEAKER,
@@ -2424,6 +2430,9 @@ def classify_device(
         return TYPE_SMART_HOME
     if mac:
         mac_norm = mac.upper().replace("-", ":")
+        # Axon body cameras' Bluetooth address prefix (Kismet's bodycam rule).
+        if mac_norm.startswith("12:20:13"):
+            return TYPE_CAMERA
         if mac_norm.startswith(FLIPPER_MAC_OUI) or mac_norm.startswith(FLIPPER_MAC_OUI_LEGACY):
             return TYPE_FLIPPER
 

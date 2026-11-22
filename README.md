@@ -483,8 +483,8 @@ matches become devices (radio "wifi" in Device Details):
 
 | Match | Type |
 |---|---|
-| Axon body camera networks (`AB2-`, `AB3-`, `AB4-`, `AXON-`), Flock setup networks, EZVIZ camera setup networks (`EZVIZ_`), DJI Osmo camera networks (`osmo_`); the makers' own address blocks of Flock, Axon, WatchGuard and Digital Ally (body cams), ShotSpotter (gunshot sensors), Arlo, Blink, i-PRO, Wyze and SimpliSafe; hidden / mini camera setup networks (the camera UID as name, `ABCD-123456-ABCDE`, and LookCam, HDWifiCam, YCC365, Sricam, Yoosee, Zosi, V380 prefixes); thermal optics (`HIKMICRO_`, Pulsar Stream Vision names) | Camera |
-| Address blocks of DJI, Skydio and Parrot; TBS Crossfire RC networks | Drone |
+| Axon body camera networks (`AB2-`, `AB3-`, `AB4-`, `AXON-`), Flock setup networks, EZVIZ camera setup networks (`EZVIZ_`), DJI Osmo camera networks (`osmo_`); the makers' own address blocks of Flock, Axon, WatchGuard and Digital Ally (body cams), ShotSpotter (gunshot sensors), Arlo, Blink, i-PRO, Wyze, SimpliSafe, Avigilon, Axis, FLIR, GeoVision, Hanwha Vision, March Networks, Mobotix and Sunell; hidden / mini camera setup networks (the camera UID as name, `ABCD-123456-ABCDE`, and LookCam, HDWifiCam, YCC365, Sricam, Yoosee, Zosi, V380 prefixes); thermal optics (`HIKMICRO_`, Pulsar Stream Vision names) | Camera |
+| Address blocks of DJI, Skydio and Parrot; TBS Crossfire RC networks; drones' own networks (DJI Mavic, Mini, Spark, Tello, Phantom; Parrot Bebop, AR.Drone; 3DR Solo; Syma, Propel and more) | Drone |
 | Address blocks of Luxottica (Ray-Ban/Oakley Meta), Rokid and Vuzix | Smart Glasses |
 | Icom IC-705 in access point mode (`IC-705`) | Two-way Radio |
 | Dashcam networks (VIOFO, BlackVue, 70mai, Thinkware, Nextbase, Vantrue, Rove, Redtiger) and the address blocks of BlackVue, 70mai and Thinkware; fleet cameras (Lytx, Samsara); in-vehicle routers (Cradlepoint, Sierra AirLink: patrol cars, but also buses and ambulances); car hotspots (BMW, Mercedes, GM, Nissan, CarLink); IOSiX truck loggers | Vehicle |

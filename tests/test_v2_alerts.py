@@ -75,3 +75,12 @@ class DroneSwarmTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PublishedMeshChannelsTest(unittest.TestCase):
+    def test_hackercomms_key_in_table(self):
+        import base64
+        from bluewatch import lorasniff
+        key = base64.b64decode(lorasniff.MESHTASTIC_PUBLISHED_CHANNELS[0][1])
+        h = lorasniff.meshtastic_channel_hash("HackerComms", key)
+        self.assertIn(("HackerComms", key), lorasniff._known_meshtastic_channels()[h])
