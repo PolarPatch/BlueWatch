@@ -25,7 +25,7 @@ class Pages(unittest.TestCase):
                 self.assertEqual(page.count("<header"), 1)
 
     def test_heroes(self):
-        self.assertIn('data-t="DASHBOARD"', server.LIVE_PAGE)
+        self.assertNotIn("ui2-hero", server.LIVE_PAGE)  # the dashboard has no glitch title
         self.assertIn('data-t="CROWD"', server.CROWD_PAGE)
         self.assertIn("counted from the phones", server.CROWD_PAGE.split("ui2-hero-right")[1][:400])
         self.assertIn('data-t="CONFIG"', server.SETTINGS_PAGE)  # Config keeps its own hero

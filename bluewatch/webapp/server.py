@@ -36,7 +36,7 @@ def _note(page: str) -> str:
 
 
 
-LIVE_PAGE = ui2.apply(LIVE_TEMPLATE, "dashboard", "DASHBOARD", "ダッシュボード")
+LIVE_PAGE = ui2.apply(LIVE_TEMPLATE, "dashboard")  # no glitch title on the dashboard, only on the other pages
 ALL_PAGE = ui2.apply(HTML_TEMPLATE, "", "ALL DEVICES", "デバイス",
                      "Every device BlueWatch has heard. Search by address, vendor or name, or by a time range.")
 SETTINGS_PAGE = ui2.apply(SETTINGS_TEMPLATE, "config")
