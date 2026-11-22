@@ -1,0 +1,266 @@
+"""Decode raw LoRa packets from a receive-only sniffer (the bluewatch-lora
+firmware) into public-channel text messages, for the Mesh page.
+
+Only keys that are public by design are tried, so only public-channel
+broadcasts can ever be read; direct messages and private channels stay
+ciphertext and are dropped.
+
+Meshtastic (firmware src/mesh/RadioInterface.h, CryptoEngine.cpp,
+Channels.cpp; checked 2026-11-22):
+- 16-byte header: to, from, id (uint32 LE each), flags (hop limit bits 0-2,
+  hop start bits 5-7), channel hash, next hop, relay node.
+- Payload: AES-CTR, nonce = packet id as uint64 LE + from as uint32 LE + 4
+  zero bytes. Key: the published default key (psk index 1, "AQ=="), where
+  psk index n changes the last byte by n-1.
+- Channel hash = XOR of the channel name bytes XOR the XOR of the key bytes;
+  an unnamed primary channel is named after its modem preset ("LongFast").
+- Plaintext is a protobuf Data message: field 1 portnum, field 2 payload.
+  Port 1 = text, port 4 = NodeInfo (User: id, long_name, short_name).
+
+MeshCore (src/Packet.h, Packet.cpp, Mesh.cpp, Utils.cpp,
+helpers/BaseChatMesh.cpp; checked 2026-11-22):
+- Header byte: route type bits 0-1, payload type bits 2-5, version bits 6-7.
+  Route types 0 and 3 carry 4 bytes of transport codes. Then path_len
+  (hash size - 1 in bits 6-7, hop count in bits 0-5) and the path.
+- Group text (payload type 5): channel hash (first byte of SHA-256 of the
+  secret), 2-byte MAC (HMAC-SHA256 keyed with the secret zero-padded to 32
+  bytes, over the ciphertext), AES-128-ECB ciphertext. Plaintext: uint32
+  timestamp, 1 byte text type, then "name: message".
+- Public channel secret: izOH6cXN6mrJ5e26oRXNcg==; a "#hashtag" channel's
+  secret is the first 16 bytes of SHA-256 of its name.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import struct
+from typing import Optional
+
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+from .meshlog import (MESHCORE_PUBLIC_KEY, NETWORK_MESHCORE, NETWORK_MESHTASTIC, MeshMessage,
+                      _clean, split_meshcore_text)
+
+# --- Meshtastic --------------------------------------------------------------
+
+MESHTASTIC_DEFAULT_KEY = bytes.fromhex("d4f1bb3a20290759f0bcffabcf4e6901")
+MESHTASTIC_BROADCAST = 0xFFFFFFFF
+PORT_TEXT = 1
+PORT_NODEINFO = 4
+# Modem preset display names; an unnamed primary channel uses these.
+MESHTASTIC_PRESET_NAMES = ("LongFast", "LongSlow", "LongModerate", "LongTurbo", "MediumSlow", "MediumFast",
+                           "ShortSlow", "ShortFast", "ShortTurbo", "VLongSlow")
+
+
+def _xor(data: bytes) -> int:
+    h = 0
+    for b in data:
+        h ^= b
+    return h
+
+
+def meshtastic_default_keys() -> list[tuple[int, bytes]]:
+    """(psk index, key) for the ten well-known one-byte keys."""
+    out = []
+    for idx in range(1, 11):
+        key = bytearray(MESHTASTIC_DEFAULT_KEY)
+        key[-1] = (key[-1] + idx - 1) & 0xFF
+        out.append((idx, bytes(key)))
+    return out
+
+
+def meshtastic_channel_hash(name: str, key: bytes) -> int:
+    return _xor(name.encode("utf-8")) ^ _xor(key)
+
+
+def _known_meshtastic_channels(extra_names=()) -> dict[int, list[tuple[str, bytes]]]:
+    table: dict[int, list[tuple[str, bytes]]] = {}
+    for name in list(MESHTASTIC_PRESET_NAMES) + [n for n in extra_names if n]:
+        for _, key in meshtastic_default_keys():
+            table.setdefault(meshtastic_channel_hash(name, key), []).append((name, key))
+    return table
+
+
+def _varint(buf: bytes, pos: int) -> tuple[int, int]:
+    value = shift = 0
+    while True:
+        if pos >= len(buf) or shift > 63:
+            raise ValueError("bad varint")
+        b = buf[pos]
+        pos += 1
+        value |= (b & 0x7F) << shift
+        if not b & 0x80:
+            return value, pos
+        shift += 7
+
+
+def parse_protobuf(buf: bytes) -> dict[int, list]:
+    """Minimal protobuf reader: field number -> list of values (ints for
+    varints/fixed, bytes for length-delimited). Raises ValueError on junk."""
+    fields: dict[int, list] = {}
+    pos = 0
+    while pos < len(buf):
+        key, pos = _varint(buf, pos)
+        num, wire = key >> 3, key & 7
+        if num == 0:
+            raise ValueError("field 0")
+        if wire == 0:
+            val, pos = _varint(buf, pos)
+        elif wire == 1:
+            if pos + 8 > len(buf):
+                raise ValueError("short fixed64")
+            val = struct.unpack_from("<Q", buf, pos)[0]
+            pos += 8
+        elif wire == 2:
+            n, pos = _varint(buf, pos)
+            if pos + n > len(buf):
+                raise ValueError("short bytes")
+            val = buf[pos:pos + n]
+            pos += n
+        elif wire == 5:
+            if pos + 4 > len(buf):
+                raise ValueError("short fixed32")
+            val = struct.unpack_from("<I", buf, pos)[0]
+            pos += 4
+        else:
+            raise ValueError("wire type")
+        fields.setdefault(num, []).append(val)
+    return fields
+
+
+def _aes_ctr(key: bytes, nonce: bytes, data: bytes) -> bytes:
+    d = Cipher(algorithms.AES(key), modes.CTR(nonce)).decryptor()
+    return d.update(data) + d.finalize()
+
+
+def meshtastic_nonce(packet_id: int, sender: int) -> bytes:
+    return struct.pack("<QI", packet_id, sender) + b"\x00" * 4
+
+
+class MeshtasticDecoder:
+    """Keeps the sender names learned from public NodeInfo packets."""
+
+    def __init__(self, extra_channel_names=()):
+        self.channels = _known_meshtastic_channels(extra_channel_names)
+        self.names: dict[int, str] = {}
+        self._seen: dict[tuple[int, int], None] = {}
+
+    def decode(self, raw: bytes, rssi=None, snr=None) -> Optional[MeshMessage]:
+        if len(raw) <= 16:
+            return None
+        to, sender, packet_id, flags, chash = struct.unpack_from("<IIIBB", raw, 0)
+        candidates = self.channels.get(chash)
+        if not candidates:
+            return None  # not a known public channel: never decrypted
+        for name, key in candidates:
+            plain = _aes_ctr(key, meshtastic_nonce(packet_id, sender), raw[16:])
+            try:
+                data = parse_protobuf(plain)
+                port = data.get(1, [None])[0]
+                payload = data.get(2, [b""])[0]
+            except ValueError:
+                continue
+            if not isinstance(port, int) or not isinstance(payload, (bytes, bytearray)):
+                continue
+            if port == PORT_NODEINFO:
+                try:
+                    user = parse_protobuf(bytes(payload))
+                    long_name = _clean(bytes(user.get(2, [b""])[0]).decode("utf-8", "replace"))
+                    short_name = _clean(bytes(user.get(3, [b""])[0]).decode("utf-8", "replace"))
+                except (ValueError, TypeError):
+                    return None
+                if long_name or short_name:
+                    self.names[sender] = long_name or short_name
+                    if len(self.names) > 5000:
+                        self.names.pop(next(iter(self.names)))
+                return None
+            if port != PORT_TEXT:
+                return None
+            if to != MESHTASTIC_BROADCAST:
+                return None  # a text to one node: not a channel message
+            text = _clean(bytes(payload).decode("utf-8", "replace"))
+            if not text:
+                return None
+            # The same message comes back from every repeater; keep the first.
+            if (sender, packet_id) in self._seen:
+                return None
+            self._seen[(sender, packet_id)] = None
+            if len(self._seen) > 2000:
+                self._seen.pop(next(iter(self._seen)))
+            hop_limit, hop_start = flags & 0x07, (flags & 0xE0) >> 5
+            return MeshMessage(
+                network=NETWORK_MESHTASTIC, channel=name, channel_idx=chash, text=text,
+                sender_id=f"!{sender:08x}", sender_name=self.names.get(sender),
+                rssi=rssi, snr=snr, hops=hop_start - hop_limit if hop_start >= hop_limit else None,
+            )
+        return None
+
+
+# --- MeshCore ----------------------------------------------------------------
+
+MESHCORE_PAYLOAD_GRP_TXT = 0x05
+
+
+def meshcore_hashtag_secret(name: str) -> bytes:
+    return hashlib.sha256(name.encode("utf-8")).digest()[:16]
+
+
+class MeshCoreDecoder:
+    def __init__(self, hashtags=()):
+        self.channels: dict[int, list[tuple[str, bytes]]] = {}
+        self._add("Public", MESHCORE_PUBLIC_KEY)
+        for tag in hashtags:
+            tag = tag.strip()
+            if tag:
+                tag = tag if tag.startswith("#") else "#" + tag
+                self._add(tag, meshcore_hashtag_secret(tag))
+        self._seen: dict[bytes, None] = {}
+
+    def _add(self, name: str, secret: bytes) -> None:
+        self.channels.setdefault(hashlib.sha256(secret).digest()[0], []).append((name, secret))
+
+    def decode(self, raw: bytes, rssi=None, snr=None) -> Optional[MeshMessage]:
+        if len(raw) < 3:
+            return None
+        header = raw[0]
+        route, ptype, ver = header & 0x03, (header >> 2) & 0x0F, header >> 6
+        if ver != 0 or ptype != MESHCORE_PAYLOAD_GRP_TXT:
+            return None
+        pos = 1
+        if route in (0, 3):
+            pos += 4
+        if pos >= len(raw):
+            return None
+        path_len = raw[pos]
+        pos += 1
+        hash_size, hops = (path_len >> 6) + 1, path_len & 0x3F
+        if hash_size == 4:
+            return None
+        pos += hash_size * hops
+        payload = raw[pos:]
+        if len(payload) < 1 + 2 + 16 or (len(payload) - 3) % 16:
+            return None
+        chash, mac, ct = payload[0], payload[1:3], payload[3:]
+        for name, secret in self.channels.get(chash, []):
+            want = hmac.new(secret.ljust(32, b"\x00"), ct, hashlib.sha256).digest()[:2]
+            if not hmac.compare_digest(want, mac):
+                continue
+            d = Cipher(algorithms.AES(secret[:16]), modes.ECB()).decryptor()
+            plain = d.update(ct) + d.finalize()
+            if len(plain) < 5 or (plain[4] >> 2) != 0:
+                return None
+            if ct in self._seen:  # repeated by another node
+                return None
+            self._seen[ct] = None
+            if len(self._seen) > 2000:
+                self._seen.pop(next(iter(self._seen)))
+            text = plain[5:].split(b"\x00", 1)[0].decode("utf-8", "replace")
+            sender, body = split_meshcore_text(text)
+            body = _clean(body)
+            if not body:
+                return None
+            return MeshMessage(network=NETWORK_MESHCORE, channel=name, channel_idx=chash, text=body,
+                               sender_name=_clean(sender) or None, rssi=rssi, snr=snr,
+                               hops=hops if route in (0, 1) else None)
+        return None

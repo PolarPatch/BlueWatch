@@ -260,15 +260,134 @@ class MeshCoreSource:
                 pass
 
 
-# Connection state per network, shown on the /mesh page.
+class SnifferSource:
+    """A receive-only LoRa sniffer (bluewatch-lora firmware) on USB serial or
+    TCP: JSON lines with raw packets, decrypted here with public keys only
+    (lorasniff.py)."""
+
+    def __init__(self, kind: str, where: str, port: int, queue: "asyncio.Queue[MeshMessage]", hashtags=()):
+        from . import lorasniff
+        self.kind, self.where, self.port, self.queue = kind, where, port, queue
+        self.mt = lorasniff.MeshtasticDecoder()
+        self.mc = lorasniff.MeshCoreDecoder(hashtags)
+        self.net: Optional[str] = None
+        self.freq: Optional[float] = None
+        self.packets = 0
+        self.public: dict[int, str] = {}
+        self._task: Optional[asyncio.Task] = None
+        self._serial = None
+        self._writer = None
+        self.lost = False
+
+    async def start(self) -> None:
+        loop = asyncio.get_running_loop()
+        lines: asyncio.Queue = asyncio.Queue(maxsize=2000)
+        if self.kind == "tcp":
+            reader, self._writer = await asyncio.open_connection(self.where, self.port)
+
+            async def pump():
+                while True:
+                    raw = await reader.readline()
+                    if not raw:
+                        raise ConnectionError("closed")
+                    await lines.put(raw)
+        else:
+            import serial  # pyserial, installed with meshtastic/meshcore
+            self._serial = await asyncio.to_thread(serial.Serial, self.where, 115200, timeout=1)
+
+            async def pump():
+                while True:
+                    raw = await asyncio.to_thread(self._serial.readline)
+                    if raw:
+                        await lines.put(raw)
+
+        async def run():
+            reader_task = asyncio.create_task(pump())
+            try:
+                while not reader_task.done():
+                    try:
+                        raw = await asyncio.wait_for(lines.get(), timeout=1)
+                    except asyncio.TimeoutError:
+                        continue
+                    self.handle_line(raw)
+                reader_task.result()
+            except Exception as e:
+                logger.info(f"Mesh log: sniffer {self.where}: {e}")
+            finally:
+                reader_task.cancel()
+                self.lost = True
+
+        self._task = loop.create_task(run())
+        if self._writer is not None:
+            self._writer.write(b"info\n")
+        elif self._serial is not None:
+            await asyncio.to_thread(self._serial.write, b"info\n")
+        self.public = {0: "Meshtastic default-key channels", 1: "MeshCore Public and #hashtags"}
+
+    def handle_line(self, raw: bytes) -> None:
+        import json
+        try:
+            msg = json.loads(raw.decode("utf-8", "replace"))
+        except ValueError:
+            return
+        if not isinstance(msg, dict):
+            return
+        if msg.get("t") == "hello":
+            self.net, self.freq = msg.get("net"), msg.get("freq")
+            return
+        if msg.get("t") != "pkt":
+            return
+        try:
+            data = bytes.fromhex(str(msg.get("hex", "")))
+        except ValueError:
+            return
+        self.packets += 1
+        net = msg.get("net") or self.net
+        rssi, snr = msg.get("rssi"), msg.get("snr")
+        out = None
+        if net != NETWORK_MESHCORE:
+            out = self.mt.decode(data, rssi, snr)
+        if out is None and net != NETWORK_MESHTASTIC:
+            out = self.mc.decode(data, rssi, snr)
+        if out is not None:
+            try:
+                self.queue.put_nowait(out)
+            except asyncio.QueueFull:
+                pass
+
+    def describe(self) -> str:
+        where = f"{self.net} {self.freq} MHz" if self.net else "waiting for hello"
+        return f"connected, listening on {where}, {self.packets} packets heard"
+
+    @property
+    def alive(self) -> bool:
+        return self._task is not None and not self.lost
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+        if self._writer is not None:
+            self._writer.close()
+        if self._serial is not None:
+            try:
+                await asyncio.to_thread(self._serial.close)
+            except Exception:
+                pass
+
+
+# Connection state per source ("meshtastic", "meshcore", "sniffer <target>"),
+# shown on the /mesh page.
 STATUS: dict[str, str] = {NETWORK_MESHTASTIC: "off", NETWORK_MESHCORE: "off"}
+SNIFFER_TCP_PORT = 5050
+DEDUP_SECONDS = 600
 
 
 class MeshLogManager:
-    """Keeps one source per network running to match the saved settings,
-    and hands every message to `store`."""
+    """Keeps one source per configured node or sniffer running to match the
+    saved settings, and hands every message to `store`. The same message
+    heard by a node and a sniffer is stored once."""
 
-    def __init__(self, get_targets: Callable[[], Awaitable[tuple[str, str]]],
+    def __init__(self, get_targets: Callable[[], Awaitable[dict]],
                  store: Callable[[MeshMessage], Awaitable[None]]):
         self._get_targets = get_targets
         self._store = store
@@ -276,56 +395,81 @@ class MeshLogManager:
         self._sources: dict[str, object] = {}
         self._targets: dict[str, str] = {}
         self._retry_at: dict[str, float] = {}
+        self._recent: dict[tuple, float] = {}
+        self._hashtags: tuple = ()
         self.status = STATUS
 
-    async def _ensure(self, network: str, target: str) -> None:
+    def _make(self, key: str, kind: str, where: str, port: int, loop):
+        if key == NETWORK_MESHTASTIC:
+            return MeshtasticSource(kind, where, port, self._queue, loop)
+        if key == NETWORK_MESHCORE:
+            return MeshCoreSource(kind, where, port, self._queue)
+        return SnifferSource(kind, where, port, self._queue, self._hashtags)
+
+    async def _ensure(self, key: str, target: str) -> None:
         loop = asyncio.get_running_loop()
-        src = self._sources.get(network)
-        if src is not None and (self._targets.get(network) != target or not src.alive):
+        src = self._sources.get(key)
+        if src is not None and (self._targets.get(key) != target or not src.alive):
             await src.stop()
-            self._sources.pop(network, None)
+            self._sources.pop(key, None)
             src = None
-            if self._targets.get(network) == target:
-                self.status[network] = "connection lost, retrying"
-                self._retry_at[network] = loop.time() + RETRY_SECONDS
-        self._targets[network] = target
+            if self._targets.get(key) == target:
+                self.status[key] = "connection lost, retrying"
+                self._retry_at[key] = loop.time() + RETRY_SECONDS
+        self._targets[key] = target
         if src is not None:
+            if isinstance(src, SnifferSource):
+                self.status[key] = src.describe()
             return
-        default_port = MESHTASTIC_TCP_PORT if network == NETWORK_MESHTASTIC else MESHCORE_TCP_PORT
+        default_port = {NETWORK_MESHTASTIC: MESHTASTIC_TCP_PORT, NETWORK_MESHCORE: MESHCORE_TCP_PORT}.get(key, SNIFFER_TCP_PORT)
         parsed = parse_target(target, default_port)
         if parsed is None:
-            self.status[network] = "off" if not target.strip() else "invalid address"
+            self.status[key] = "off" if not target.strip() else "invalid address"
             return
-        if loop.time() < self._retry_at.get(network, 0):
+        if loop.time() < self._retry_at.get(key, 0):
             return
         kind, where, port = parsed
+        src = None
         try:
-            if network == NETWORK_MESHTASTIC:
-                src = MeshtasticSource(kind, where, port, self._queue, loop)
-            else:
-                src = MeshCoreSource(kind, where, port, self._queue)
+            src = self._make(key, kind, where, port, loop)
             await asyncio.wait_for(src.start(), timeout=60)
-        except ImportError:
-            pkg = "meshtastic" if network == NETWORK_MESHTASTIC else "meshcore"
-            self.status[network] = f"needs the {pkg} package (pip install {pkg})"
-            self._retry_at[network] = loop.time() + 600
+        except ImportError as e:
+            pkg = {NETWORK_MESHTASTIC: "meshtastic", NETWORK_MESHCORE: "meshcore"}.get(key, getattr(e, "name", None) or "pyserial")
+            self.status[key] = f"needs the {pkg} package (pip install {pkg})"
+            self._retry_at[key] = loop.time() + 600
             return
         except Exception as e:
-            self.status[network] = f"cannot connect: {e or type(e).__name__}"
-            self._retry_at[network] = loop.time() + RETRY_SECONDS
-            try:
-                await src.stop()
-            except Exception:
-                pass
-            logger.info(f"Mesh log: {network} at {target}: {self.status[network]}")
+            self.status[key] = f"cannot connect: {e or type(e).__name__}"
+            self._retry_at[key] = loop.time() + RETRY_SECONDS
+            if src is not None:
+                try:
+                    await src.stop()
+                except Exception:
+                    pass
+            logger.info(f"Mesh log: {key} at {target}: {self.status[key]}")
             return
-        self._sources[network] = src
-        names = ", ".join(src.public.values()) or "none found"
-        self.status[network] = f"connected, public channels: {names}"
+        self._sources[key] = src
+        if isinstance(src, SnifferSource):
+            self.status[key] = src.describe()
+        else:
+            names = ", ".join(src.public.values()) or "none found"
+            self.status[key] = f"connected, public channels: {names}"
+
+    def _duplicate(self, msg: MeshMessage) -> bool:
+        now = msg.received_at.timestamp()
+        key = (msg.network, msg.sender_id or msg.sender_name, msg.text)
+        for k in [k for k, t in self._recent.items() if now - t > DEDUP_SECONDS]:
+            del self._recent[k]
+        if key in self._recent:
+            return True
+        self._recent[key] = now
+        return False
 
     async def _drain(self) -> None:
         while True:
             msg = await self._queue.get()
+            if self._duplicate(msg):
+                continue
             try:
                 await self._store(msg)
             except Exception as e:
@@ -336,9 +480,22 @@ class MeshLogManager:
         try:
             while running():
                 try:
-                    meshtastic_t, meshcore_t = await self._get_targets()
-                    await self._ensure(NETWORK_MESHTASTIC, meshtastic_t or "")
-                    await self._ensure(NETWORK_MESHCORE, meshcore_t or "")
+                    t = await self._get_targets()
+                    hashtags = tuple(t.get("hashtags") or ())
+                    if hashtags != self._hashtags:
+                        # New hashtag list: sniffers restart with the new keys.
+                        self._hashtags = hashtags
+                        for key in [k for k in self._sources if k.startswith("sniffer ")]:
+                            await self._sources.pop(key).stop()
+                    await self._ensure(NETWORK_MESHTASTIC, t.get("meshtastic") or "")
+                    await self._ensure(NETWORK_MESHCORE, t.get("meshcore") or "")
+                    wanted = {"sniffer " + s: s for s in (t.get("sniffers") or []) if s.strip()}
+                    for key in [k for k in list(self._sources) if k.startswith("sniffer ") and k not in wanted]:
+                        await self._sources.pop(key).stop()
+                    for key in [k for k in list(self.status) if k.startswith("sniffer ") and k not in wanted]:
+                        del self.status[key]
+                    for key, target in wanted.items():
+                        await self._ensure(key, target)
                 except Exception as e:
                     logger.warning(f"Mesh log: {e}")
                 await asyncio.sleep(15)

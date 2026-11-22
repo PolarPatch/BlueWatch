@@ -137,6 +137,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         <div class="card"><div class="cap">MeshCore</div><div class="big" id="count-meshcore">&ndash;</div><div class="sub" id="sub-meshcore">messages last 24 h</div><div class="sub" id="status-meshcore"></div></div>
     </div>
 
+    <div class="card" id="sniffer-card" style="display:none; margin-bottom: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
+
     <details class="card settings" id="settings">
         <summary>Node connection</summary>
         <form id="settings-form">
@@ -150,6 +152,16 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                     <label for="set-meshcore">MeshCore companion</label>
                     <input id="set-meshcore" placeholder="/dev/ttyACM0 or tcp:192.168.1.60" autocomplete="off">
                     <div class="hint">USB serial companion, or tcp:host for a Wi-Fi companion (port 5000). Empty = off.</div>
+                </div>
+                <div>
+                    <label for="set-sniffers">LoRa listeners (receive only)</label>
+                    <textarea id="set-sniffers" rows="2" placeholder="tcp:192.168.1.70&#10;/dev/ttyUSB1" style="width:100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem;"></textarea>
+                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware: they never transmit. One per line, USB or tcp:host (port 5050).</div>
+                </div>
+                <div>
+                    <label for="set-hashtags">MeshCore #hashtag channels</label>
+                    <input id="set-hashtags" placeholder="#norway #oslo" autocomplete="off">
+                    <div class="hint">Decrypted by the listeners besides Public. Their keys come from the name, so anyone can read them.</div>
                 </div>
                 <div>
                     <label for="set-keep">Keep messages (days, 0 = forever)</label>
@@ -166,6 +178,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     <div class="about">
         <p>BlueWatch only reads from the node and never sends. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
         <p>Logged: Meshtastic channels with no key or the published default key, MeshCore's Public channel and #hashtag channels. Needs the optional Python packages: pip install meshtastic and/or meshcore.</p>
+        <p>LoRa listeners are fully passive: they only receive, and BlueWatch decrypts the public channels with their published keys. One board hears one setting (Meshtastic LongFast 869.525 MHz or MeshCore EU/UK Narrow 869.618 MHz), so use one per network, or let one alternate with "hop on". A message heard by both a node and a listener is stored once.</p>
     </div>
 </div>
 
@@ -240,6 +253,20 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 document.getElementById('sub-' + n).textContent = 'messages last 24 h, from ' + c.senders + (c.senders === 1 ? ' sender' : ' senders');
                 statusLine('status-' + n, (data.status || {})[n] || 'off');
             });
+            var sn = Object.keys(data.status || {}).filter(function(k) { return k.indexOf('sniffer ') === 0; });
+            var box = document.getElementById('sniffer-status');
+            box.textContent = '';
+            sn.forEach(function(k) {
+                var d = el('div', 'sub');
+                d.appendChild(el('b', null, k.slice(8) + ': '));
+                box.appendChild(d);
+                var span = el('span');
+                d.appendChild(span);
+                var id = 'sn-' + Math.random().toString(36).slice(2);
+                span.id = id;
+                statusLine(id, data.status[k]);
+            });
+            document.getElementById('sniffer-card').style.display = sn.length ? '' : 'none';
             var msgs = data.messages || [];
             if (!append) list.textContent = '';
             if (!append && !msgs.length) list.appendChild(el('div', 'empty', query ? 'No messages match.' : 'No messages yet. Set up a node under Node connection.'));
@@ -266,7 +293,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         document.getElementById('set-meshtastic').value = s.meshtastic || '';
         document.getElementById('set-meshcore').value = s.meshcore || '';
         document.getElementById('set-keep').value = s.keep_days;
-        if (!s.meshtastic && !s.meshcore) document.getElementById('settings').open = true;
+        document.getElementById('set-sniffers').value = (s.sniffers || []).join('\n');
+        document.getElementById('set-hashtags').value = (s.hashtags || []).join(' ');
+        if (!s.meshtastic && !s.meshcore && !(s.sniffers || []).length) document.getElementById('settings').open = true;
     }).catch(function() {});
     document.getElementById('settings-form').addEventListener('submit', function(e) {
         e.preventDefault();
@@ -274,7 +303,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         fetch('/api/mesh/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
             meshtastic: document.getElementById('set-meshtastic').value,
             meshcore: document.getElementById('set-meshcore').value,
-            keep_days: parseInt(document.getElementById('set-keep').value, 10) || 0
+            keep_days: parseInt(document.getElementById('set-keep').value, 10) || 0,
+            sniffers: document.getElementById('set-sniffers').value,
+            hashtags: document.getElementById('set-hashtags').value
         })}).then(function(r) { return r.json(); }).then(function(res) {
             saved.textContent = res.error ? res.error : 'Saved. Connecting within 15 seconds.';
             setTimeout(function() { load(false); }, 16000);

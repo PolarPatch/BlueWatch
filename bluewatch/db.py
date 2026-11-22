@@ -3024,7 +3024,8 @@ async def get_mesh_settings() -> dict:
     meshlog.parse_target) and how many days of messages to keep (0 = forever)."""
     async with _connect() as db:
         async with db.execute(
-            "SELECT key, value FROM settings WHERE key IN ('mesh_meshtastic', 'mesh_meshcore', 'mesh_keep_days')"
+            "SELECT key, value FROM settings WHERE key IN "
+            "('mesh_meshtastic', 'mesh_meshcore', 'mesh_keep_days', 'mesh_sniffers', 'mesh_hashtags')"
         ) as cursor:
             values = {k: v for k, v in await cursor.fetchall()}
     try:
@@ -3035,13 +3036,28 @@ async def get_mesh_settings() -> dict:
         "meshtastic": values.get("mesh_meshtastic") or "",
         "meshcore": values.get("mesh_meshcore") or "",
         "keep_days": max(0, keep),
+        # LoRa sniffers (bluewatch-lora firmware), one target per line.
+        "sniffers": [x for x in (values.get("mesh_sniffers") or "").splitlines() if x.strip()],
+        # MeshCore #hashtag channels to decrypt besides Public.
+        "hashtags": [x for x in (values.get("mesh_hashtags") or "").split() if x.strip()],
     }
 
 
-async def set_mesh_settings(meshtastic: str, meshcore: str, keep_days: int) -> None:
+async def set_mesh_settings(meshtastic: str, meshcore: str, keep_days: int,
+                            sniffers: Optional[list] = None, hashtags: Optional[list] = None) -> None:
+    sniffers = [str(x).strip()[:200] for x in (sniffers or []) if str(x).strip()][:4]
+    tags = []
+    for t in hashtags or []:
+        t = str(t).strip()
+        if t:
+            t = t if t.startswith("#") else "#" + t
+            if t not in tags:
+                tags.append(t[:40])
     async with _connect() as db:
         for key, value in (("mesh_meshtastic", (meshtastic or "").strip()[:200]),
                            ("mesh_meshcore", (meshcore or "").strip()[:200]),
+                           ("mesh_sniffers", "\n".join(sniffers)),
+                           ("mesh_hashtags", " ".join(tags[:20])),
                            ("mesh_keep_days", str(max(0, min(3650, int(keep_days)))))):
             await db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
         await db.commit()

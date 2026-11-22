@@ -1635,12 +1635,19 @@ class WebServer:
     async def api_set_mesh_settings(self, request: web.Request) -> web.Response:
         try:
             data = await request.json()
-            for key in ("meshtastic", "meshcore"):
-                value = str(data.get(key) or "").strip()
+            sniffers = data.get("sniffers") or []
+            if isinstance(sniffers, str):
+                sniffers = sniffers.splitlines()
+            hashtags = data.get("hashtags") or []
+            if isinstance(hashtags, str):
+                hashtags = hashtags.replace(",", " ").split()
+            for value in [str(data.get("meshtastic") or ""), str(data.get("meshcore") or "")] + [str(x) for x in sniffers]:
+                value = value.strip()
                 if value and meshlog.parse_target(value, 1) is None:
                     return json_response({"error": f"Not a serial port or tcp:host[:port]: {value}"}, status=400)
             await db.set_mesh_settings(str(data.get("meshtastic") or ""), str(data.get("meshcore") or ""),
-                                       int(data.get("keep_days", db.MESH_KEEP_DAYS_DEFAULT)))
+                                       int(data.get("keep_days", db.MESH_KEEP_DAYS_DEFAULT)),
+                                       sniffers, hashtags)
             return json_response({"status": "ok"})
         except (ValueError, TypeError) as e:
             return json_response({"error": str(e)}, status=400)

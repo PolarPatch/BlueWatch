@@ -476,3 +476,11 @@ copied.
   (Apache-2.0, layout only): Remote ID over Wi-Fi NAN action frames
   (cluster address, service ID `88:69:19:9D:92:09`, Service Descriptor
   attribute).
+- LoRa listener decoding (`bluewatch/lorasniff.py`): the packet formats
+  and the public keys come from reading the
+  [Meshtastic firmware](https://github.com/meshtastic/firmware) (GPL-3.0:
+  `RadioInterface.h` header, `CryptoEngine.cpp` AES-CTR nonce,
+  `Channels.cpp`/`Channels.h` default key and channel hash) and
+  [MeshCore](https://github.com/meshcore-dev/MeshCore) (MIT: `Packet.h`,
+  `Mesh.cpp`, `Utils.cpp` encrypt-then-MAC, `BaseChatMesh.cpp` group text).
+  These are protocol facts, reimplemented here; no code was copied.

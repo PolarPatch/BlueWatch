@@ -88,7 +88,11 @@ class Storage(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(counts["meshtastic"]["messages"], 1)
             self.assertEqual(await db.prune_mesh_messages(90), 1)
             await db.set_mesh_settings("/dev/ttyUSB0", "tcp:10.0.0.2", 30)
-            self.assertEqual(await db.get_mesh_settings(), {"meshtastic": "/dev/ttyUSB0", "meshcore": "tcp:10.0.0.2", "keep_days": 30})
+            self.assertEqual(await db.get_mesh_settings(), {"meshtastic": "/dev/ttyUSB0", "meshcore": "tcp:10.0.0.2", "keep_days": 30,
+                                                             "sniffers": [], "hashtags": []})
+            await db.set_mesh_settings("", "", 90, ["tcp:10.0.0.9", " "], ["oslo", "#oslo", "#norway"])
+            got = await db.get_mesh_settings()
+            self.assertEqual((got["sniffers"], got["hashtags"]), (["tcp:10.0.0.9"], ["#oslo", "#norway"]))
             # Message text that looks like a time stays text in API output.
             rows = timefmt.stamp(await db.get_mesh_messages(network="meshcore"))
             self.assertEqual(rows[0]["text"], "2026-11-22T10:00:00")

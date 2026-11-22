@@ -297,8 +297,7 @@ class BlueWatchDaemon:
             return
 
         async def targets():
-            m = await db.get_mesh_settings()
-            return m["meshtastic"], m["meshcore"]
+            return await db.get_mesh_settings()
 
         async def prune():
             while self.running:
