@@ -114,7 +114,7 @@ def from_client(value: str) -> datetime:
 FREE_TEXT_KEYS = frozenset({
     "name", "friendly_name", "notes", "label", "vendor", "ssid", "model",
     "group_name", "ear_name", "listener", "message", "title", "description",
-    "query", "search",
+    "query", "search", "text", "sender_name", "sender_id", "channel", "status",
 })
 
 

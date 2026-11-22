@@ -97,6 +97,7 @@ CROWD_TEMPLATE = r"""<!DOCTYPE html>
             <a href="/all" class="nav-link">All devices</a>
             <a href="/radar" class="nav-link">Radar</a>
             <a href="/crowd" class="nav-link active">Crowd</a>
+            <a href="/mesh" class="nav-link">Mesh</a>
             <a href="/rf" class="nav-link">RF log</a>
             <a href="/settings" class="nav-link">Config</a>
         </nav>

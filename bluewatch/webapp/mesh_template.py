@@ -1,0 +1,290 @@
+"""The /mesh page: messages on public Meshtastic and MeshCore channels,
+read from the operator's own node. See meshlog.py."""
+
+MESH_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en" data-theme="cyberpunk">
+<head>
+<script>try { document.documentElement.setAttribute('data-theme', localStorage.getItem('bluewatch_theme') || 'cyberpunk'); } catch (e) {}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BlueWatch - Mesh</title>
+<style>
+    :root {
+        --bg-primary: #0d1117; --bg-panel: #161b22; --bg-tertiary: #1c232c; --bg-hover: #242c37;
+        --text-primary: #e6edf3; --text-secondary: #a6afb9; --text-muted: #7d8590;
+        --border-color: #30363d; --accent-blue: #2563eb; --accent-cyan: #38bdf8; --accent-red: #f85149; --accent-amber: #f59e0b;
+        --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Cascadia Code', Consolas, monospace;
+    }
+    [data-theme="light"] {
+        --bg-primary: #f5f5f5; --bg-panel: #ffffff; --bg-tertiary: #ececec; --bg-hover: #dedede;
+        --text-primary: #1a1a1a; --text-secondary: #555555; --text-muted: #888888; --border-color: #d0d0d0;
+        --accent-cyan: #0284c7;
+    }
+    [data-theme="cyberpunk"] {
+        --bg-primary: #060410; --bg-panel: #0a0d12; --bg-tertiary: #0d1117; --bg-hover: #131a24;
+        --text-primary: #eaf6fa; --text-secondary: #7fa8b8; --text-muted: #45606e;
+        --border-color: #16222e; --accent-blue: #4f8cff; --accent-cyan: #22d3ee; --accent-red: #ff1a8c; --accent-amber: #ffcb47;
+    }
+    [data-theme="cyberpunk"] body {
+        background-image: radial-gradient(circle at 15% 0%, rgba(34, 211, 238, 0.05), transparent 45%),
+                           radial-gradient(circle at 85% 100%, rgba(255, 26, 140, 0.04), transparent 45%),
+                           repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 3px);
+    }
+    [data-theme="cyberpunk"] .head h1, [data-theme="cyberpunk"] .brand-text, [data-theme="cyberpunk"] .big {
+        text-shadow: 0 0 10px rgba(34, 211, 238, 0.35);
+    }
+    [data-theme="cyberpunk"] .card { border-radius: 4px; position: relative; }
+    [data-theme="cyberpunk"] .card::before { content: ''; position: absolute; top: -1px; left: -1px; width: 0.6rem; height: 0.6rem;
+        border-top: 2px solid var(--accent-cyan); border-left: 2px solid var(--accent-cyan); }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-mono); background: var(--bg-primary); color: var(--text-primary); font-size: 13px; line-height: 1.5; min-height: 100vh; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 1rem; background: var(--bg-panel); border-bottom: 1px solid var(--border-color); }
+    .topbar-left { display: flex; align-items: center; gap: 1.5rem; }
+    .brand { display: flex; align-items: center; gap: 0.5rem; text-decoration: none; color: inherit; }
+    .brand-icon { color: var(--accent-blue); width: 1.1rem; height: 1.1rem; }
+    .brand-text { font-weight: 700; font-size: 0.9rem; letter-spacing: 0.05em; color: var(--accent-blue); }
+    .brand-text span { color: #ffffff; }
+    [data-theme="light"] .brand-text span, [data-theme="cyberpunk"] .brand-text span { color: var(--text-primary); }
+    .nav { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+    .nav-link { color: var(--text-secondary); text-decoration: none; padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.75rem; }
+    .nav-link:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+    .nav-link.active { color: var(--text-primary); background: var(--bg-tertiary); }
+    [data-theme="cyberpunk"] .nav-link { border-bottom: 2px solid transparent; }
+    [data-theme="cyberpunk"] .nav-link.active { border-bottom-color: var(--accent-red); border-radius: 6px 6px 0 0; }
+    .theme-toggle { background: transparent; border: 1px solid var(--border-color); color: var(--text-secondary); border-radius: 6px; padding: 0.25rem 0.5rem; cursor: pointer; font-family: var(--font-mono); }
+
+    .page { padding: 1rem; max-width: 1400px; margin: 0 auto; }
+    .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 1rem; }
+    .head h1 { font-size: 1rem; font-weight: 700; }
+    .note { color: var(--text-muted); font-size: 0.75rem; margin-top: 0.15rem; max-width: 60rem; }
+    .btn { background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-secondary); border-radius: 6px; padding: 0.3rem 0.7rem; font-family: var(--font-mono); font-size: 0.72rem; cursor: pointer; }
+    .btn:hover { background: var(--bg-hover); }
+    .btn.on { color: var(--accent-cyan); border-color: var(--accent-cyan); }
+    .controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .search { background: var(--bg-panel); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.3rem 0.6rem; font-family: var(--font-mono); font-size: 0.72rem; width: 14rem; max-width: 100%; }
+    .cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; margin-bottom: 0.75rem; }
+    @media (max-width: 700px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.8rem 1rem; min-width: 0; }
+    .cap { font-size: 0.6rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.06em; }
+    .big { font-size: 1.7rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent-cyan); margin-top: 0.2rem; }
+    .sub { font-size: 0.7rem; color: var(--text-muted); margin-top: 0.2rem; overflow-wrap: anywhere; }
+    .dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--text-muted); margin-right: 0.35rem; vertical-align: middle; }
+    .dot.ok { background: #3fb950; }
+    .dot.bad { background: var(--accent-amber); }
+    .settings { margin-bottom: 0.75rem; }
+    .settings summary { cursor: pointer; font-size: 0.72rem; color: var(--text-secondary); }
+    .settings .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem; margin-top: 0.6rem; }
+    .settings label { display: block; font-size: 0.65rem; color: var(--text-secondary); margin-bottom: 0.2rem; }
+    .settings input { width: 100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem; }
+    .settings .hint { font-size: 0.65rem; color: var(--text-muted); margin-top: 0.25rem; }
+    .settings .row { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.7rem; flex-wrap: wrap; }
+    .msg-saved { font-size: 0.7rem; color: var(--text-muted); }
+    .list { background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px; }
+    .msg { display: grid; grid-template-columns: 7.5rem 6.5rem 1fr auto; gap: 0.75rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--border-color); align-items: baseline; }
+    .msg:last-child { border-bottom: none; }
+    @media (max-width: 800px) { .msg { grid-template-columns: 1fr; gap: 0.15rem; } }
+    .when { color: var(--text-muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+    .net { font-size: 0.65rem; border: 1px solid var(--border-color); border-radius: 4px; padding: 0 0.35rem; color: var(--text-secondary); justify-self: start; }
+    .net.meshtastic { color: #3fb950; border-color: #3fb950; }
+    .net.meshcore { color: var(--accent-cyan); border-color: var(--accent-cyan); }
+    .who { font-weight: 600; color: var(--text-primary); }
+    .chan { color: var(--text-muted); font-size: 0.7rem; margin-left: 0.4rem; }
+    .text { margin-top: 0.1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .sig { color: var(--text-muted); font-size: 0.65rem; text-align: right; white-space: nowrap; }
+    .empty { padding: 1.5rem 1rem; color: var(--text-muted); font-size: 0.75rem; }
+    .more { margin: 0.75rem 0; text-align: center; }
+    .about { margin-top: 0.75rem; color: var(--text-muted); font-size: 0.72rem; max-width: 60rem; }
+    .about p + p { margin-top: 0.4rem; }
+</style>
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-left">
+        <a href="/" class="brand">
+            <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg>
+            <span class="brand-text">Blue<span>Watch</span></span>
+        </a>
+        <nav class="nav">
+            <a href="/" class="nav-link">Dashboard</a>
+            <a href="/all" class="nav-link">All devices</a>
+            <a href="/radar" class="nav-link">Radar</a>
+            <a href="/crowd" class="nav-link">Crowd</a>
+            <a href="/mesh" class="nav-link active">Mesh</a>
+            <a href="/rf" class="nav-link">RF log</a>
+            <a href="/settings" class="nav-link">Config</a>
+        </nav>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" title="Cycle theme: dark / light / cyberpunk">&#9889;</button>
+</header>
+
+<div class="page">
+    <div class="head">
+        <div>
+            <h1>Mesh</h1>
+            <p class="note">Messages on the public Meshtastic and MeshCore channels, read from your own node. Direct messages and private channels are never logged.</p>
+        </div>
+        <div class="controls">
+            <button class="btn on" data-net="">All</button>
+            <button class="btn" data-net="meshtastic">Meshtastic</button>
+            <button class="btn" data-net="meshcore">MeshCore</button>
+            <input class="search" id="search" type="search" placeholder="Search text or sender">
+        </div>
+    </div>
+
+    <div class="cards">
+        <div class="card"><div class="cap">Meshtastic</div><div class="big" id="count-meshtastic">&ndash;</div><div class="sub" id="sub-meshtastic">messages last 24 h</div><div class="sub" id="status-meshtastic"></div></div>
+        <div class="card"><div class="cap">MeshCore</div><div class="big" id="count-meshcore">&ndash;</div><div class="sub" id="sub-meshcore">messages last 24 h</div><div class="sub" id="status-meshcore"></div></div>
+    </div>
+
+    <details class="card settings" id="settings">
+        <summary>Node connection</summary>
+        <form id="settings-form">
+            <div class="grid">
+                <div>
+                    <label for="set-meshtastic">Meshtastic node</label>
+                    <input id="set-meshtastic" placeholder="/dev/ttyUSB0 or tcp:192.168.1.50" autocomplete="off">
+                    <div class="hint">USB serial port, or tcp:host for a node with Wi-Fi (port 4403). Empty = off.</div>
+                </div>
+                <div>
+                    <label for="set-meshcore">MeshCore companion</label>
+                    <input id="set-meshcore" placeholder="/dev/ttyACM0 or tcp:192.168.1.60" autocomplete="off">
+                    <div class="hint">USB serial companion, or tcp:host for a Wi-Fi companion (port 5000). Empty = off.</div>
+                </div>
+                <div>
+                    <label for="set-keep">Keep messages (days, 0 = forever)</label>
+                    <input id="set-keep" type="number" min="0" max="3650" value="90">
+                </div>
+            </div>
+            <div class="row"><button class="btn" type="submit">Save</button><span class="msg-saved" id="saved"></span></div>
+        </form>
+    </details>
+
+    <div class="list" id="list"><div class="empty">Loading&hellip;</div></div>
+    <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
+
+    <div class="about">
+        <p>BlueWatch only reads from the node and never sends. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
+        <p>Logged: Meshtastic channels with no key or the published default key, MeshCore's Public channel and #hashtag channels. Needs the optional Python packages: pip install meshtastic and/or meshcore.</p>
+    </div>
+</div>
+
+<script>
+    function themeIcon() {
+        var t = document.documentElement.getAttribute('data-theme');
+        document.getElementById('theme-toggle').textContent = t === 'light' ? '☽' : (t === 'cyberpunk' ? '⚡' : '☀');
+    }
+    document.getElementById('theme-toggle').onclick = function() {
+        var order = ['dark', 'light', 'cyberpunk'];
+        var cur = document.documentElement.getAttribute('data-theme') || 'cyberpunk';
+        var next = order[(order.indexOf(cur) + 1) % order.length];
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('bluewatch_theme', next); } catch (e) {}
+        themeIcon();
+    };
+    themeIcon();
+
+    var net = '', query = '', oldest = null;
+    var list = document.getElementById('list'), more = document.getElementById('more');
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined && text !== null) e.textContent = text;
+        return e;
+    }
+    function when(ts) {
+        var d = new Date(ts), now = new Date();
+        var hm = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+        return d.toDateString() === now.toDateString() ? hm : d.toLocaleDateString([], {day: 'numeric', month: 'short'}) + ' ' + hm;
+    }
+    function row(m) {
+        var r = el('div', 'msg');
+        var w = el('span', 'when', when(m.received_at));
+        w.title = new Date(m.received_at).toLocaleString();
+        r.appendChild(w);
+        r.appendChild(el('span', 'net ' + (m.network === 'meshcore' ? 'meshcore' : 'meshtastic'), m.network === 'meshcore' ? 'MeshCore' : 'Meshtastic'));
+        var body = el('div');
+        var who = el('span', 'who', m.sender_name || m.sender_id || 'unknown');
+        if (m.sender_id && m.sender_name) who.title = m.sender_id;
+        body.appendChild(who);
+        body.appendChild(el('span', 'chan', '#' + (m.channel || m.channel_idx)));
+        body.appendChild(el('div', 'text', m.text));
+        r.appendChild(body);
+        var sig = [];
+        if (m.rssi !== null && m.rssi !== undefined) sig.push(Math.round(m.rssi) + ' dBm');
+        if (m.snr !== null && m.snr !== undefined) sig.push('SNR ' + Number(m.snr).toFixed(1));
+        if (m.hops !== null && m.hops !== undefined) sig.push(m.hops + (m.hops === 1 ? ' hop' : ' hops'));
+        r.appendChild(el('span', 'sig', sig.join('  ')));
+        return r;
+    }
+    function statusLine(id, text) {
+        var box = document.getElementById(id);
+        box.textContent = '';
+        var dot = el('span', 'dot' + (/^connected/.test(text) ? ' ok' : (text === 'off' ? '' : ' bad')));
+        box.appendChild(dot);
+        box.appendChild(document.createTextNode(text === 'off' ? 'not set up' : text));
+    }
+    function url(before) {
+        var p = new URLSearchParams();
+        if (net) p.set('network', net);
+        if (query) p.set('q', query);
+        if (before) p.set('before', before);
+        return '/api/mesh/messages?' + p.toString();
+    }
+    function load(append) {
+        fetch(url(append ? oldest : null)).then(function(r) { return r.json(); }).then(function(data) {
+            ['meshtastic', 'meshcore'].forEach(function(n) {
+                var c = (data.counts || {})[n] || {messages: 0, senders: 0};
+                document.getElementById('count-' + n).textContent = c.messages;
+                document.getElementById('sub-' + n).textContent = 'messages last 24 h, from ' + c.senders + (c.senders === 1 ? ' sender' : ' senders');
+                statusLine('status-' + n, (data.status || {})[n] || 'off');
+            });
+            var msgs = data.messages || [];
+            if (!append) list.textContent = '';
+            if (!append && !msgs.length) list.appendChild(el('div', 'empty', query ? 'No messages match.' : 'No messages yet. Set up a node under Node connection.'));
+            msgs.forEach(function(m) { list.appendChild(row(m)); });
+            if (msgs.length) oldest = msgs[msgs.length - 1].id;
+            more.style.display = msgs.length >= 200 ? '' : 'none';
+        }).catch(function() {});
+    }
+    document.querySelectorAll('[data-net]').forEach(function(b) {
+        b.addEventListener('click', function() {
+            net = b.getAttribute('data-net');
+            document.querySelectorAll('[data-net]').forEach(function(x) { x.classList.toggle('on', x === b); });
+            load(false);
+        });
+    });
+    var timer = null;
+    document.getElementById('search').addEventListener('input', function(e) {
+        clearTimeout(timer);
+        timer = setTimeout(function() { query = e.target.value.trim(); load(false); }, 300);
+    });
+    more.addEventListener('click', function() { load(true); });
+
+    fetch('/api/mesh/settings').then(function(r) { return r.json(); }).then(function(s) {
+        document.getElementById('set-meshtastic').value = s.meshtastic || '';
+        document.getElementById('set-meshcore').value = s.meshcore || '';
+        document.getElementById('set-keep').value = s.keep_days;
+        if (!s.meshtastic && !s.meshcore) document.getElementById('settings').open = true;
+    }).catch(function() {});
+    document.getElementById('settings-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var saved = document.getElementById('saved');
+        fetch('/api/mesh/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+            meshtastic: document.getElementById('set-meshtastic').value,
+            meshcore: document.getElementById('set-meshcore').value,
+            keep_days: parseInt(document.getElementById('set-keep').value, 10) || 0
+        })}).then(function(r) { return r.json(); }).then(function(res) {
+            saved.textContent = res.error ? res.error : 'Saved. Connecting within 15 seconds.';
+            setTimeout(function() { load(false); }, 16000);
+        }).catch(function() { saved.textContent = 'Could not save.'; });
+    });
+
+    load(false);
+    setInterval(function() { if (!document.hidden && !oldestLoadedMore()) load(false); }, 10000);
+    function oldestLoadedMore() { return list.children.length > 200; }
+</script>
+</body>
+</html>
+"""

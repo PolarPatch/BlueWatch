@@ -19,6 +19,9 @@ dependencies = [
 
 [project.optional-dependencies]
 metrics = ["prometheus-client>=0.21.0"]
+# Mesh log (bluewatch/meshlog.py). meshtastic is GPL-3.0 and stays an optional,
+# separately installed package; BlueWatch only imports it when a node is set.
+mesh = ["meshcore>=2.1", "meshtastic>=2.3"]
 
 [project.scripts]
 bluewatch = "bluewatch.daemon:main"

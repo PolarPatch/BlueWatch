@@ -15,7 +15,7 @@ from typing import Optional
 
 import aiohttp
 
-from . import active_scan, crowd, db, ears, livesignal, rfband, timefmt, wifi, wifi_sniffer, wigle, __version__
+from . import active_scan, crowd, db, ears, livesignal, meshlog, rfband, timefmt, wifi, wifi_sniffer, wigle, __version__
 from .classifier import CLASSIFIER_VERSION, is_randomized_mac
 from .config import DATA_DIR, SCAN_INTERVAL, SOCKET_PATH, METRICS_PORT, WEB_PORT, WIFI_IFACE, WIFI_PCAP
 from .scanner import BluetoothScanner, ScannedDevice, list_adapters
@@ -159,6 +159,7 @@ class BlueWatchDaemon:
         asyncio.create_task(self._mdns_ingest_loop())
         asyncio.create_task(self._rtl433_ingest_loop())
         asyncio.create_task(self._crowd_loop())
+        asyncio.create_task(self._mesh_log_loop())
         if self._wifi_iface or self._wifi_pcap:
             asyncio.create_task(self._wifi_loop())
         asyncio.create_task(self._stats_overview_loop())
@@ -285,6 +286,35 @@ class BlueWatchDaemon:
         await self._try_wigle_lookups(wigle_candidates)
         if devices:
             await self._notify_clients({"event": "scan_complete", "count": len(devices)})
+
+    async def _mesh_log_loop(self) -> None:
+        """Mesh log (meshlog.py): reads public-channel messages from the
+        operator's own Meshtastic/MeshCore node when one is set on the Mesh
+        page, and prunes old ones once an hour. Set BLUEWATCH_MESHLOG=0 to
+        turn it off completely."""
+        if os.environ.get("BLUEWATCH_MESHLOG", "1") == "0":
+            logger.info("Mesh log disabled by BLUEWATCH_MESHLOG=0")
+            return
+
+        async def targets():
+            m = await db.get_mesh_settings()
+            return m["meshtastic"], m["meshcore"]
+
+        async def prune():
+            while self.running:
+                try:
+                    removed = await db.prune_mesh_messages((await db.get_mesh_settings())["keep_days"])
+                    if removed:
+                        logger.info(f"Mesh log: removed {removed} old messages")
+                except Exception as e:
+                    logger.debug(f"Mesh log prune: {e}")
+                await asyncio.sleep(3600)
+
+        pruner = asyncio.create_task(prune())
+        try:
+            await meshlog.MeshLogManager(targets, db.add_mesh_message).run(lambda: self.running)
+        finally:
+            pruner.cancel()
 
     async def _crowd_loop(self) -> None:
         """Fills crowd_buckets with each finished bucket, for every bucket

@@ -16,13 +16,14 @@ from typing import Optional
 
 from aiohttp import web
 
-from .. import archive, crowd, db, ears, livesignal, rfband, rpa, timefmt, __version__
+from .. import archive, crowd, db, ears, livesignal, meshlog, rfband, rpa, timefmt, __version__
 from ..classifier import classify_device, get_type_icon, get_type_label, get_all_types, is_randomized_mac, is_macos_uuid, is_mdns_key, get_uuid_names, surveillance_evidence
 from ..config import NTFY_SERVER
 from ..patterns import generate_hourly_heatmap, generate_daily_heatmap
 from .radar_template import RADAR_TEMPLATE
 from .rf_template import RF_TEMPLATE
 from .crowd_template import CROWD_TEMPLATE
+from .mesh_template import MESH_TEMPLATE
 from .templates import ABOUT_TEMPLATE, HTML_TEMPLATE, LIVE_TEMPLATE, LOGIN_TEMPLATE, SETTINGS_TEMPLATE
 
 logger = logging.getLogger(__name__)
@@ -258,6 +259,10 @@ class WebServer:
         self.app.router.add_get("/api/wifi", self.api_wifi_status)
         self.app.router.add_get("/crowd", self.crowd_page)
         self.app.router.add_get("/api/crowd", self.api_crowd)
+        self.app.router.add_get("/mesh", self.mesh_page)
+        self.app.router.add_get("/api/mesh/messages", self.api_mesh_messages)
+        self.app.router.add_get("/api/mesh/settings", self.api_get_mesh_settings)
+        self.app.router.add_post("/api/mesh/settings", self.api_set_mesh_settings)
         self.app.router.add_get("/api/esp32-scanner-settings", self.api_get_esp32_scanner_settings)
         self.app.router.add_post("/api/esp32-scanner-settings", self.api_set_esp32_scanner_settings)
         self.app.router.add_get("/api/ears/v1/hello", self.api_ear_hello)
@@ -1604,6 +1609,40 @@ class WebServer:
     async def radar_page(self, request: web.Request) -> web.Response:
         """Serve the radar view."""
         return web.Response(text=RADAR_TEMPLATE, content_type="text/html")
+
+    async def mesh_page(self, request: web.Request) -> web.Response:
+        return web.Response(text=MESH_TEMPLATE, content_type="text/html")
+
+    async def api_mesh_messages(self, request: web.Request) -> web.Response:
+        """Mesh log rows, newest first (?network=meshtastic|meshcore, ?q=text,
+        ?before=<id> for the next page), plus 24 h counts and link status."""
+        network = request.query.get("network") or None
+        if network not in (None, meshlog.NETWORK_MESHTASTIC, meshlog.NETWORK_MESHCORE):
+            network = None
+        try:
+            before = int(request.query.get("before", "0")) or None
+        except ValueError:
+            before = None
+        query = (request.query.get("q") or "").strip()[:100] or None
+        rows = await db.get_mesh_messages(network, query, before, 200)
+        counts = await db.get_mesh_counts(datetime.now() - timedelta(hours=24))
+        return json_response({"messages": rows, "counts": counts, "status": dict(meshlog.STATUS)})
+
+    async def api_get_mesh_settings(self, request: web.Request) -> web.Response:
+        return json_response(await db.get_mesh_settings())
+
+    async def api_set_mesh_settings(self, request: web.Request) -> web.Response:
+        try:
+            data = await request.json()
+            for key in ("meshtastic", "meshcore"):
+                value = str(data.get(key) or "").strip()
+                if value and meshlog.parse_target(value, 1) is None:
+                    return json_response({"error": f"Not a serial port or tcp:host[:port]: {value}"}, status=400)
+            await db.set_mesh_settings(str(data.get("meshtastic") or ""), str(data.get("meshcore") or ""),
+                                       int(data.get("keep_days", db.MESH_KEEP_DAYS_DEFAULT)))
+            return json_response({"status": "ok"})
+        except (ValueError, TypeError) as e:
+            return json_response({"error": str(e)}, status=400)
 
     async def crowd_page(self, request: web.Request) -> web.Response:
         return web.Response(text=CROWD_TEMPLATE, content_type="text/html")

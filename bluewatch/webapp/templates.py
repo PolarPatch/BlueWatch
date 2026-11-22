@@ -1160,6 +1160,7 @@ HTML_TEMPLATE = """
                 <a href="/all" class="nav-link active">All devices</a>
                 <a href="/radar" class="nav-link">Radar</a>
                 <a href="/crowd" class="nav-link">Crowd</a>
+                <a href="/mesh" class="nav-link">Mesh</a>
                 <a href="/rf" class="nav-link">RF log</a>
                 <a href="/settings" class="nav-link">Config</a>
             </nav>
@@ -4344,6 +4345,7 @@ SETTINGS_TEMPLATE = """
                 <a href="/all" class="nav-link">All devices</a>
                 <a href="/radar" class="nav-link">Radar</a>
                 <a href="/crowd" class="nav-link">Crowd</a>
+                <a href="/mesh" class="nav-link">Mesh</a>
                 <a href="/rf" class="nav-link">RF log</a>
                 <a href="/settings" class="nav-link active">Config</a>
             </nav>
@@ -6117,6 +6119,7 @@ ABOUT_TEMPLATE = """
                 <a href="/all" class="nav-link">All devices</a>
                 <a href="/radar" class="nav-link">Radar</a>
                 <a href="/crowd" class="nav-link">Crowd</a>
+                <a href="/mesh" class="nav-link">Mesh</a>
                 <a href="/rf" class="nav-link">RF log</a>
                 <a href="/settings" class="nav-link">Config</a>
             </nav>
@@ -7429,6 +7432,7 @@ LIVE_TEMPLATE = """
                 <a href="/all" class="nav-link">All devices</a>
                 <a href="/radar" class="nav-link">Radar</a>
                 <a href="/crowd" class="nav-link">Crowd</a>
+                <a href="/mesh" class="nav-link">Mesh</a>
                 <a href="/rf" class="nav-link">RF log</a>
                 <a href="/settings" class="nav-link">Config</a>
             </nav>

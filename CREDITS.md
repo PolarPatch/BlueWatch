@@ -448,3 +448,12 @@ copied.
 - [meshtastic/firmware](https://github.com/meshtastic/firmware) (GPL-3.0,
   fact only): Wi-Fi nodes announce `_meshtastic._tcp` over mDNS with
   `shortname`, `id` and `pio_env` TXT records (`src/mesh/wifi/WiFiAPClient.cpp`).
+- Mesh log (`bluewatch/meshlog.py`, the Mesh page): reads public-channel
+  messages through [meshcore_py](https://github.com/meshcore-dev/meshcore_py)
+  (MIT) and the [meshtastic](https://github.com/meshtastic/python) Python
+  library (GPL-3.0). Both are optional extras (`pip install bluewatch[mesh]`),
+  installed separately and imported only when a node is configured; no code
+  from either is included in BlueWatch. The public keys come from the
+  firmware: MeshCore's `PUBLIC_GROUP_PSK` (companion_radio/MyMesh.cpp) and
+  Meshtastic's one-byte default-key shorthand. Reading a stock node over USB
+  is the approach of TheRealSirHaXalot/AntiHunter-Command-Control-PRO (MIT).

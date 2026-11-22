@@ -337,6 +337,22 @@ CREATE INDEX IF NOT EXISTS idx_identities_name ON identities(name COLLATE NOCASE
 CREATE INDEX IF NOT EXISTS idx_devices_last_seen_sort ON devices(COALESCE(last_seen, ''));
 -- Supports the "First seen within" filter's `d.first_seen >= ?` range scan.
 CREATE INDEX IF NOT EXISTS idx_devices_first_seen ON devices(first_seen);
+
+-- Mesh log (meshlog.py): text messages on public Meshtastic/MeshCore channels.
+CREATE TABLE IF NOT EXISTS mesh_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    received_at TIMESTAMP NOT NULL,
+    network TEXT NOT NULL,
+    channel TEXT,
+    channel_idx INTEGER,
+    sender_id TEXT,
+    sender_name TEXT,
+    text TEXT NOT NULL,
+    rssi REAL,
+    snr REAL,
+    hops INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_mesh_messages_time ON mesh_messages(received_at);
 """
 
 _CANONICAL_MAC_GLOB = (
@@ -2935,6 +2951,97 @@ async def set_rtl433_settings(enabled: bool, frequencies: str) -> None:
             (frequencies or _RTL433_DEFAULT_FREQUENCIES,),
         )
         await db.commit()
+
+
+MESH_KEEP_DAYS_DEFAULT = 90
+
+
+async def get_mesh_settings() -> dict:
+    """Mesh log targets ("" = off, a serial path or "tcp:host[:port]", see
+    meshlog.parse_target) and how many days of messages to keep (0 = forever)."""
+    async with _connect() as db:
+        async with db.execute(
+            "SELECT key, value FROM settings WHERE key IN ('mesh_meshtastic', 'mesh_meshcore', 'mesh_keep_days')"
+        ) as cursor:
+            values = {k: v for k, v in await cursor.fetchall()}
+    try:
+        keep = int(values.get("mesh_keep_days", MESH_KEEP_DAYS_DEFAULT))
+    except (TypeError, ValueError):
+        keep = MESH_KEEP_DAYS_DEFAULT
+    return {
+        "meshtastic": values.get("mesh_meshtastic") or "",
+        "meshcore": values.get("mesh_meshcore") or "",
+        "keep_days": max(0, keep),
+    }
+
+
+async def set_mesh_settings(meshtastic: str, meshcore: str, keep_days: int) -> None:
+    async with _connect() as db:
+        for key, value in (("mesh_meshtastic", (meshtastic or "").strip()[:200]),
+                           ("mesh_meshcore", (meshcore or "").strip()[:200]),
+                           ("mesh_keep_days", str(max(0, min(3650, int(keep_days)))))):
+            await db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
+        await db.commit()
+
+
+async def add_mesh_message(msg) -> int:
+    """Store one meshlog.MeshMessage. Returns its id."""
+    async with _connect() as db:
+        cursor = await db.execute(
+            "INSERT INTO mesh_messages (received_at, network, channel, channel_idx, sender_id, sender_name, text, rssi, snr, hops) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (msg.received_at.isoformat(), msg.network, msg.channel, msg.channel_idx, msg.sender_id,
+             msg.sender_name, msg.text, msg.rssi, msg.snr, msg.hops),
+        )
+        await db.commit()
+        return cursor.lastrowid
+
+
+async def get_mesh_messages(network: Optional[str] = None, query: Optional[str] = None,
+                            before_id: Optional[int] = None, limit: int = 200) -> list[dict]:
+    """Newest first. `query` matches text or sender name (case-insensitive)."""
+    where, params = [], []
+    if network:
+        where.append("network = ?")
+        params.append(network)
+    if query:
+        where.append("(text LIKE ? ESCAPE '\\' OR sender_name LIKE ? ESCAPE '\\')")
+        like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        params += [like, like]
+    if before_id:
+        where.append("id < ?")
+        params.append(before_id)
+    sql = "SELECT * FROM mesh_messages"
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY id DESC LIMIT ?"
+    params.append(max(1, min(1000, limit)))
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(sql, params) as cursor:
+            return [dict(r) for r in await cursor.fetchall()]
+
+
+async def get_mesh_counts(since: datetime) -> dict:
+    """Messages and distinct senders per network since `since`."""
+    async with _connect() as db:
+        async with db.execute(
+            "SELECT network, COUNT(*), COUNT(DISTINCT COALESCE(sender_id, sender_name)) "
+            "FROM mesh_messages WHERE received_at >= ? GROUP BY network",
+            (since.isoformat(),),
+        ) as cursor:
+            rows = await cursor.fetchall()
+    return {r[0]: {"messages": r[1], "senders": r[2]} for r in rows}
+
+
+async def prune_mesh_messages(keep_days: int) -> int:
+    if keep_days <= 0:
+        return 0
+    cutoff = (datetime.now() - timedelta(days=keep_days)).isoformat()
+    async with _connect() as db:
+        cursor = await db.execute("DELETE FROM mesh_messages WHERE received_at < ?", (cutoff,))
+        await db.commit()
+        return cursor.rowcount
 
 
 RTL433_METER_REGIONS = ("off", "eu", "na")
