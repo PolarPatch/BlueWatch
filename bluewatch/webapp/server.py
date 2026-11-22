@@ -303,6 +303,7 @@ class WebServer:
         self.app.router.add_get("/api/wifi", self.api_wifi_status)
         self.app.router.add_get("/crowd", self.crowd_page)
         self.app.router.add_get("/api/dayring", self.api_dayring)
+        self.app.router.add_get("/api/device/{mac}/day", self.api_device_day)
         self.app.router.add_get("/ui2.css", self.ui2_css)
         self.app.router.add_get("/ui2.js", self.ui2_js)
         self.app.router.add_get("/api/crowd", self.api_crowd)
@@ -2022,6 +2023,11 @@ class WebServer:
                 pass
         stats = await db.get_live_stats(window)
         return json_response(stats)
+
+    async def api_device_day(self, request: web.Request) -> web.Response:
+        """Device Details' 24 h ring: per hour of the day, the days this
+        device was around in the last 30 and its signal (db.get_device_day_profile)."""
+        return json_response(await db.get_device_day_profile(request.match_info["mac"]))
 
     async def api_dayring(self, request: web.Request) -> web.Response:
         """The dashboard's 24 h ring (2.0): per-hour devices, usual, new and

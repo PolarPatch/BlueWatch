@@ -1363,6 +1363,52 @@ async def get_day_ring(most_seen_macs: list[str], usual_days: int = 7, now: Opti
     }
 
 
+async def get_device_day_profile(mac: str, days: int = 30, now: Optional[datetime] = None) -> dict:
+    """Device Details 2.0 ring: for each hour of the day over the last
+    `days` days, on which days this device (and the other addresses linked to
+    it as one identity) was heard, its average signal per day, and the
+    range. From sightings, which pruning may have thinned out."""
+    now = now or datetime.now()
+    first_day = (now - timedelta(days=days - 1)).date()
+    async with _connect() as db:
+        async with db.execute(
+            "SELECT mac FROM devices WHERE identity_id IS NOT NULL AND identity_id = "
+            "(SELECT identity_id FROM devices WHERE mac = ?)", (mac,),
+        ) as cursor:
+            macs = [r[0] for r in await cursor.fetchall()] or [mac]
+        if mac not in macs:
+            macs.append(mac)
+        marks = ",".join("?" for _ in macs)
+        async with db.execute(
+            "SELECT substr(timestamp, 1, 10), CAST(substr(timestamp, 12, 2) AS INTEGER), "
+            "AVG(rssi), MIN(rssi), MAX(rssi), COUNT(*) FROM sightings "
+            f"WHERE mac IN ({marks}) AND timestamp >= ? GROUP BY 1, 2",
+            (*macs, first_day.isoformat()),
+        ) as cursor:
+            rows = await cursor.fetchall()
+    day_index = {(first_day + timedelta(days=i)).isoformat(): i for i in range(days)}
+    hours = [{"h": h, "present": [False] * days, "rssi": [None] * days, "lo": None, "hi": None, "sightings": 0}
+             for h in range(24)]
+    for d, h, avg, lo, hi, n in rows:
+        i = day_index.get(d)
+        if i is None or h is None or not 0 <= h < 24:
+            continue
+        o = hours[h]
+        o["present"][i] = True
+        o["rssi"][i] = round(avg) if avg is not None else None
+        o["sightings"] += n
+        if lo is not None:
+            o["lo"] = lo if o["lo"] is None else min(o["lo"], lo)
+        if hi is not None:
+            o["hi"] = hi if o["hi"] is None else max(o["hi"], hi)
+    for o in hours:
+        vals = sorted(v for v in o["rssi"] if v is not None)
+        o["days"] = sum(o["present"])
+        o["median"] = vals[len(vals) // 2] if vals else None
+        o["per_day"] = round(o["sightings"] / o["days"]) if o["days"] else 0
+    return {"days": days, "hour": now.hour, "minute": now.minute, "addresses": len(macs), "hours": hours}
+
+
 async def get_live_stats(active_within_seconds: int, most_seen_limit: int = 5) -> dict:
     """Stats for the "nearby now" live view: how many devices are currently
     in range (last seen within the window), and the currently-active

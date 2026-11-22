@@ -296,9 +296,49 @@ html[data-ui="2"] .device-table th.ui2-dragging { opacity: .4; }
 html[data-ui="2"] .device-table th.ui2-drop-l { box-shadow: inset 3px 0 0 var(--ui-accent); }
 html[data-ui="2"] .device-table th.ui2-drop-r { box-shadow: inset -3px 0 0 var(--ui-accent); }
 html[data-ui="2"] .ui2-colreset { margin-left: .5rem; }
+html[data-ui="2"] .ui2-colreset[hidden] { display: none !important; }
 
 /* Device Details: signal charts right under the Live panel */
 html[data-ui="2"] .signal-cols { margin: .9rem 0 .4rem; }
+
+/* Device Details 2.0 */
+html[data-ui="2"] .signal-cols .heatmap-section { margin-top: 0 !important; padding-top: 0 !important; }
+html[data-ui="2"] .signal-cols { align-items: start; }
+html[data-ui="2"] #live-signal-chart, html[data-ui="2"] #rssi-chart { height: auto !important; }
+html[data-ui="2"] .ui2-chart-legend { display: flex; justify-content: flex-end; gap: .9rem; font-size: .55rem; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); margin-bottom: .3rem; }
+html[data-ui="2"] .ui2-chart-legend i { display: inline-block; width: 7px; height: 7px; margin-right: .35rem; vertical-align: 0; }
+html[data-ui="2"] .ui2-chart-ticks { display: flex; justify-content: space-between; font-size: .55rem; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); margin-top: .3rem; }
+html[data-ui="2"] .dd-day { background: var(--ui-card); padding: 1rem 1.1rem; margin: .6rem 0 1rem; }
+html[data-ui="2"] .dd-day:empty { display: none; }
+html[data-ui="2"] .dd-head { display: flex; justify-content: space-between; gap: .6rem; margin-bottom: .6rem; font-size: .6rem; text-transform: uppercase; letter-spacing: .14em; color: var(--text-muted); }
+html[data-ui="2"] .dd-grid { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 1.2rem; align-items: start; }
+html[data-ui="2"] .dd-ring { position: relative; }
+html[data-ui="2"] .dd-ring svg { display: block; width: 100%; height: auto; overflow: visible; }
+html[data-ui="2"] .dd-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+html[data-ui="2"] .dd-big { font: 600 1.5rem var(--font-mono, monospace); color: var(--text-primary); }
+html[data-ui="2"] .dd-lbl { font-size: .6rem; color: var(--text-secondary); }
+html[data-ui="2"] .dd-time { font: 600 .95rem var(--font-mono, monospace); margin-bottom: .5rem; }
+html[data-ui="2"] .dd-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+html[data-ui="2"] .dd-card { position: relative; background: var(--ui-card-2); padding: .55rem .65rem; }
+html[data-ui="2"] .dd-card::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
+html[data-ui="2"] .dd-card .cap { font-size: .55rem; text-transform: uppercase; letter-spacing: .12em; color: var(--kc); margin-bottom: .3rem; }
+html[data-ui="2"] .dd-kv { display: flex; justify-content: space-between; gap: .5rem; font-size: .7rem; padding: .12rem 0; }
+html[data-ui="2"] .dd-kv span:first-child { color: var(--text-secondary); }
+html[data-ui="2"] .dd-kv span:last-child { font-family: var(--font-mono, monospace); white-space: nowrap; }
+html[data-ui="2"] .dd-kv span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-ui="2"] .dd-range { position: relative; height: 26px; margin: .3rem 0 .1rem; }
+html[data-ui="2"] .dd-range .tr { position: absolute; top: 6px; left: 0; right: 0; height: 4px; background: var(--ui-track); }
+html[data-ui="2"] .dd-range .sp { position: absolute; top: 6px; height: 4px; background: color-mix(in srgb, var(--k1) 50%, transparent); }
+html[data-ui="2"] .dd-range .md { position: absolute; top: 1px; width: 2px; height: 14px; background: var(--k1); }
+html[data-ui="2"] .dd-range .ax { position: absolute; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between; font-size: .52rem; color: var(--text-muted); }
+html[data-ui="2"] .dd-mini { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; height: 8px; margin: .2rem 0 .25rem; }
+html[data-ui="2"] .dd-mini i { background: var(--ui-track); }
+html[data-ui="2"] .dd-mini i.on { background: var(--k4); opacity: .6; }
+html[data-ui="2"] .dd-spark { display: block; width: 100%; height: 28px; }
+html[data-ui="2"] .dd-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-top: .6rem; font-size: .55rem; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); }
+html[data-ui="2"] .dd-legend i { display: inline-block; width: 8px; height: 8px; margin-right: .3rem; vertical-align: -1px; }
+@media (max-width: 760px) { html[data-ui="2"] .dd-grid { grid-template-columns: 1fr; } html[data-ui="2"] .dd-ring { max-width: 260px; margin: 0 auto; width: 100%; }
+  html[data-ui="2"] .dd-cards { grid-template-columns: 1fr; } }
 
 /* high contrast extras */
 html[data-ui="2"][data-theme^="contrast"] body { font-size: 1.06em; }
@@ -306,6 +346,137 @@ html[data-ui="2"][data-theme^="contrast"] .nav-link.active { text-decoration: un
 """
 
 UI2_JS = r"""
+
+// ---------- Device Details 2.0: calm signal charts and the device's day ring ----------
+(function () {
+  if (!document.getElementById('dayring')) return;
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function hh(n) { return String(n).padStart(2, '0'); }
+
+  // Smooth line, dotted median, soft bands; legend NOW / MEDIAN and time labels.
+  function calmChart(container, values, left, right, fixed) {
+    var W = 600, H = 120, pts = values.filter(function (v) { return v != null; });
+    if (pts.length < 2) return;
+    var lo = fixed ? fixed[0] : Math.floor((Math.min.apply(null, pts) - 4) / 5) * 5;
+    var hi = fixed ? fixed[1] : Math.ceil((Math.max.apply(null, pts) + 4) / 5) * 5;
+    if (hi - lo < 10) { hi += 5; lo -= 5; }
+    var y = function (v) { return H - 6 - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (H - 12); };
+    var n = values.length, xy = [];
+    values.forEach(function (v, i) { if (v != null) xy.push([i * W / (n - 1), y(v)]); });
+    var d = 'M' + xy[0][0].toFixed(1) + ' ' + xy[0][1].toFixed(1);
+    for (var i = 1; i < xy.length; i++) { var mx = (xy[i - 1][0] + xy[i][0]) / 2;
+      d += ' C' + mx.toFixed(1) + ' ' + xy[i - 1][1].toFixed(1) + ' ' + mx.toFixed(1) + ' ' + xy[i][1].toFixed(1) + ' ' + xy[i][0].toFixed(1) + ' ' + xy[i][1].toFixed(1); }
+    var sorted = pts.slice().sort(function (a, b) { return a - b; }), med = sorted[Math.floor(sorted.length / 2)];
+    var bands = '', track = css('--ui-track');
+    for (var b = 0; b < 6; b++) bands += '<rect x="' + (b * 100 + 3) + '" y="0" width="94" height="' + H + '" fill="' + track + '" opacity=".55"/>';
+    var last = xy[xy.length - 1], line = css('--k1') || '#7c8cf8';
+    container.innerHTML =
+      '<div class="ui2-chart-legend"><span><i style="background:' + line + '"></i>now</span><span><i style="background:' + css('--text-muted') + '"></i>median ' + med + ' dBm</span></div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="display:block;width:100%;height:110px">' + bands +
+      '<line x1="0" x2="' + W + '" y1="' + y(med) + '" y2="' + y(med) + '" stroke="' + css('--text-secondary') + '" stroke-dasharray="2 5" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
+      '<path d="' + d + '" fill="none" stroke="' + line + '" stroke-width="1.6" vector-effect="non-scaling-stroke"/>' +
+      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="3" fill="' + line + '"/></svg>' +
+      '<div class="ui2-chart-ticks"><span>' + left + '</span><span>' + right + '</span></div>';
+  }
+  function bucket(list, key, n) {
+    if (list.length <= n) return list.map(function (s) { return s[key]; });
+    var out = [], step = list.length / n;
+    for (var i = 0; i < n; i++) { var a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step)), sum = 0, c = 0;
+      for (var j = a; j < b; j++) { if (list[j][key] != null) { sum += list[j][key]; c++; } }
+      out.push(c ? Math.round(sum / c) : null); }
+    return out;
+  }
+  // The page calls these by name; replace them with the calm versions.
+  window.renderLiveSignalChart = function (container, sightings) {
+    if (!sightings || sightings.length < 2) return;
+    calmChart(container, bucket(sightings, 'rssi', 90), '15 min ago', 'now', [-100, -30]);
+  };
+  window.renderRssiChart = function (container, rows) {
+    if (!rows || rows.length < 2) return;
+    var f = function (t) { return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+    calmChart(container, bucket(rows, 'rssi', 140), f(rows[0].timestamp), f(rows[rows.length - 1].timestamp));
+  };
+
+  // The device's day ring (sketch E).
+  function ring(box, data) {
+    var C = 150, R0 = 84, R1 = 138, pinned = null, NOW = data.hour;
+    function pt(a, r) { return [C + r * Math.cos(a), C + r * Math.sin(a)]; }
+    function ang(h) { return (h / 24) * 2 * Math.PI - Math.PI / 2; }
+    function seg(h, r0, r1, extra) { var a0 = ang(h) + .022, a1 = ang(h + 1) - .022, p0 = pt(a0, r0), p1 = pt(a1, r0), p2 = pt(a1, r1), p3 = pt(a0, r1);
+      return '<path ' + extra + ' d="M' + p0 + ' A' + r0 + ' ' + r0 + ' 0 0 1 ' + p1 + ' L' + p2 + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p3 + ' Z"/>'; }
+    box.innerHTML =
+      '<div class="dd-head"><span>Its day &middot; last ' + data.days + ' days' + (data.addresses > 1 ? ' &middot; ' + data.addresses + ' linked addresses' : '') + '</span><span class="dd-pin"></span></div>' +
+      '<div class="dd-grid"><div class="dd-ring"><svg viewBox="0 0 300 300" role="img" aria-label="When this device is around, by hour"></svg>' +
+      '<div class="dd-center"><div><div class="dd-big"></div><div class="dd-lbl"></div></div></div></div>' +
+      '<div><div class="dd-time"></div><div class="dd-cards">' +
+      '<div class="dd-card" style="--kc:var(--k1)"><div class="cap">Signal</div><div class="dd-kv"><span>Median</span><span class="s-med"></span></div>' +
+      '<div class="dd-range"><div class="tr"></div><div class="sp"></div><div class="md"></div><div class="ax"><span>-100</span><span>-40</span></div></div>' +
+      '<div class="dd-kv"><span>Distance</span><span class="s-dist"></span></div></div>' +
+      '<div class="dd-card" style="--kc:var(--k2)"><div class="cap">Activity</div><div class="dd-kv"><span>Present</span><span class="a-days"></span></div>' +
+      '<div class="dd-kv"><span>Per day</span><span class="a-sig"></span></div><div class="dd-kv"><span>Today</span><span class="a-today"></span></div></div>' +
+      '<div class="dd-card" style="--kc:var(--k4)"><div class="cap">Day by day</div><div class="dd-mini"></div><svg class="dd-spark" viewBox="0 0 300 28" preserveAspectRatio="none"></svg></div>' +
+      '</div></div></div>' +
+      '<div class="dd-legend"><span><i style="background:var(--ui-accent)"></i>present, height = how often</span><span><i style="background:var(--k3); width:3px"></i>now</span><span><i style="background:var(--ok, #3fb950)"></i>here today</span><span>hover an hour &middot; click to lock</span></div>';
+    var svg = box.querySelector('svg'), q = function (s) { return box.querySelector(s); };
+    function draw(active) {
+      var acc = css('--ui-accent'), track = css('--ui-track'), faint = css('--text-muted'), k3 = css('--k3'), ok = '#3fb950', out = '';
+      data.hours.forEach(function (o) {
+        var p = o.days / data.days, rr = R0 + (R1 - R0) * Math.max(.1, p), on = active == null || active === o.h;
+        out += seg(o.h, R0, R1, 'fill="' + track + '" opacity=".6"');
+        if (o.days) out += seg(o.h, R0, rr, 'fill="' + acc + '" opacity="' + (on ? .3 + p * .7 : .18) + '"');
+        if (active === o.h) out += seg(o.h, R0, R1 + 4, 'fill="none" stroke="' + acc + '" stroke-width="1.5"');
+        if (o.present[data.days - 1] && o.h <= NOW) { var a0 = ang(o.h) + .022, a1 = ang(o.h + 1) - .022, p0 = pt(a0, R0 - 8), p1 = pt(a1, R0 - 8);
+          out += '<path d="M' + p0 + ' A' + (R0 - 8) + ' ' + (R0 - 8) + ' 0 0 1 ' + p1 + '" stroke="' + ok + '" stroke-width="2.5" fill="none"/>'; }
+      });
+      for (var h = 0; h < 24; h += 6) { var t = pt(ang(h), R1 + 13); out += '<text x="' + t[0] + '" y="' + (t[1] + 4) + '" text-anchor="middle" font-size="10" fill="' + faint + '" font-family="ui-monospace,monospace">' + hh(h) + '</text>'; }
+      var na = ang(NOW + data.minute / 60), n0 = pt(na, R0 - 15), n1 = pt(na, R1 + 3);
+      out += '<line x1="' + n0[0] + '" y1="' + n0[1] + '" x2="' + n1[0] + '" y2="' + n1[1] + '" stroke="' + k3 + '" stroke-width="2.5"/>';
+      data.hours.forEach(function (o) { out += seg(o.h, R0 - 20, R1 + 18, 'fill="transparent" class="dd-hit" data-h="' + o.h + '" tabindex="0" role="button" aria-label="' + hh(o.h) + ':00" style="cursor:pointer;outline:none"'); });
+      svg.innerHTML = out;
+      svg.querySelectorAll('.dd-hit').forEach(function (el) { var hr = +el.getAttribute('data-h');
+        el.addEventListener('mouseenter', function () { if (pinned == null) show(hr); });
+        el.addEventListener('focus', function () { show(hr); });
+        el.addEventListener('click', function (e) { e.stopPropagation(); pinned = pinned === hr ? null : hr; show(pinned); }); });
+    }
+    function show(h) {
+      var o = data.hours[h == null ? NOW : h], set = function (s, v) { q(s).textContent = v; };
+      set('.dd-big', h == null ? hh(NOW) + ':' + hh(data.minute) : Math.round(o.days / data.days * 100) + '%');
+      set('.dd-lbl', h == null ? 'now' : hh(o.h) + '–' + hh((o.h + 1) % 24) + ' · ' + o.days + ' of ' + data.days + ' days');
+      set('.dd-time', hh(o.h) + ':00–' + hh((o.h + 1) % 24) + ':00' + (h == null ? '  (now)' : ''));
+      set('.dd-pin', pinned != null ? 'locked · click again to release' : '');
+      set('.s-med', o.median == null ? '–' : o.median + ' dBm');
+      var pos = function (v) { return Math.max(0, Math.min(100, (v + 100) / 60 * 100)) + '%'; };
+      if (o.lo != null && o.hi != null) { q('.sp').style.left = pos(o.lo); q('.sp').style.width = Math.max(1, (o.hi - o.lo) / 60 * 100) + '%'; q('.sp').hidden = false; } else q('.sp').hidden = true;
+      if (o.median != null) { q('.md').style.left = pos(o.median); q('.md').hidden = false; } else q('.md').hidden = true;
+      set('.s-dist', o.median == null ? '–' : (o.median > -65 ? 'near' : o.median > -78 ? 'house' : 'far'));
+      q('.s-dist').title = o.median == null ? '' : (o.median > -65 ? 'same room' : o.median > -78 ? 'in the house' : 'outside or far away');
+      set('.a-days', o.days + '/' + data.days + ' d');
+      set('.a-sig', o.days ? o.per_day : '–');
+      set('.a-today', o.present[data.days - 1] ? 'here' : (o.h > NOW ? 'not yet' : 'away'));
+      var mini = q('.dd-mini'); mini.textContent = '';
+      o.present.forEach(function (on) { var i = document.createElement('i'); if (on) i.className = 'on'; mini.appendChild(i); });
+      var sp = q('.dd-spark'), w = 300 / data.days, path = '', started = false;
+      o.rssi.forEach(function (v, i) { if (v == null) { started = false; return; } var yy = 28 - ((Math.max(-100, Math.min(-40, v)) + 100) / 60) * 26 - 1;
+        path += (started ? 'L' : 'M') + (i * w + w / 2).toFixed(1) + ' ' + yy.toFixed(1) + ' '; started = true; });
+      sp.innerHTML = path ? '<path d="' + path + '" fill="none" stroke="' + css('--k4') + '" stroke-width="1.4" vector-effect="non-scaling-stroke"/>' : '';
+      draw(h);
+    }
+    svg.addEventListener('mouseleave', function () { if (pinned == null) show(null); });
+    box.addEventListener('click', function () { if (pinned != null) { pinned = null; show(null); } });
+    show(null);
+  }
+  function load(box) {
+    var mac = box.getAttribute('data-mac'); if (!mac || box.getAttribute('data-done')) return;
+    box.setAttribute('data-done', '1');
+    fetch('/api/device/' + encodeURIComponent(mac) + '/day').then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.hours && d.hours.some(function (o) { return o.days; })) ring(box, d); }).catch(function () {});
+  }
+  new MutationObserver(function () { document.querySelectorAll('.dd-day[data-mac]:not([data-done])').forEach(load); })
+    .observe(document.body, { childList: true, subtree: true });
+  // #device=<address> opens that device's details, so a device can be linked to.
+  var m = /^#device=(.+)$/.exec(location.hash);
+  if (m && typeof window.showDevice === 'function') setTimeout(function () { window.showDevice(decodeURIComponent(m[1])); }, 600);
+})();
 
 // ---------- dashboard list: drag column headers to reorder (saved per browser) ----------
 (function () {
