@@ -481,10 +481,12 @@ matches become devices (radio "wifi" in Device Details):
 
 | Match | Type |
 |---|---|
-| Axon body camera networks (`AB2-`, `AB3-`, `AB4-`, `AXON-`), Flock setup networks, EZVIZ camera setup networks (`EZVIZ_`), DJI Osmo camera networks (`osmo_`); the makers' own address blocks of Flock, Axon, WatchGuard and Digital Ally (body cams), ShotSpotter (gunshot sensors), Arlo, Blink and i-PRO | Camera |
-| Address blocks of DJI, Skydio and Parrot | Drone |
-| Luxottica's address block (Ray-Ban/Oakley Meta) | Smart Glasses |
+| Axon body camera networks (`AB2-`, `AB3-`, `AB4-`, `AXON-`), Flock setup networks, EZVIZ camera setup networks (`EZVIZ_`), DJI Osmo camera networks (`osmo_`); the makers' own address blocks of Flock, Axon, WatchGuard and Digital Ally (body cams), ShotSpotter (gunshot sensors), Arlo, Blink, i-PRO, Wyze and SimpliSafe; hidden / mini camera setup networks (the camera UID as name, `ABCD-123456-ABCDE`, and LookCam, HDWifiCam, YCC365, Sricam, Yoosee, Zosi, V380 prefixes); thermal optics (`HIKMICRO_`, Pulsar Stream Vision names) | Camera |
+| Address blocks of DJI, Skydio and Parrot; TBS Crossfire RC networks | Drone |
+| Address blocks of Luxottica (Ray-Ban/Oakley Meta), Rokid and Vuzix | Smart Glasses |
 | Icom IC-705 in access point mode (`IC-705`) | Two-way Radio |
+| Dashcam networks (VIOFO, BlackVue, 70mai, Thinkware, Nextbase, Vantrue, Rove, Redtiger) and the address blocks of BlackVue, 70mai and Thinkware; fleet cameras (Lytx, Samsara); in-vehicle routers (Cradlepoint, Sierra AirLink: patrol cars, but also buses and ambulances); car hotspots (BMW, Mercedes, GM, Nissan, CarLink); IOSiX truck loggers | Vehicle |
+| Sonos address blocks; Google Home in setup (`GoogleHome1234`) | Speaker |
 | WiFi Pineapple (`Pineapple_`), ESP deauther (`pwned`), Pwnagotchi (its self-announcing beacon, with name and handshake count) | Wi-Fi Attack Tool |
 | Remote ID beacons (ASTM F3411 over Wi-Fi), decoded like the Bluetooth ones; French Direct Remote ID (position, height above takeoff, speed, course, takeoff point); DJI's older DroneID beacon; ExpressLRS setup networks | Drone |
 

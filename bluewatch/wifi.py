@@ -15,6 +15,7 @@ testable without hardware.
 from __future__ import annotations
 
 import json
+import re
 import struct
 import time
 import zlib
@@ -68,6 +69,37 @@ SSID_PREFIXES = (
     # Fieldwatch catalog 112-113: a DJI Osmo camera's own network, and an
     # Icom IC-705 transceiver in access point mode.
     ("osmo_", "osmo-ssid", "DJI Osmo camera network"),
+    # Fieldwatch catalog 114: thermal optic, truck logger, RC link, car hotspots.
+    ("hikmicro_", "optic-ssid", "HIKMICRO thermal optic"),
+    ("iosix eld", "eld-ssid", "IOSiX ELD truck logger"),
+    ("tbs_xf_ap_", "rc-ssid", "TBS Crossfire RC link"),
+    ("direct-bmw", "car-ssid", "BMW car"),
+    ("mb hotspot", "car-ssid", "Mercedes MBUX hotspot"),
+    ("carlink_", "car-ssid", "CarLink adapter"),
+    ("my rogue", "car-ssid", "Nissan Rogue hotspot"),
+    # SquachWatch-CYD v1.50: a dashcam's own network for its phone app, and
+    # cheap hidden / mini cameras waiting in setup mode, by their app's prefix.
+    ("viofo_", "dashcam-ssid", "VIOFO dashcam"), ("viofo-", "dashcam-ssid", "VIOFO dashcam"),
+    ("blackvue", "dashcam-ssid", "BlackVue dashcam"), ("70mai_", "dashcam-ssid", "70mai dashcam"),
+    ("thinkware", "dashcam-ssid", "Thinkware dashcam"), ("nextbase ", "dashcam-ssid", "Nextbase dashcam"),
+    ("rove_r", "dashcam-ssid", "Rove dashcam"), ("redtiger_", "dashcam-ssid", "Redtiger dashcam"),
+    ("dgk-", "hidden-cam-ssid", "HDWifiCam camera"), ("accq-", "hidden-cam-ssid", "LookCam camera"),
+    ("bccq-", "hidden-cam-ssid", "LookCam camera"), ("xccq-", "hidden-cam-ssid", "LookCam camera"),
+    ("hcam-", "hidden-cam-ssid", "TinyCam camera"), ("cloudcam_", "hidden-cam-ssid", "YCC365 camera"),
+    ("meye_", "hidden-cam-ssid", "Sricam camera"), ("gw_ipc", "hidden-cam-ssid", "Yoosee camera"),
+    ("ipc_ap_", "hidden-cam-ssid", "Zosi camera"),
+)
+# Whole-name shapes, case-sensitive as the devices send them.
+SSID_PATTERNS = (
+    # CS2/PPPP camera apps name the hotspot after the camera UID, ABCD-123456-ABCDE
+    (re.compile(r'^[A-Z]{3,4}-\d{6}-[A-Z]{5}$'), "hidden-cam-ssid", "P2P camera (UID as network name)"),
+    (re.compile(r'^MV\d{6,}$'), "hidden-cam-ssid", "V380 camera"),
+    (re.compile(r'_VANTRUE_'), "dashcam-ssid", "Vantrue dashcam"),
+    (re.compile(r'^GoogleHome\d{4}$'), "speaker-ssid", "Google Home speaker in setup"),
+    (re.compile(r'^GMC.{4}$'), "car-ssid", "GM hotspot"),
+    # Pulsar thermal / night-vision optics (Stream Vision app), Fieldwatch catalog 114
+    (re.compile(r'^((Accolade 2 LRF|Axion2?|Digex|Forward F|Helion2?|Krypton2?|Merger|Talion|Telos|Thermion2?|ThermionDuo)_.{4}|(Oryx|Symbion)_.+)$'),
+     "optic-ssid", "Pulsar thermal optic"),
 )
 # A provisioned Flock camera's bare network name (Flock-You), exact.
 SSID_EXACT = {"flock": ("flock-ssid", "Flock camera network"),
@@ -89,6 +121,25 @@ OUI_TAGS = {
     "3C:A0:70": ("camera-oui", "Blink"), "70:AD:43": ("camera-oui", "Blink"), "74:13:48": ("camera-oui", "Blink"),
     "74:AB:93": ("camera-oui", "Blink"), "C8:19:D8": ("camera-oui", "Blink"), "F0:74:C1": ("camera-oui", "Blink"),
     "D4:2D:C5": ("camera-oui", "i-PRO"),
+    # SquachWatch-CYD v1.50 (IEEE MA-L, Nov 2026): newer Wyze blocks,
+    # SimpliSafe, dashcam makers' own blocks, fleet cameras in vans and
+    # trucks, and the in-vehicle routers in patrol cars (also buses and
+    # ambulances, so a weak hint), Rokid / Vuzix glasses and Sonos speakers.
+    "F0:C8:8B": ("camera-oui", "Wyze"), "80:48:2C": ("camera-oui", "Wyze"),
+    "F8:51:28": ("camera-oui", "SimpliSafe"),
+    "00:25:42": ("dashcam-oui", "BlackVue"), "44:27:F3": ("dashcam-oui", "70mai"),
+    "B8:59:C8": ("dashcam-oui", "70mai"), "00:1F:4F": ("dashcam-oui", "Thinkware"),
+    "00:16:B2": ("fleetcam-oui", "Lytx DriveCam"), "2C:42:05": ("fleetcam-oui", "Lytx"),
+    "50:DF:95": ("fleetcam-oui", "Lytx"), "70:E4:6E": ("fleetcam-oui", "Lytx"), "58:A7:48": ("fleetcam-oui", "Lytx"),
+    "FC:DB:21": ("fleetcam-oui", "Samsara"), "28:EA:5B": ("fleetcam-oui", "Samsara"),
+    "00:30:44": ("fleet-router-oui", "Cradlepoint vehicle router"), "00:E0:1C": ("fleet-router-oui", "Cradlepoint vehicle router"),
+    "00:A0:D5": ("fleet-router-oui", "Sierra AirLink router"), "28:A3:31": ("fleet-router-oui", "Sierra AirLink router"),
+    "50:13:9D": ("fleet-router-oui", "Sierra AirLink router"), "64:CE:6E": ("fleet-router-oui", "Sierra AirLink router"),
+    "84:DB:2F": ("fleet-router-oui", "Sierra AirLink router"), "CC:93:4A": ("fleet-router-oui", "Sierra AirLink router"),
+    "28:E8:88": ("glasses-oui", "Rokid (Lingban)"), "98:DA:92": ("glasses-oui", "Vuzix"),
+    **{o: ("speaker-oui", "Sonos") for o in (
+        "00:0E:58", "34:7E:5C", "38:42:0B", "48:A6:B8", "54:2A:1B", "5C:AA:FD", "60:F6:20", "74:CA:60",
+        "78:28:CA", "80:4A:F2", "94:9F:3E", "B8:E9:37", "C4:38:75", "F0:F6:C1", "F8:5C:24")},
     "98:59:49": ("glasses-oui", "Luxottica (Ray-Ban/Oakley Meta)"),
     "38:1D:14": ("drone-oui", "Skydio"),
     "60:60:1F": ("drone-oui", "DJI"), "34:D2:62": ("drone-oui", "DJI"), "48:1C:B9": ("drone-oui", "DJI"),
@@ -867,6 +918,12 @@ class WifiWatch:
                 tag, label = SSID_EXACT[lssid]
                 tags.append(tag)
                 evidence.append(label)
+            else:
+                for pattern, tag, label in SSID_PATTERNS:
+                    if f.ssid and pattern.search(f.ssid):
+                        tags.append(tag)
+                        evidence.append(label + " SSID")
+                        break
         oui = bssid[:8]
         if oui in OUI_TAGS:
             tag, label = OUI_TAGS[oui]
