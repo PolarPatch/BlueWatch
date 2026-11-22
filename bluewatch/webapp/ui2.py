@@ -362,7 +362,13 @@ html[data-ui="2"] #device-modal .detail-grid ~ .heatmap-cols:not(.signal-cols) {
 html[data-ui="2"] #device-modal .modal-header { background: transparent !important; border-bottom: 0 !important; padding: .35rem .75rem .15rem !important; align-items: center; }
 html[data-ui="2"] #device-modal .modal-header .btn { padding: .25rem .55rem !important; }
 /* Live panel: no box or fill, accent corner brackets only */
-html[data-ui="2"] .live-panel { border: 0 !important; background: transparent !important; position: relative; padding: .6rem .75rem .7rem !important; }
+html[data-ui="2"] .live-panel { border: 0 !important; background: transparent !important; position: relative; padding: .2rem 0 .3rem !important; margin-bottom: .5rem !important; }
+/* the Device Details window already has corner brackets: none on the Live panel */
+html[data-ui="2"] .live-panel::before, html[data-ui="2"] .live-panel::after { display: none !important; }
+html[data-ui="2"] .live-panel .live-head { margin-bottom: .35rem !important; }
+html[data-ui="2"] .live-panel .live-top { margin-bottom: .35rem !important; gap: .35rem !important; }
+html[data-ui="2"] .live-panel .live-trace { height: 120px !important; }
+html[data-ui="2"] .ui2-live-meta { margin: .35rem 0 0 !important; }
 html[data-ui="2"] .live-panel::before, html[data-ui="2"] .live-panel::after { content: ""; position: absolute; width: 12px; height: 12px; pointer-events: none; }
 html[data-ui="2"] .live-panel::before { top: 0; left: 0; border-top: 2px solid var(--ui-accent); border-left: 2px solid var(--ui-accent); }
 html[data-ui="2"] .live-panel::after { bottom: 0; right: 0; border-bottom: 2px solid var(--ui-accent); border-right: 2px solid var(--ui-accent); }
