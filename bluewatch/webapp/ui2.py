@@ -104,11 +104,11 @@ def apply(page: str, active: str, title: str = "", kana: str = "", right: str = 
 
 UI2_CSS = r"""
 /* ---------- tokens ---------- */
-html[data-ui="2"] { --ui-accent: #22d3ee; --ui-blue: #4f8cff; --k1: #7c8cf8; --k2: #3fb9a5; --k3: #ffcb47; --k4: #f472b6; --k5: #4fb3e8; --k6: #a78bfa;
+html[data-ui="2"] { --ui-accent: #22d3ee; --ui-glitch: #22d3ee; --ui-blue: #4f8cff; --k1: #7c8cf8; --k2: #3fb9a5; --k3: #ffcb47; --k4: #f472b6; --k5: #4fb3e8; --k6: #a78bfa;
   --ui-card: #0d1117; --ui-card-2: #161b22; --ui-track: #16222e; --ui-line: #1c232c; }
-html[data-ui="2"][data-accent="aurora"] { --ui-accent: #3fb950; }
-html[data-ui="2"][data-accent="violet"] { --ui-accent: #a78bfa; }
-html[data-ui="2"][data-accent="plasma"] { --ui-accent: #ff1a8c; }
+html[data-ui="2"][data-accent="aurora"] { --ui-accent: #3fb950; --ui-glitch: #3fb950; }
+html[data-ui="2"][data-accent="violet"] { --ui-accent: #a78bfa; --ui-glitch: #a78bfa; }
+html[data-ui="2"][data-accent="plasma"] { --ui-accent: #ff1a8c; --ui-glitch: #ff1a8c; }
 html[data-ui="2"][data-theme="cyberpunk"] {
   --bg-primary: #060410; --bg-secondary: #0d1117; --bg-tertiary: #161b22; --bg-hover: #1c232c; --bg-panel: #0d1117;
   --text-primary: #eaf6fa; --text-secondary: #a6afb9; --text-muted: #7fa8b8;
@@ -216,10 +216,10 @@ html[data-ui="2"] .mark::before, html[data-ui="2"] .mark::after, html[data-ui="2
 html[data-ui="2"] .mark::before { color: var(--ui-accent); transform: translate(calc(var(--gx, 0px) * -1.15), calc(var(--gy, 0px) * -1)); animation: ui2-mark-a 2.6s steps(1) infinite; }
 html[data-ui="2"] .mark::after { color: #ff1a8c; transform: translate(calc(var(--gx, 0px) * 1.15), var(--gy, 0px)); animation: ui2-mark-b 3.1s steps(1) infinite; }
 html[data-ui="2"] .mark i { color: #a78bfa; transform: translate(calc(var(--gx, 0px) * .5), calc(var(--gy, 0px) * -1.4)); animation: ui2-mark-c 4.3s steps(1) infinite; }
-/* B/W keeps the colour glitch (the accent is white there, so use ICE cyan); W/B has none */
-html[data-ui="2"][data-theme="contrast-dark"] .mark::before { color: #22d3ee; }
+/* B/W and W/B keep the same colour glitch as the colour theme (the chosen accent, not the theme's black/white) */
+html[data-ui="2"][data-theme^="contrast"] .mark::before { color: var(--ui-glitch); }
 html[data-ui="2"][data-theme="contrast-light"] .mark::before, html[data-ui="2"][data-theme="contrast-light"] .mark::after,
-html[data-ui="2"][data-theme="contrast-light"] .mark i { display: none; }
+html[data-ui="2"][data-theme="contrast-light"] .mark i { mix-blend-mode: multiply; }
 @keyframes ui2-mark-a { 0%, 14% { clip-path: inset(0 0 100% 0); } 15%, 17% { clip-path: inset(8% 0 74% 0); } 18%, 52% { clip-path: inset(0 0 100% 0); } 53%, 55% { clip-path: inset(46% 0 32% 0); } 56%, 85% { clip-path: inset(0 0 100% 0); } 86%, 89% { clip-path: inset(70% 0 12% 0); } 90%, 100% { clip-path: inset(0 0 100% 0); } }
 @keyframes ui2-mark-b { 0%, 22% { clip-path: inset(100% 0 0 0); } 23%, 26% { clip-path: inset(32% 0 52% 0); } 27%, 61% { clip-path: inset(100% 0 0 0); } 62%, 64% { clip-path: inset(76% 0 8% 0); } 65%, 93% { clip-path: inset(100% 0 0 0); } 94%, 97% { clip-path: inset(12% 0 68% 0); } 98%, 100% { clip-path: inset(100% 0 0 0); } }
 @keyframes ui2-mark-c { 0%, 40% { clip-path: inset(100% 0 0 0); } 41%, 43% { clip-path: inset(58% 0 26% 0); } 44%, 78% { clip-path: inset(100% 0 0 0); } 79%, 81% { clip-path: inset(20% 0 62% 0); } 82%, 100% { clip-path: inset(100% 0 0 0); } }
@@ -405,11 +405,15 @@ html[data-ui="2"][data-theme="contrast-dark"] .ui2-bar .brand-text { color: #4f8
 html[data-ui="2"][data-theme="contrast-dark"] .device-table .type-badge,
 html[data-ui="2"][data-theme="contrast-dark"] .device-table td.group-name span {
   background: none !important; border: 0 !important; box-shadow: none !important; color: #fff !important; padding: 0 !important; font-weight: 400 !important; }
-/* B/W: hovered table row inverted (device list, RF log, ...), white bar with black text */
+/* B/W and W/B: hovered table row inverted (device list, RF log, ...): white bar with black text, or black with white */
 html[data-ui="2"][data-theme="contrast-dark"] tbody tr:hover:not(:has(td.empty)),
 html[data-ui="2"][data-theme="contrast-dark"] tbody tr:hover:not(:has(td.empty)) td { background: #fff !important; }
 html[data-ui="2"][data-theme="contrast-dark"] tbody tr:hover:not(:has(td.empty)) td,
 html[data-ui="2"][data-theme="contrast-dark"] tbody tr:hover:not(:has(td.empty)) td * { color: #000 !important; }
+html[data-ui="2"][data-theme="contrast-light"] tbody tr:hover:not(:has(td.empty)),
+html[data-ui="2"][data-theme="contrast-light"] tbody tr:hover:not(:has(td.empty)) td { background: #000 !important; }
+html[data-ui="2"][data-theme="contrast-light"] tbody tr:hover:not(:has(td.empty)) td,
+html[data-ui="2"][data-theme="contrast-light"] tbody tr:hover:not(:has(td.empty)) td * { color: #fff !important; }
 """
 
 UI2_JS = r"""
