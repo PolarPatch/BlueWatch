@@ -50,7 +50,10 @@ RADAR_PAGE = ui2.apply(RADAR_TEMPLATE.replace(_RADAR_HEAD, "\n"), "radar", "RADA
 _CROWD_CTRL = re.search(r'\n        <div class="controls">.*?\n        </div>\n', CROWD_TEMPLATE, re.S).group(0)
 CROWD_PAGE = ui2.apply(CROWD_TEMPLATE.replace(_CROWD_CTRL, "\n"), "crowd", "CROWD", "クラウド", _note(CROWD_TEMPLATE),
                        tools='<div class="ui2-toolbox">' + _CROWD_CTRL.strip() + '</div>')
-MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))
+# Mesh: title left, intro in the middle, network filter and search in a box on the right.
+_MESH_CTRL = re.search(r'\n        <div class="controls">.*?\n        </div>\n', MESH_TEMPLATE, re.S).group(0)
+MESH_PAGE = ui2.apply(MESH_TEMPLATE.replace(_MESH_CTRL, "\n"), "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE),
+                      tools='<div class="ui2-toolbox">' + _MESH_CTRL.strip() + '</div>')
 RF_PAGE = ui2.apply(RF_TEMPLATE, "rf", "RF LOG", "アールエフ", _note(RF_TEMPLATE))
 
 logger = logging.getLogger(__name__)
