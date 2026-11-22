@@ -377,6 +377,10 @@ html[data-ui="2"] .live-tile.peak { --kc: var(--k3); } html[data-ui="2"] .live-t
 html[data-ui="2"] .live-tile .v { font-size: 1.05rem !important; font-weight: 700 !important; line-height: 1.2 !important; }
 html[data-ui="2"] .live-tile .k { font-size: .55rem !important; color: var(--text-muted) !important; }
 html[data-ui="2"] .live-win { border: 0 !important; background: var(--ui-card-2) !important; }
+/* Live panel: no gradient "SIGNAL 60 s / ADVERTS" bar (the head already says it),
+   and no paths list or "BLUETOOTH / 1 PATH" in the head (operator, 2026-11-22) */
+html[data-ui="2"] #device-modal .live-win-title, html[data-ui="2"] #device-modal #live-paths,
+html[data-ui="2"] #device-modal #live-radio, html[data-ui="2"] #device-modal #live-npaths { display: none !important; }
 /* Paths: smaller text */
 html[data-ui="2"] .live-paths { font-size: .66rem !important; gap: .2rem .7rem !important; }
 html[data-ui="2"] .live-paths .h { font-size: .55rem !important; }
