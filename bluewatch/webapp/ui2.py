@@ -414,6 +414,57 @@ html[data-ui="2"][data-theme="contrast-light"] tbody tr:hover:not(:has(td.empty)
 html[data-ui="2"][data-theme="contrast-light"] tbody tr:hover:not(:has(td.empty)) td { background: #000 !important; }
 html[data-ui="2"][data-theme="contrast-light"] tbody tr:hover:not(:has(td.empty)) td,
 html[data-ui="2"][data-theme="contrast-light"] tbody tr:hover:not(:has(td.empty)) td * { color: #fff !important; }
+/* ---------- drone warning pop-up (every page) ---------- */
+html[data-ui="2"] .ui2-drone-overlay { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px;
+  background: color-mix(in srgb, #000 72%, transparent); }
+html[data-ui="2"] .ui2-drone-overlay[hidden] { display: none; }
+html[data-ui="2"] .ui2-drone { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--bg-primary);
+  border: 3px solid var(--ui-drone); box-shadow: 0 0 0 1px #000; animation: ui2-drone-pulse 1.2s steps(2) infinite; }
+html[data-ui="2"] .ui2-drone-head { display: flex; align-items: center; gap: .8rem; padding: .9rem 1.1rem; background: var(--ui-drone); color: #000; }
+html[data-ui="2"] .ui2-drone-head b { font: 900 clamp(1.3rem, 5vw, 2rem) 'Orbitron', var(--font-mono, monospace); letter-spacing: .06em; }
+html[data-ui="2"] .ui2-drone-head span { font: 600 .7rem var(--font-mono, monospace); text-transform: uppercase; letter-spacing: .12em; margin-left: auto; }
+html[data-ui="2"] .ui2-drone-body { padding: .9rem 1.1rem .4rem; }
+html[data-ui="2"] .ui2-drone-item { padding: .6rem 0; border-bottom: 1px solid var(--ui-line); }
+html[data-ui="2"] .ui2-drone-item:last-child { border-bottom: 0; }
+html[data-ui="2"] .ui2-drone-name { font: 700 1.05rem var(--font-mono, monospace); color: var(--text-primary); }
+html[data-ui="2"] .ui2-drone-kv { display: grid; grid-template-columns: 7.5rem 1fr; gap: .15rem .6rem; margin-top: .4rem; font-size: .75rem; }
+html[data-ui="2"] .ui2-drone-kv span:nth-child(odd) { color: var(--text-muted); text-transform: uppercase; font-size: .62rem; letter-spacing: .1em; padding-top: .1rem; }
+html[data-ui="2"] .ui2-drone-kv span:nth-child(even) { font-family: var(--font-mono, monospace); color: var(--text-primary); overflow-wrap: anywhere; }
+html[data-ui="2"] .ui2-drone-kv a { color: var(--ui-accent); }
+html[data-ui="2"] .ui2-drone-foot { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; padding: .7rem 1.1rem 1rem; }
+html[data-ui="2"] .ui2-drone-foot button { font: 700 .72rem var(--font-mono, monospace); letter-spacing: .1em; text-transform: uppercase; padding: .55rem .9rem;
+  border: 2px solid var(--ui-drone); background: transparent; color: var(--text-primary); cursor: pointer; }
+html[data-ui="2"] .ui2-drone-foot button.primary { background: var(--ui-drone); color: #000; }
+html[data-ui="2"] .ui2-drone-demo { font-size: .65rem; color: var(--text-muted); padding: 0 1.1rem; }
+html[data-ui="2"] { --ui-drone: #ff3b3b; }
+html[data-ui="2"][data-theme="contrast-light"] { --ui-drone: #d00000; }
+@keyframes ui2-drone-pulse { 0% { border-color: var(--ui-drone); } 50% { border-color: var(--text-primary); } }
+@media (prefers-reduced-motion: reduce) { html[data-ui="2"] .ui2-drone { animation: none; } }
+
+/* ---------- dashboard sidebar: names to watch for, LoRa mini chat ---------- */
+html[data-ui="2"] .ui2-side-body { padding: .25rem .55rem .5rem; font-size: .72rem; }
+html[data-ui="2"] .ui2-name-row { padding: .3rem 0; border-bottom: 1px solid var(--ui-line); }
+html[data-ui="2"] .ui2-name-row:last-child { border-bottom: 0; }
+html[data-ui="2"] .ui2-name-top { display: flex; align-items: center; gap: .4rem; }
+html[data-ui="2"] .ui2-name-top b { font: 600 .74rem var(--font-mono, monospace); color: var(--text-primary); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-ui="2"] .ui2-name-top i { font-style: normal; font-size: .62rem; color: var(--text-muted); }
+html[data-ui="2"] .ui2-name-top i.on { color: #3fb950; }
+html[data-ui="2"] .ui2-x { background: none; border: 0; color: var(--text-muted); cursor: pointer; font-size: .8rem; padding: 0 .15rem; }
+html[data-ui="2"] .ui2-x:hover { color: var(--text-primary); }
+html[data-ui="2"] .ui2-name-hit { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .1rem 0 0 .6rem; cursor: pointer;
+  font: .66rem var(--font-mono, monospace); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-ui="2"] .ui2-name-hit:hover { color: var(--ui-accent); }
+html[data-ui="2"] .ui2-side-empty { color: var(--text-muted); font-size: .68rem; padding: .3rem 0; line-height: 1.45; }
+html[data-ui="2"] .ui2-side-empty a { color: var(--ui-accent); }
+html[data-ui="2"] .ui2-chat { max-height: 22rem; overflow-y: auto; display: flex; flex-direction: column; gap: .35rem; }
+html[data-ui="2"] .ui2-msg { background: var(--ui-card-2); padding: .35rem .45rem; border-left: 2px solid var(--kc, var(--k1)); }
+html[data-ui="2"] .ui2-msg-h { display: flex; gap: .4rem; font-size: .6rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+html[data-ui="2"] .ui2-msg-h b { color: var(--kc, var(--k1)); font-weight: 600; text-transform: none; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-ui="2"] .ui2-msg-h span:last-child { margin-left: auto; white-space: nowrap; }
+html[data-ui="2"] .ui2-msg-t { font-size: .72rem; color: var(--text-primary); overflow-wrap: anywhere; margin-top: .1rem; }
+html[data-ui="2"] .ui2-side-foot { display: flex; justify-content: space-between; align-items: center; padding: .3rem .55rem .5rem; font-size: .65rem; }
+html[data-ui="2"] .ui2-side-foot a { color: var(--ui-accent); text-decoration: none; }
+
 """
 
 UI2_JS = r"""
@@ -825,4 +876,155 @@ UI2_JS = r"""
     });
   }, { passive: true });
 })();
+// ---------- drone warning pop-up: on every page, the moment a drone is heard ----------
+(function () {
+  var ACK_KEY = 'bluewatch_drone_ack', acked = {};
+  try { acked = JSON.parse(localStorage.getItem(ACK_KEY) || '{}') || {}; } catch (e) {}
+  var demo = /[?&]drone-demo=1/.test(location.search);
+  var overlay = document.createElement('div');
+  overlay.className = 'ui2-drone-overlay'; overlay.hidden = true;
+  overlay.setAttribute('role', 'alertdialog'); overlay.setAttribute('aria-modal', 'true'); overlay.setAttribute('aria-labelledby', 'ui2-drone-title');
+  document.body.appendChild(overlay);
+  var shown = [];
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ago(t) { var s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+    return s < 60 ? Math.round(s) + ' s ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : new Date(t).toLocaleString(); }
+  function beep() {
+    try { var C = window.AudioContext || window.webkitAudioContext, ctx = new C();
+      [0, .25, .5].forEach(function (d) { var o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 880;
+        g.gain.value = .08; o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + d); o.stop(ctx.currentTime + d + .15); });
+    } catch (e) {}
+  }
+  function pos(lat, lon) { return typeof lat === 'number' && typeof lon === 'number'
+    ? '<a href="https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lon + '#map=17/' + lat + '/' + lon + '" target="_blank" rel="noopener">' + lat.toFixed(5) + ', ' + lon.toFixed(5) + '</a>' : null; }
+  function render(drones) {
+    var radio = { ble: 'Bluetooth', wifi: 'Wi-Fi', both: 'Bluetooth' };
+    overlay.innerHTML = '<div class="ui2-drone"><div class="ui2-drone-head"><b id="ui2-drone-title">&#9888; DRONE</b><span>' +
+      drones.length + (drones.length === 1 ? ' drone' : ' drones') + ' nearby</span></div>' +
+      (demo ? '<div class="ui2-drone-demo" style="padding-top:.6rem">Example (?drone-demo=1): no real drone.</div>' : '') +
+      '<div class="ui2-drone-body">' + drones.map(function (d) {
+        var st = d.state || {}, rows = [];
+        rows.push(['Heard', (d.present ? 'now' : ago(d.last_seen)) + (d.rssi != null ? ' · ' + d.rssi + ' dBm' : '') + (d.radio ? ' · ' + (radio[d.radio] || d.radio) : '')]);
+        rows.push(['First seen', ago(d.first_seen)]);
+        var p = pos(st.latitude, st.longitude); if (p) rows.push(['Drone at', p]);
+        if (st.altitude_m != null) rows.push(['Altitude', esc(st.altitude_m) + ' m' + (st.height_m != null ? ' (' + esc(st.height_m) + ' m above ground)' : '')]);
+        var op = pos(st.operator_latitude, st.operator_longitude); if (op) rows.push(['Pilot at', op]);
+        if (st.uas_id) rows.push(['Drone ID', esc(st.uas_id)]);
+        if (st.operator_id) rows.push(['Operator', esc(st.operator_id)]);
+        if (st.evidence) rows.push(['Why', esc(st.evidence)]);
+        return '<div class="ui2-drone-item"><div class="ui2-drone-name">' + esc(d.name) + '</div><div class="ui2-drone-kv">' +
+          rows.map(function (r) { return '<span>' + r[0] + '</span><span>' + (r[0] === 'Heard' || r[0] === 'First seen' ? esc(r[1]) : r[1]) + '</span>'; }).join('') +
+          '<span>Address</span><span>' + esc(d.mac) + '</span></div></div>';
+      }).join('') + '</div><div class="ui2-drone-foot">' +
+      (drones.length === 1 && !demo ? '<button type="button" data-act="open">Open device</button>' : '') +
+      '<button type="button" data-act="dismiss">Clear alert</button><button type="button" class="primary" data-act="ack">OK, seen</button></div></div>';
+    overlay.hidden = false;
+    var b = overlay.querySelector('[data-act="ack"]'); if (b) b.focus();
+  }
+  function close(how) {
+    overlay.hidden = true;
+    shown.forEach(function (d) { acked[d.alert_id] = Date.now(); });
+    try { var keep = {}; Object.keys(acked).slice(-200).forEach(function (k) { keep[k] = acked[k]; }); localStorage.setItem(ACK_KEY, JSON.stringify(keep)); } catch (e) {}
+    if (how === 'dismiss' && !demo) shown.forEach(function (d) { fetch('/api/priority/alerts/' + d.alert_id + '/dismiss', { method: 'POST' }).catch(function () {}); });
+    if (how === 'open' && shown[0] && typeof window.showDevice === 'function') window.showDevice(shown[0].mac);
+    else if (how === 'open' && shown[0]) location.href = '/#device=' + encodeURIComponent(shown[0].mac);
+  }
+  overlay.addEventListener('click', function (e) { var a = e.target.closest('[data-act]'); if (a) close(a.getAttribute('data-act')); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !overlay.hidden) close('ack'); });
+  function check() {
+    if (demo) {
+      shown = [{ alert_id: 'demo', mac: 'demo-drone', name: 'DJI Mini 4 Pro (1581F6Z9C23A00XY)', radio: 'wifi', rssi: -71, present: true,
+        first_seen: new Date(Date.now() - 40e3).toISOString(), last_seen: new Date().toISOString(),
+        state: { latitude: 69.64920, longitude: 18.95530, altitude_m: 112, height_m: 58, operator_latitude: 69.64788, operator_longitude: 18.96011,
+                 uas_id: '1581F6Z9C23A00XY', operator_id: 'NOR87astrdge12k8', evidence: 'Remote ID (Wi-Fi NAN)' } }];
+      if (overlay.hidden && !acked.demo) { render(shown); beep(); }
+      return;
+    }
+    fetch('/api/drone-alerts').then(function (r) { return r.json(); }).then(function (d) {
+      var all = (d && d.drones) || [], fresh = all.filter(function (x) { return !acked[x.alert_id]; });
+      if (!fresh.length) return;
+      var isNew = fresh.some(function (x) { return !shown.some(function (y) { return y.alert_id === x.alert_id; }); });
+      shown = all.filter(function (x) { return x.present || !acked[x.alert_id]; });
+      if (isNew || overlay.hidden) { render(shown); if (isNew) beep(); }
+    }).catch(function () {});
+  }
+  check();
+  setInterval(check, demo ? 60000 : 4000);
+})();
+
+// ---------- dashboard sidebar: names to watch for, LoRa mini chat ----------
+(function () {
+  var cats = document.getElementById('categories-panel');
+  if (!cats || !document.getElementById('dayring')) return;
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ago(t) { var s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+    return s < 90 ? 'now' : s < 3600 ? Math.round(s / 60) + ' min' : s < 86400 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' d'; }
+
+  // Names to watch for
+  var names = document.createElement('div');
+  names.className = 'panel'; names.id = 'ui2-names-panel';
+  names.innerHTML = '<div class="panel-header">Names to watch for</div><div class="ui2-side-body" id="ui2-names"></div>' +
+    '<div class="new-cat"><button type="button" class="new-cat-link" id="ui2-name-add">+ New name</button>' +
+    '<input type="text" class="search-input" id="ui2-name-input" placeholder="Name, veh* or My?Car, Enter to save" hidden maxlength="60"></div>';
+  cats.insertAdjacentElement('afterend', names);
+  var list = names.querySelector('#ui2-names'), input = names.querySelector('#ui2-name-input'), addBtn = names.querySelector('#ui2-name-add'), text = '';
+  function drawNames(d) {
+    text = d.text || '';
+    if (!d.names || !d.names.length) {
+      list.innerHTML = '<div class="ui2-side-empty">No names yet. Add a Bluetooth name or Wi-Fi network name to get an alert when it shows up.</div>'; return; }
+    list.innerHTML = d.names.map(function (n) {
+      var last = n.hits[0], here = last && (Date.now() - new Date(last.last_seen).getTime()) < 120e3;
+      return '<div class="ui2-name-row"><div class="ui2-name-top"><b title="' + esc(n.line) + '">' + esc(n.line) + '</b><i class="' + (here ? 'on' : '') + '">' +
+        (last ? (here ? 'here now' : ago(last.last_seen)) : 'not seen') + '</i><button type="button" class="ui2-x" data-del="' + esc(n.line) + '" title="Remove">&times;</button></div>' +
+        n.hits.slice(0, 3).map(function (h) { return '<button type="button" class="ui2-name-hit" data-mac="' + esc(h.mac) + '">' +
+          (h.radio === 'wifi' ? 'Wi-Fi · ' : 'BT · ') + esc(h.name) + '</button>'; }).join('') + '</div>';
+    }).join('');
+  }
+  function loadNames() { fetch('/api/watch-names').then(function (r) { return r.json(); }).then(drawNames).catch(function () {}); }
+  function saveNames(t) { fetch('/api/watch-names', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names: t }) })
+    .then(function (r) { return r.json(); }).then(drawNames).catch(function () {}); }
+  addBtn.addEventListener('click', function () { addBtn.hidden = true; input.hidden = false; input.focus(); });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && input.value.trim()) { saveNames((text ? text + '\n' : '') + input.value.trim()); input.value = ''; }
+    if (e.key === 'Escape' || e.key === 'Enter') { input.hidden = true; addBtn.hidden = false; } });
+  input.addEventListener('blur', function () { input.hidden = true; addBtn.hidden = false; });
+  list.addEventListener('click', function (e) {
+    var del = e.target.closest('[data-del]');
+    if (del) { var line = del.getAttribute('data-del'); saveNames(text.split('\n').filter(function (l) { return l.trim() !== line; }).join('\n')); return; }
+    var hit = e.target.closest('[data-mac]');
+    if (hit && typeof window.showDevice === 'function') window.showDevice(hit.getAttribute('data-mac'));
+  });
+  loadNames(); setInterval(loadNames, 30000);
+
+  // LoRa mini chat: public Meshtastic / MeshCore messages and LoRaWAN operators
+  var lora = document.createElement('div');
+  lora.className = 'panel'; lora.id = 'ui2-lora-panel';
+  lora.innerHTML = '<div class="panel-header">LoRa</div><div class="ui2-side-body"><div class="ui2-chat" id="ui2-chat" aria-live="polite"></div></div>' +
+    '<div class="ui2-side-foot"><span id="ui2-lora-status"></span><a href="/mesh">Mesh page &rarr;</a></div>';
+  names.insertAdjacentElement('afterend', lora);
+  var chat = lora.querySelector('#ui2-chat'), status = lora.querySelector('#ui2-lora-status');
+  var NET = { meshtastic: ['Meshtastic', 'var(--k2)'], meshcore: ['MeshCore', 'var(--k6)'], lorawan: ['LoRaWAN', 'var(--k3)'] };
+  function loadLora() {
+    fetch('/api/lora-feed').then(function (r) { return r.json(); }).then(function (d) {
+      var items = [];
+      (d.messages || []).forEach(function (m) { items.push({ t: m.received_at, net: m.network, who: m.sender_name || m.sender_id || '?', where: m.channel || '', text: m.text }); });
+      (d.lorawan || []).forEach(function (o) { var st = o.rf_state || {};
+        items.push({ t: o.last_seen, net: 'lorawan', who: st.operator || o.vendor || o.friendly_name, where: st.netid || '',
+          text: (st.devices_last_hour || 1) + (st.devices_last_hour === 1 ? ' device' : ' devices') + ' in the last hour', mac: o.mac }); });
+      items.sort(function (a, b) { return new Date(b.t) - new Date(a.t); });
+      items = items.slice(0, 30);
+      var st = d.status || {}, on = Object.keys(st).filter(function (k) { return st[k] && st[k] !== 'off'; });
+      status.textContent = on.length ? on.length + (on.length === 1 ? ' source' : ' sources') : 'no source';
+      if (!items.length) {
+        chat.innerHTML = '<div class="ui2-side-empty">Nothing heard yet. Connect a Meshtastic or MeshCore node, or a bluewatch-lora listener, on the <a href="/mesh">Mesh page</a>. ' +
+          'Public channel messages and LoRaWAN networks show up here.</div>'; return; }
+      chat.innerHTML = items.map(function (m) { var n = NET[m.net] || [m.net, 'var(--k1)'];
+        return '<div class="ui2-msg" style="--kc:' + n[1] + '"' + (m.mac ? ' data-mac="' + esc(m.mac) + '"' : '') + '><div class="ui2-msg-h"><b>' + esc(m.who) + '</b><span>' + esc(n[0]) +
+          (m.where ? ' · ' + esc(m.where) : '') + '</span><span>' + ago(m.t) + '</span></div><div class="ui2-msg-t">' + esc(m.text) + '</div></div>'; }).join('');
+    }).catch(function () {});
+  }
+  chat.addEventListener('click', function (e) { var m = e.target.closest('[data-mac]'); if (m && typeof window.showDevice === 'function') window.showDevice(m.getAttribute('data-mac')); });
+  loadLora(); setInterval(loadLora, 15000);
+})();
+
 """

@@ -256,6 +256,10 @@ class WebServer:
         self.app.router.add_get("/api/device/{mac}/live-signal", self.api_device_live_signal)
         self.app.router.add_get("/api/device/{mac}/live", self.api_device_live)
         self.app.router.add_get("/api/devices/priority", self.api_priority_devices)
+        self.app.router.add_get("/api/drone-alerts", self.api_drone_alerts)
+        self.app.router.add_get("/api/watch-names", self.api_get_watch_names)
+        self.app.router.add_post("/api/watch-names", self.api_set_watch_names)
+        self.app.router.add_get("/api/lora-feed", self.api_lora_feed)
         self.app.router.add_post("/api/priority/alerts/dismiss-all", self.api_dismiss_all_alerts)
         self.app.router.add_post("/api/priority/alerts/{alert_id}/dismiss", self.api_dismiss_alert)
         self.app.router.add_get("/api/device/{mac}/dwell", self.api_device_dwell)
@@ -1372,6 +1376,66 @@ class WebServer:
             })
 
         return json_response({"devices": device_list})
+
+    async def api_drone_alerts(self, request: web.Request) -> web.Response:
+        """Open (not dismissed) drone alerts with what each drone says about
+        itself, for the dashboard's drone warning pop-up."""
+        now = datetime.now()
+        out = []
+        for a in await db.get_open_type_alerts():
+            if (a["type"] or "") != "drone":
+                continue
+            device = await db.get_device(a["mac"])
+            try:
+                present = (now - datetime.fromisoformat(a["last_seen"])).total_seconds() <= 60
+            except (TypeError, ValueError):
+                present = False
+            state = {}
+            if device is not None:
+                for src in (device.rf_state, device.drone_state):
+                    if isinstance(src, dict):
+                        state.update({k: v for k, v in src.items() if isinstance(v, (str, int, float, bool))})
+            out.append({
+                "alert_id": a["id"], "mac": a["mac"],
+                "name": (device.friendly_name if device else None) or a["friendly_name"] or a["vendor"] or "Drone",
+                "vendor": a["vendor"], "radio": device.bt_type if device else None,
+                "rssi": await db.get_last_rssi(a["mac"]) if device else None,
+                "first_seen": a["first_seen"], "last_seen": a["last_seen"], "present": present,
+                "state": state,
+            })
+        return json_response({"drones": out})
+
+    async def api_get_watch_names(self, request: web.Request) -> web.Response:
+        """The names to watch for, each with the devices that matched it in
+        the last 7 days (newest first, at most 5 per name)."""
+        from ..watchnames import compile_names, match
+        settings = await db.get_settings()
+        names = compile_names(settings.watch_names)
+        hits: dict[str, list] = {line: [] for line, _ in names}
+        if names:
+            for d in await db.get_recent_named_devices(7):
+                line = match(d["friendly_name"], names)
+                if line and len(hits[line]) < 5:
+                    hits[line].append({"mac": d["mac"], "name": d["friendly_name"],
+                                       "radio": d["bt_type"], "last_seen": d["last_seen"]})
+        return json_response({"text": settings.watch_names or "",
+                              "names": [{"line": line, "hits": hits[line]} for line, _ in names]})
+
+    async def api_set_watch_names(self, request: web.Request) -> web.Response:
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        text = "\n".join(x.strip() for x in str(data.get("names") or "").splitlines() if x.strip())[:1000]
+        await db.set_setting("watch_names", text)
+        return await self.api_get_watch_names(request)
+
+    async def api_lora_feed(self, request: web.Request) -> web.Response:
+        """Latest public mesh messages and LoRaWAN operators, for the
+        dashboard's LoRa mini chat."""
+        rows = await db.get_mesh_messages(None, None, None, 25)
+        operators = await db.get_lorawan_operators(15)
+        return json_response({"messages": rows, "lorawan": operators, "status": dict(meshlog.STATUS)})
 
     async def api_dismiss_alert(self, request: web.Request) -> web.Response:
         try:

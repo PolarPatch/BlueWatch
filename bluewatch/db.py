@@ -4710,3 +4710,36 @@ async def save_crowd_bucket(minutes: int, bucket: datetime, counts: dict) -> Non
             (minutes, bucket.isoformat(timespec="minutes"), counts["people"], counts["devices"], counts["addresses"]),
         )
         await db.commit()
+
+
+async def get_recent_named_devices(days: int = 7, limit: int = 20000) -> list[dict]:
+    """Devices with a name seen in the last `days` days, newest first (for
+    the dashboard's Names to watch for panel)."""
+    cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT mac, friendly_name, bt_type, last_seen FROM devices "
+            "WHERE friendly_name IS NOT NULL AND friendly_name != '' AND ignored = 0 AND last_seen >= ? "
+            "ORDER BY last_seen DESC LIMIT ?",
+            (cutoff, limit),
+        ) as cursor:
+            return [dict(r) for r in await cursor.fetchall()]
+
+
+async def get_lorawan_operators(limit: int = 30) -> list[dict]:
+    """LoRaWAN operators heard by a LoRa sniffer (lorawan.py), newest first."""
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT mac, friendly_name, vendor, first_seen, last_seen, rf_state FROM devices "
+            "WHERE bt_type = 'lora' ORDER BY last_seen DESC LIMIT ?",
+            (limit,),
+        ) as cursor:
+            rows = [dict(r) for r in await cursor.fetchall()]
+    for r in rows:
+        try:
+            r["rf_state"] = json.loads(r["rf_state"]) if r["rf_state"] else {}
+        except ValueError:
+            r["rf_state"] = {}
+    return rows
