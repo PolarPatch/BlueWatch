@@ -118,6 +118,40 @@ class TagFloodWatch:
         return False
 
 
+class ApproachWatch:
+    """A device's signal climbing fast: someone carrying it is coming closer.
+    Idea from lukeswitz/AntiHunter's baseline "significant RSSI change"
+    (AGPL, idea only); thresholds are BlueWatch's own."""
+
+    WINDOW = timedelta(minutes=3)
+    RISE_DB = 15
+    LOUD_DBM = -70
+    COOLDOWN = timedelta(minutes=30)
+
+    def __init__(self) -> None:
+        self._readings: dict[str, deque] = {}
+        self._last_alert: dict[str, datetime] = {}
+
+    def seen(self, mac: str, rssi: Optional[int], now: datetime) -> Optional[int]:
+        """Note a reading. Returns the rise in dB when this is an approach."""
+        if rssi is None:
+            return None
+        q = self._readings.setdefault(mac, deque())
+        q.append((now, int(rssi)))
+        while q and now - q[0][0] > self.WINDOW:
+            q.popleft()
+        low = min(r for _, r in q)
+        rise = int(rssi) - low
+        if rise < self.RISE_DB or int(rssi) < self.LOUD_DBM:
+            return None
+        last = self._last_alert.get(mac)
+        if last and now - last < self.COOLDOWN:
+            return None
+        self._last_alert[mac] = now
+        q.clear()
+        return rise
+
+
 # Minimum gap between two notifications of the same noisy kind.
 NOISY_ALERT_COOLDOWN = timedelta(minutes=30)
 
@@ -149,6 +183,7 @@ class NotificationManager:
         self._pairing_burst: deque[tuple[datetime, str]] = deque()
         self._ble_spam_flood_active = False  # true while over threshold, so we alert once per burst, not every sighting
         self._tag_flood = TagFloodWatch()
+        self._approach = ApproachWatch()
         # Tracker "FOLLOW" alert: MACs already alerted for this run, so a
         # lingering tracker notifies once rather than on every sighting
         # once past threshold. In-memory only -- see class docstring below
@@ -428,6 +463,17 @@ class NotificationManager:
 
             # Update last seen time
             self._watched_last_seen[device.mac] = now
+
+            if self._settings.notify_watched_approach:
+                rise = self._approach.seen(device.mac, await db.get_last_rssi(device.mac), now)
+                if rise:
+                    name = device.friendly_name or device.vendor or device.mac
+                    await self._send_notification(
+                        title="Watched Device Approaching",
+                        message=f"{name}: signal up {rise} dB in the last few minutes",
+                        priority=4,
+                        tags=["walking", "bluetooth"],
+                    )
 
     async def on_wifi_event(self, event) -> None:
         """A Wi-Fi attack that is not a device (wifi.Event: a deauth flood or

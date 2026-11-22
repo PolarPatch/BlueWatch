@@ -82,5 +82,51 @@ class RotationMatch(unittest.TestCase):
         self.assertEqual(c.pick_rotation_match(cands, -60)["mac"], "a")
 
 
+class VendorRules(unittest.TestCase):
+    def test_new_vendor_names(self):
+        self.assertEqual(c.classify_device("Hanwha Vision Co., Ltd."), c.TYPE_CAMERA)
+        self.assertEqual(c.classify_device("Cradlepoint, Inc"), c.TYPE_NETWORK)
+        self.assertEqual(c.classify_device("Dexcom, Inc."), c.TYPE_HEALTH)
+
+    def test_guarded_names(self):
+        self.assertNotEqual(c.classify_device("Harris Corporation"), c.TYPE_NETWORK)
+        self.assertNotEqual(c.classify_device("Versatile Systems"), c.TYPE_TRACKER)
+
+
+class AddressRun(unittest.TestCase):
+    def test_run(self):
+        from bluewatch import db
+        self.assertEqual(db.address_run([10, 12, 20, 100], 12, 16), [10, 12, 20])
+        self.assertEqual(db.address_run([500], 12, 16), [12])
+
+
+class RolloutQuery(unittest.IsolatedAsyncioTestCase):
+    async def test_rollout(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from bluewatch import db
+        with tempfile.TemporaryDirectory() as d, patch.object(db, "DB_PATH", Path(d) / "r.db"):
+            await db.init_db()
+            for mac in ("00:1A:2B:00:00:10", "00:1A:2B:00:00:14", "00:1A:2B:00:00:20", "00:1A:2B:00:90:00", "00:1A:2C:00:00:11"):
+                await db.upsert_device(mac=mac, rssi=-60)
+            run = await db.get_address_run("00:1A:2B:00:00:14")
+            self.assertEqual((run["units"], run["first"], run["last"]), (3, "00:1A:2B:00:00:10", "00:1A:2B:00:00:20"))
+            self.assertIsNone(await db.get_address_run("00:1A:2B:00:90:00"))
+            self.assertIsNone(await db.get_address_run("DA:1A:2B:00:00:14"))  # randomized
+
+
+class Approach(unittest.TestCase):
+    def test_rise(self):
+        from datetime import datetime, timedelta
+        from bluewatch.notifications import ApproachWatch
+        w, t = ApproachWatch(), datetime(2026, 11, 22, 12, 0)
+        self.assertIsNone(w.seen("m", -90, t))
+        self.assertIsNone(w.seen("m", -80, t + timedelta(seconds=40)))
+        self.assertEqual(w.seen("m", -68, t + timedelta(seconds=90)), 22)
+        self.assertIsNone(w.seen("m", -60, t + timedelta(minutes=2)))   # cooldown
+        self.assertIsNone(w.seen("n", -60, t))                           # loud but steady
+
+
 if __name__ == "__main__":
     unittest.main()

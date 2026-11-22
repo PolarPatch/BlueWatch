@@ -457,3 +457,11 @@ copied.
   firmware: MeshCore's `PUBLIC_GROUP_PSK` (companion_radio/MyMesh.cpp) and
   Meshtastic's one-byte default-key shorthand. Reading a stock node over USB
   is the approach of TheRealSirHaXalot/AntiHunter-Command-Control-PRO (MIT).
+- [TheRealSirHaXalot/AntiHunter-Command-Control-PRO](https://github.com/TheRealSirHaXalot/AntiHunter-Command-Control-PRO)
+  (MIT): about 75 registered vendor names from `vendor_rules.tsv` as vendor
+  patterns (cameras, cellular routers, ISP gateways, alarm and appliance
+  makers, medical makers), and the idea behind the "Rollout clue"
+  (`sequentialMac` fleet rule): several units from one maker with
+  near-consecutive addresses.
+- AntiHunter (idea only): "Watched Target Approaching", from its baseline's
+  "significant RSSI change".

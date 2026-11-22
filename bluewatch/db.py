@@ -122,6 +122,9 @@ class Settings:
     type_alert_types: tuple[str, ...] = ("flipper", "attack")
     notify_watched_return: bool = True
     notify_watched_leave: bool = True
+    # A watched device whose signal climbs fast (someone carrying it coming
+    # closer). Idea from AntiHunter's baseline "significant RSSI change".
+    notify_watched_approach: bool = False
     watched_absence_minutes: int = 30  # Minutes before "left"
     watched_return_minutes: int = 5    # Minutes of absence before "return" triggers
     new_device_threshold_minutes: int = 0  # 0 = immediate, >0 = deferred
@@ -2283,6 +2286,7 @@ async def get_settings() -> Settings:
         ),
         notify_watched_return=settings_dict.get("notify_watched_return", "1") == "1",
         notify_watched_leave=settings_dict.get("notify_watched_leave", "1") == "1",
+        notify_watched_approach=settings_dict.get("notify_watched_approach", "0") == "1",
         watched_absence_minutes=int(settings_dict.get("watched_absence_minutes", "30")),
         watched_return_minutes=int(settings_dict.get("watched_return_minutes", "5")),
         new_device_threshold_minutes=int(settings_dict.get("new_device_threshold_minutes", "0")),
@@ -2340,6 +2344,7 @@ async def update_settings(settings: Settings) -> None:
             ("type_alert_types", ",".join(settings.type_alert_types)),
             ("notify_watched_return", "1" if settings.notify_watched_return else "0"),
             ("notify_watched_leave", "1" if settings.notify_watched_leave else "0"),
+            ("notify_watched_approach", "1" if settings.notify_watched_approach else "0"),
             ("watched_absence_minutes", str(settings.watched_absence_minutes)),
             ("watched_return_minutes", str(settings.watched_return_minutes)),
             ("new_device_threshold_minutes", str(settings.new_device_threshold_minutes)),
@@ -2951,6 +2956,64 @@ async def set_rtl433_settings(enabled: bool, frequencies: str) -> None:
             (frequencies or _RTL433_DEFAULT_FREQUENCIES,),
         )
         await db.commit()
+
+
+def address_run(values: list[int], target: int, max_step: int) -> list[int]:
+    """The run of address suffixes around `target` where each next one is at
+    most `max_step` above the previous (sorted, distinct)."""
+    vals = sorted(set(values) | {target})
+    i = vals.index(target)
+    lo = hi = i
+    while lo > 0 and vals[lo] - vals[lo - 1] <= max_step:
+        lo -= 1
+    while hi < len(vals) - 1 and vals[hi + 1] - vals[hi] <= max_step:
+        hi += 1
+    return vals[lo:hi + 1]
+
+
+ROLLOUT_MAX_STEP = 16
+ROLLOUT_MIN_UNITS = 3
+
+
+async def get_last_rssi(mac: str) -> Optional[int]:
+    async with _connect() as db:
+        async with db.execute(
+            "SELECT rssi FROM sightings WHERE mac = ? ORDER BY timestamp DESC LIMIT 1", (mac,)
+        ) as cursor:
+            row = await cursor.fetchone()
+    return row[0] if row else None
+
+
+async def get_address_run(mac: str, days: int = 30) -> Optional[dict]:
+    """Rollout clue (idea: AntiHunter Command Center's "sequentialMac" fleet
+    rule, MIT): other fixed-address devices from the same maker block whose
+    addresses are numbered close to this one, seen in the last `days`. A
+    maker hands out addresses in order, so several units with near-consecutive
+    addresses usually came out of one batch: one installer's cameras, a
+    company's vans, a building's sensors. None if fewer than
+    ROLLOUT_MIN_UNITS or the address is randomized/not a MAC."""
+    mac = (mac or "").upper()
+    if len(mac) != 17 or mac.count(":") != 5 or _is_randomized_mac(mac):
+        return None
+    prefix = mac[:9]
+    since = (datetime.now() - timedelta(days=days)).isoformat()
+    async with _connect() as db:
+        async with db.execute(
+            "SELECT mac FROM devices WHERE mac >= ? AND mac < ? AND last_seen >= ?",
+            (prefix, prefix[:8] + ";", since),
+        ) as cursor:
+            macs = [r[0].upper() for r in await cursor.fetchall()]
+    values = {}
+    for m in macs:
+        try:
+            values[int(m[9:].replace(":", ""), 16)] = m
+        except ValueError:
+            continue
+    target = int(mac[9:].replace(":", ""), 16)
+    run = address_run(list(values), target, ROLLOUT_MAX_STEP)
+    if len(run) < ROLLOUT_MIN_UNITS:
+        return None
+    return {"units": len(run), "first": values.get(run[0], mac), "last": values.get(run[-1], mac), "days": days}
 
 
 MESH_KEEP_DAYS_DEFAULT = 90

@@ -2179,6 +2179,16 @@ HTML_TEMPLATE = """
         // Flock/Axon/Raven radio clues graded low/medium/high by how specific
         // and corroborated they are (classifier.surveillance_evidence). Not a
         // probability: names can be spoofed and an OUI only names the radio.
+        // Several fixed-address units from the same maker numbered in a row
+        // (db.get_address_run): likely one batch, e.g. one installer's cameras.
+        function addressRunHtml(d) {
+            const r = d.address_run;
+            if (!r || !r.units) return '';
+            return '<div class="detail-item full"><div class="detail-label">Rollout clue</div><div class="detail-value" style="font-size:0.8rem;">'
+                + r.units + ' units with near-consecutive addresses (' + escapeHtml(r.first) + ' \u2013 ' + escapeHtml(r.last)
+                + '), seen in the last ' + r.days + ' days. Usually one batch: one installer, fleet or building.</div></div>';
+        }
+
         function surveillanceHtml(d) {
             const s = d.surveillance;
             if (!s) return '';
@@ -3040,6 +3050,7 @@ HTML_TEMPLATE = """
                 dultStateHtml(d) +
                 advStateHtml(d) +
                 surveillanceHtml(d) +
+                addressRunHtml(d) +
                 '<div class="detail-item full" id="ears-heard-item" hidden><div class="detail-label">Heard by</div><div class="detail-value" id="ears-heard" style="font-size:0.8rem;"></div></div>' +
                 '<div class="detail-item"' + (d.identity_mac_count > 1 && d.identity_first_seen ? ' title="Earliest sighting across all ' + d.identity_mac_count + ' rotated addresses clustered under this identity"' : '') + '><div class="detail-label">First seen</div><div class="detail-value mono">' + (d.identity_mac_count > 1 && d.identity_first_seen ? new Date(d.identity_first_seen).toLocaleString() : (d.first_seen ? new Date(d.first_seen).toLocaleString() : '—')) + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Last seen</div><div class="detail-value mono">' + (d.last_seen ? new Date(d.last_seen).toLocaleString() : '—') + '</div></div>' +
@@ -4447,6 +4458,13 @@ SETTINGS_TEMPLATE = """
                                 <div class="form-check-desc">Alert when monitored target exits range</div>
                             </div>
                         </label>
+                        <label class="form-check">
+                            <input type="checkbox" id="notify_watched_approach">
+                            <div>
+                                <div class="form-check-label">Watched Target Approaching</div>
+                                <div class="form-check-desc">Alert when a watched device's signal climbs 15 dB or more within 3 minutes, to -70 dBm or louder: someone carrying it is coming closer. At most once per half hour per device.</div>
+                            </div>
+                        </label>
                     </div>
                 </div>
 
@@ -5108,6 +5126,7 @@ SETTINGS_TEMPLATE = """
                 document.getElementById('new-device-threshold-field').style.display = data.notify_new_device ? 'block' : 'none';
                 document.getElementById('notify_watched_return').checked = data.notify_watched_return;
                 document.getElementById('notify_watched_leave').checked = data.notify_watched_leave;
+                document.getElementById('notify_watched_approach').checked = !!data.notify_watched_approach;
                 document.getElementById('watched_absence_minutes').value = data.watched_absence_minutes;
                 document.getElementById('watched_return_minutes').value = data.watched_return_minutes;
                 document.getElementById('heartbeat_url').value = data.heartbeat_url || '';
@@ -5213,6 +5232,7 @@ SETTINGS_TEMPLATE = """
                 new_device_threshold_minutes: parseInt(document.getElementById('new_device_threshold_minutes').value) || 0,
                 notify_watched_return: document.getElementById('notify_watched_return').checked,
                 notify_watched_leave: document.getElementById('notify_watched_leave').checked,
+                notify_watched_approach: document.getElementById('notify_watched_approach').checked,
                 watched_absence_minutes: parseInt(document.getElementById('watched_absence_minutes').value),
                 watched_return_minutes: parseInt(document.getElementById('watched_return_minutes').value),
                 heartbeat_url: document.getElementById('heartbeat_url').value,
@@ -8599,6 +8619,16 @@ LIVE_TEMPLATE = """
         // Flock/Axon/Raven radio clues graded low/medium/high by how specific
         // and corroborated they are (classifier.surveillance_evidence). Not a
         // probability: names can be spoofed and an OUI only names the radio.
+        // Several fixed-address units from the same maker numbered in a row
+        // (db.get_address_run): likely one batch, e.g. one installer's cameras.
+        function addressRunHtml(d) {
+            const r = d.address_run;
+            if (!r || !r.units) return '';
+            return '<div class="detail-item full"><div class="detail-label">Rollout clue</div><div class="detail-value" style="font-size:0.8rem;">'
+                + r.units + ' units with near-consecutive addresses (' + escapeHtml(r.first) + ' \u2013 ' + escapeHtml(r.last)
+                + '), seen in the last ' + r.days + ' days. Usually one batch: one installer, fleet or building.</div></div>';
+        }
+
         function surveillanceHtml(d) {
             const s = d.surveillance;
             if (!s) return '';
@@ -9356,6 +9386,7 @@ LIVE_TEMPLATE = """
                 dultStateHtml(d) +
                 advStateHtml(d) +
                 surveillanceHtml(d) +
+                addressRunHtml(d) +
                 '<div class="detail-item full" id="ears-heard-item" hidden><div class="detail-label">Heard by</div><div class="detail-value" id="ears-heard" style="font-size:0.8rem;"></div></div>' +
                 '<div class="detail-item"' + (d.identity_mac_count > 1 && d.identity_first_seen ? ' title="Earliest sighting across all ' + d.identity_mac_count + ' rotated addresses clustered under this identity"' : '') + '><div class="detail-label">First seen</div><div class="detail-value mono">' + (d.identity_mac_count > 1 && d.identity_first_seen ? new Date(d.identity_first_seen).toLocaleString() : (d.first_seen ? new Date(d.first_seen).toLocaleString() : '—')) + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Last seen</div><div class="detail-value mono">' + (d.last_seen ? new Date(d.last_seen).toLocaleString() : '—') + '</div></div>' +
