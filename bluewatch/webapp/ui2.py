@@ -331,10 +331,6 @@ html[data-ui="2"] .dd-range .tr { position: absolute; top: 6px; left: 0; right: 
 html[data-ui="2"] .dd-range .sp { position: absolute; top: 6px; height: 4px; background: color-mix(in srgb, var(--k1) 50%, transparent); }
 html[data-ui="2"] .dd-range .md { position: absolute; top: 1px; width: 2px; height: 14px; background: var(--k1); }
 html[data-ui="2"] .dd-range .ax { position: absolute; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between; font-size: .52rem; color: var(--text-muted); }
-html[data-ui="2"] .dd-mini { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; height: 8px; margin: .2rem 0 .25rem; }
-html[data-ui="2"] .dd-mini i { background: var(--ui-track); }
-html[data-ui="2"] .dd-mini i.on { background: var(--k4); opacity: .6; }
-html[data-ui="2"] .dd-spark { display: block; width: 100%; height: 28px; }
 html[data-ui="2"] .dd-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-top: .6rem; font-size: .55rem; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); }
 html[data-ui="2"] .dd-legend i { display: inline-block; width: 8px; height: 8px; margin-right: .3rem; vertical-align: -1px; }
 @media (max-width: 760px) { html[data-ui="2"] .dd-grid { grid-template-columns: 1fr; } html[data-ui="2"] .dd-ring { max-width: 260px; margin: 0 auto; width: 100%; }
@@ -486,11 +482,29 @@ UI2_JS = r"""
       '<div class="dd-card" style="--kc:var(--k2)"><div class="cap">Activity</div><div class="dd-kv"><span>Present</span><span class="a-days"></span></div>' +
       '<div class="dd-kv"><span>Per day</span><span class="a-sig"></span></div><div class="dd-kv"><span>Today</span><span class="a-today"></span></div></div>' +
       '<div class="dd-card" style="--kc:var(--k3)"><div class="cap">By weekday</div><div class="dd-wd"></div></div>' +
-      '<div class="dd-card" style="--kc:var(--k4)"><div class="cap">Day by day</div><div class="dd-mini"></div><svg class="dd-spark" viewBox="0 0 300 28" preserveAspectRatio="none"></svg></div>' +
+      '<div class="dd-card" style="--kc:var(--k4)"><div class="cap">Routine &middot; ' + N + ' days</div>' +
+      '<div class="dd-kv"><span>Usually arrives</span><span class="r-in"></span></div><div class="dd-kv"><span>Usually leaves</span><span class="r-out"></span></div>' +
+      '<div class="dd-kv"><span>Hours a day</span><span class="r-hrs"></span></div><div class="dd-kv"><span>Most days</span><span class="r-wd"></span></div></div>' +
       '</div></div></div>' +
       '<div class="dd-legend"><span><i class="multi"></i>inner rings: Mon &rarr; Sun</span>' +
       '<span><i style="background:var(--k3); width:3px"></i>now</span><span><i style="background:#3fb950"></i>here today</span><span>hover an hour &middot; click to lock</span></div>';
     var svg = box.querySelector('.dd-ring svg'), q = function (s) { return box.querySelector(s); };
+    // Routine: per day the first and last hour heard, medians over the days it came.
+    (function () {
+      var firsts = [], lasts = [], counts = [], med = function (a) { a = a.slice().sort(function (x, y) { return x - y; }); return a[Math.floor(a.length / 2)]; };
+      for (var di = 0; di < N; di++) { var f = null, l = null, c = 0;
+        data.hours.forEach(function (o) { if (o.present[di]) { if (f == null) f = o.h; l = o.h; c++; } });
+        if (c) { firsts.push(f); lasts.push(l); counts.push(c); } }
+      if (!counts.length) return;
+      var mf = med(firsts), ml = med(lasts), allDay = mf === 0 && ml === 23 && med(counts) >= 20;
+      q('.r-in').textContent = allDay ? 'around the clock' : hh(mf) + ':00';
+      q('.r-out').textContent = allDay ? '–' : hh((ml + 1) % 24) + ':00';
+      q('.r-hrs').textContent = Math.round(counts.reduce(function (a, b) { return a + b; }, 0) / counts.length) + ' h';
+      var best = 0; for (var w = 1; w < 7; w++) { var tw = 0, tb = 0;
+        data.hours.forEach(function (o) { tw += perWd[w] ? o.wd[w] / perWd[w] : 0; tb += perWd[best] ? o.wd[best] / perWd[best] : 0; });
+        if (tw > tb) best = w; }
+      q('.r-wd').textContent = WD[best];
+    })();
     function draw(active) {
       var acc = css('--ui-accent'), track = css('--ui-track'), faint = css('--text-muted'), k3 = css('--k3'), out = '';
       data.hours.forEach(function (o) {
@@ -533,12 +547,6 @@ UI2_JS = r"""
       WD.forEach(function (name, w) { var f = perWd[w] ? o.wd[w] / perWd[w] : 0, row = document.createElement('div'); row.className = 'dd-wdrow';
         row.innerHTML = '<span>' + name + '</span><span class="tr"><i style="width:' + Math.round(f * 100) + '%;background:' + WD_COL[w] + '"></i></span><span>' + o.wd[w] + '/' + perWd[w] + '</span>';
         wdBox.appendChild(row); });
-      var mini = q('.dd-mini'); mini.textContent = '';
-      o.present.forEach(function (on) { var i = document.createElement('i'); if (on) i.className = 'on'; mini.appendChild(i); });
-      var sp = q('.dd-spark'), w = 300 / N, path = '', started = false;
-      o.rssi.forEach(function (v, i) { if (v == null) { started = false; return; } var yy = 28 - ((Math.max(-100, Math.min(-40, v)) + 100) / 60) * 26 - 1;
-        path += (started ? 'L' : 'M') + (i * w + w / 2).toFixed(1) + ' ' + yy.toFixed(1) + ' '; started = true; });
-      sp.innerHTML = path ? '<path d="' + path + '" fill="none" stroke="' + css('--k4') + '" stroke-width="1.4" vector-effect="non-scaling-stroke"/>' : '';
       draw(h);
     }
     svg.addEventListener('mouseleave', function () { if (pinned == null) show(null); });
