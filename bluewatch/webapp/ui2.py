@@ -368,7 +368,6 @@ html[data-ui="2"] .live-panel::before, html[data-ui="2"] .live-panel::after { di
 html[data-ui="2"] .live-panel .live-head { margin-bottom: .35rem !important; }
 html[data-ui="2"] .live-panel .live-top { margin-bottom: .35rem !important; gap: .35rem !important; }
 html[data-ui="2"] .live-panel .live-trace { height: 120px !important; }
-html[data-ui="2"] .ui2-live-meta { margin: .35rem 0 0 !important; }
 html[data-ui="2"] .live-panel::before, html[data-ui="2"] .live-panel::after { content: ""; position: absolute; width: 12px; height: 12px; pointer-events: none; }
 html[data-ui="2"] .live-panel::before { top: 0; left: 0; border-top: 2px solid var(--ui-accent); border-left: 2px solid var(--ui-accent); }
 html[data-ui="2"] .live-panel::after { bottom: 0; right: 0; border-bottom: 2px solid var(--ui-accent); border-right: 2px solid var(--ui-accent); }
@@ -389,13 +388,14 @@ html[data-ui="2"] #device-modal #live-word, html[data-ui="2"] #device-modal #liv
 /* Paths: smaller text */
 html[data-ui="2"] .live-paths { font-size: .66rem !important; gap: .2rem .7rem !important; }
 html[data-ui="2"] .live-paths .h { font-size: .55rem !important; }
-/* First / last seen and presence now sit in the Live panel, under the trace */
-html[data-ui="2"] .ui2-live-meta { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; align-items: center; margin: .5rem 0 .2rem; font-size: .66rem; color: var(--text-muted); }
-html[data-ui="2"] .ui2-live-meta > div { margin: 0 !important; }
 html[data-ui="2"] #live-signal-avg { display: none !important; }
 /* the "-64 dBm" line under Live signal repeats the Live panel: hidden */
 html[data-ui="2"] #live-signal-section > div:has(#live-signal-rssi) { display: none !important; }
 html[data-ui="2"] .dd-head:has(.dd-pin:empty) { display: none; }
+
+html[data-ui="2"] #live-signal-chart { display: none !important; }
+html[data-ui="2"] .ui2-chart-wait { color: var(--text-muted); font-size: .72rem; text-align: center; padding: 2.2rem 0; }
+html[data-ui="2"] .ui2-firstlast { font-size: .66rem; color: var(--text-muted); margin-top: .3rem; }
 
 /* high contrast extras */
 html[data-ui="2"][data-theme^="contrast"] body { font-size: 1.06em; }
@@ -551,17 +551,29 @@ UI2_JS = r"""
     fetch('/api/device/' + enc + '/day').then(function (r) { return r.json(); }).then(function (d) {
       if (d && d.hours && d.hours.some(function (o) { return o.days; })) ring(box, d); }).catch(function () {});
   }
-  // First / last seen and presence move from the Live signal box into the
-  // Live panel (one place for "now"); the Live signal box keeps its dBm.
+  // Under the Live panel: "Signal history · 24 h" (left, with first / last
+  // seen) and "Signal history · 7 days" (right). The 15-minute "Live signal"
+  // chart and the presence bar are dropped: the Live panel already covers now.
+  window.renderLiveSignalChart = function () {};
   function tidyLive() {
-    var panel = document.getElementById('live-panel'), footer = document.getElementById('live-signal-footer'),
-        track = document.getElementById('live-signal-presence-track');
-    if (!panel || !footer || !track || panel.querySelector('.ui2-live-meta')) return;
-    var meta = document.createElement('div'); meta.className = 'ui2-live-meta';
-    meta.appendChild(footer);
-    meta.appendChild(track.parentElement);
-    var paths = document.getElementById('live-paths');
-    panel.insertBefore(meta, paths || null);
+    var sec = document.getElementById('live-signal-section'), footer = document.getElementById('live-signal-footer'),
+        box = document.querySelector('.dd-day[data-mac]');
+    if (!sec || !footer || !box || sec.getAttribute('data-ui2')) return;
+    sec.setAttribute('data-ui2', '1');
+    var t = sec.querySelector('.heatmap-title'); if (t) t.textContent = 'Signal history · 24 h';
+    var t7 = document.querySelector('#rssi-section .heatmap-title'); if (t7) t7.textContent = 'Signal history · 7 days';
+    var holder = document.createElement('div'); holder.hidden = true;   // presence and avg stay in the DOM for the page JS
+    var track = document.getElementById('live-signal-presence-track'); if (track) holder.appendChild(track.parentElement);
+    sec.appendChild(holder);
+    var chart = document.createElement('div'); chart.className = 'rssi-chart ui2-hist24';
+    chart.innerHTML = '<div class="ui2-chart-wait">Loading…</div>';
+    sec.insertBefore(chart, document.getElementById('live-signal-chart'));
+    var foot = document.createElement('div'); foot.className = 'ui2-firstlast'; foot.appendChild(footer); sec.insertBefore(foot, chart.nextSibling);
+    fetch('/api/device/' + encodeURIComponent(box.getAttribute('data-mac')) + '/rssi?days=1').then(function (r) { return r.json(); }).then(function (d) {
+      var rows = d.rssi_history || [];
+      if (rows.length < 2) { chart.innerHTML = '<div class="ui2-chart-wait">Not enough data in the last 24 h</div>'; return; }
+      calmChart(chart, bucket(rows, 'rssi', 140), '24 h ago', 'now');
+    }).catch(function () { chart.innerHTML = '<div class="ui2-chart-wait">Error</div>'; });
   }
   new MutationObserver(function () { document.querySelectorAll('.dd-day[data-mac]:not([data-done])').forEach(load); tidyLive(); })
     .observe(document.body, { childList: true, subtree: true });
