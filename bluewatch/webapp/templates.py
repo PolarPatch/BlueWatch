@@ -4758,6 +4758,27 @@ SETTINGS_TEMPLATE = """
             </div>
 
             <div class="panel">
+                <div class="panel-header">HTTPS</div>
+                <div class="panel-body">
+                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: .6rem;">Serve the dashboard over HTTPS on its own port, beside plain HTTP (which the CYD display, ears and Home Assistant keep using). Browsers only allow desktop drone alerts on HTTPS. <b>Self-signed</b>: BlueWatch makes its own certificate; download it below and mark it trusted on each phone or PC, or accept the browser warning. <b>Own certificate</b>: paste one from Let's Encrypt (needs your own domain, DNS-01), <code>tailscale cert</code> (a *.ts.net name) or your own CA. A public CA cannot issue one for a 192.168.x.x address.</p>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">HTTPS</label><select class="form-input" id="tls-mode"><option value="off">Off</option><option value="self-signed">Self-signed</option><option value="own">Own certificate</option></select></div>
+                        <div class="form-group"><label class="form-label">Port</label><input class="form-input" id="tls-port" type="number" min="1" max="65535" style="width: 7rem;"></div>
+                    </div>
+                    <div id="tls-own" hidden>
+                        <div class="form-group"><label class="form-label">Certificate (PEM, with chain)</label><textarea class="form-input" id="tls-cert" rows="4" style="font-family: var(--font-mono, monospace); max-width: 36rem;" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
+                        <div class="form-group"><label class="form-label">Private key (PEM)</label><textarea class="form-input" id="tls-key" rows="4" style="font-family: var(--font-mono, monospace); max-width: 36rem;" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></div>
+                    </div>
+                    <div style="display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .4rem;">
+                        <button class="btn" type="button" onclick="saveTls(false)">Save</button>
+                        <button class="btn" type="button" id="tls-renew" onclick="saveTls(true)">New self-signed certificate</button>
+                        <a class="btn" id="tls-download" href="/api/tls/certificate.crt">Download certificate</a>
+                    </div>
+                    <div id="tls-status" class="form-check-desc" style="margin-top: .5rem;"></div>
+                </div>
+            </div>
+
+            <div class="panel">
                 <div class="panel-header">Identity Resolving Keys (IRK)</div>
                 <div class="panel-body">
                     <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 1rem;">Add an IRK from one of your own devices to cryptographically resolve its privacy-randomized address across rotations -- proof, not a name-matching guess. Only works for devices you hold the key for; there's no way to resolve a stranger's randomized address.</p>
@@ -5901,6 +5922,29 @@ SETTINGS_TEMPLATE = """
             } catch (error) { /* leave fields as-is */ }
         }
 
+        // ---- HTTPS ----
+        function tlsShow(d) {
+            if (!document.getElementById('tls-mode')) return;
+            document.getElementById('tls-mode').value = d.mode; document.getElementById('tls-port').value = d.port;
+            document.getElementById('tls-own').hidden = d.mode !== 'own';
+            document.getElementById('tls-renew').hidden = d.mode !== 'self-signed';
+            document.getElementById('tls-download').hidden = d.mode !== 'self-signed';
+            var c = d.certificate || {}, link = 'https://' + location.hostname + ':' + d.port + '/';
+            document.getElementById('tls-status').innerHTML = d.mode === 'off' ? 'HTTPS is off.' :
+                (d.running ? 'Running: <a href="' + link + '">' + link + '</a>' : 'Not running.') +
+                (c.expires ? '<br>' + c.subject + ' · valid until ' + new Date(c.expires).toLocaleDateString() + (c.names && c.names.length ? '<br>Names: ' + c.names.join(', ') : '') : '');
+        }
+        fetch('/api/tls').then(function (r) { return r.json(); }).then(tlsShow).catch(function () {});
+        document.addEventListener('change', function (e) { if (e.target && e.target.id === 'tls-mode') { var m = e.target.value;
+            document.getElementById('tls-own').hidden = m !== 'own'; document.getElementById('tls-renew').hidden = m !== 'self-signed'; } });
+        function saveTls(renew) {
+            var body = { mode: document.getElementById('tls-mode').value, port: document.getElementById('tls-port').value, renew: renew,
+                cert: document.getElementById('tls-cert').value, key: document.getElementById('tls-key').value };
+            fetch('/api/tls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json(); }).then(function (d) {
+                    if (d.error) { document.getElementById('tls-status').textContent = d.error; return; }
+                    document.getElementById('tls-cert').value = ''; document.getElementById('tls-key').value = ''; tlsShow(d); });
+        }
         // ---- Never store ----
         fetch('/api/exclude').then(function (r) { return r.json(); }).then(function (d) { var t = document.getElementById('exclude-list'); if (t) t.value = d.text || ''; }).catch(function () {});
         function saveExclude(purge) {

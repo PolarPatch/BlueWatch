@@ -262,6 +262,9 @@ class WebServer:
         self.app.router.add_get("/api/lora-feed", self.api_lora_feed)
         self.app.router.add_get("/api/sdr", self.api_sdr)
         self.app.router.add_get("/api/exclude", self.api_get_exclude)
+        self.app.router.add_get("/api/tls", self.api_get_tls)
+        self.app.router.add_post("/api/tls", self.api_set_tls)
+        self.app.router.add_get("/api/tls/certificate.crt", self.api_tls_cert)
         self.app.router.add_post("/api/exclude", self.api_set_exclude)
         self.app.router.add_post("/api/sdr/roles", self.api_sdr_roles)
         self.app.router.add_post("/api/priority/alerts/dismiss-all", self.api_dismiss_all_alerts)
@@ -1443,6 +1446,50 @@ class WebServer:
         rows = await db.get_mesh_messages(None, None, None, 25)
         operators = await db.get_lorawan_operators(15)
         return json_response({"messages": rows, "lorawan": operators, "status": dict(meshlog.STATUS)})
+
+    async def api_get_tls(self, request: web.Request) -> web.Response:
+        from .. import tls
+        mode = await db.get_setting("https_mode") or "off"
+        port = int(await db.get_setting("https_port") or tls.DEFAULT_PORT)
+        return json_response({"mode": mode, "port": port, "running": getattr(self, "_tls_site", None) is not None,
+                              "certificate": tls.describe(mode), "secure": request.secure})
+
+    async def api_set_tls(self, request: web.Request) -> web.Response:
+        from .. import tls
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        mode = data.get("mode")
+        if mode not in ("off", "self-signed", "own"):
+            return json_response({"error": "Choose off, self-signed or own"}, status=400)
+        try:
+            port = int(data.get("port") or tls.DEFAULT_PORT)
+            if not 1 <= port <= 65535 or port == self.port:
+                raise ValueError
+        except (TypeError, ValueError):
+            return json_response({"error": "The HTTPS port must be 1-65535 and differ from the HTTP port"}, status=400)
+        try:
+            if mode == "own" and data.get("cert") and data.get("key"):
+                await asyncio.to_thread(tls.save_own, str(data["cert"]), str(data["key"]))
+            if mode == "self-signed" and data.get("renew"):
+                await asyncio.to_thread(tls.make_self_signed)
+        except ValueError as e:
+            return json_response({"error": str(e)}, status=400)
+        await db.set_setting("https_mode", mode)
+        await db.set_setting("https_port", str(port))
+        err = await self.apply_tls()
+        if err:
+            return json_response({"error": err}, status=400)
+        return await self.api_get_tls(request)
+
+    async def api_tls_cert(self, request: web.Request) -> web.Response:
+        """The self-signed certificate, to install as trusted on a phone or PC."""
+        from .. import tls
+        if not tls.SELF_CERT.exists():
+            return json_response({"error": "No self-signed certificate"}, status=404)
+        return web.Response(body=tls.SELF_CERT.read_bytes(), content_type="application/x-x509-ca-cert",
+                            headers={"Content-Disposition": 'attachment; filename="bluewatch.crt"'})
 
     async def api_get_exclude(self, request: web.Request) -> web.Response:
         return json_response({"text": await db.get_setting("exclude_list") or ""})
@@ -2885,7 +2932,36 @@ class WebServer:
         site = web.TCPSite(self._runner, self.host, self.port)
         await site.start()
         logger.info(f"Web dashboard available at http://{self.host}:{self.port}")
+        await self.apply_tls()
         return self._runner
+
+    async def apply_tls(self) -> Optional[str]:
+        """Start, restart or stop the HTTPS site to match the settings.
+        Returns an error text, or None."""
+        from .. import tls
+        mode = await db.get_setting("https_mode") or "off"
+        try:
+            port = int(await db.get_setting("https_port") or tls.DEFAULT_PORT)
+        except ValueError:
+            port = tls.DEFAULT_PORT
+        old = getattr(self, "_tls_site", None)
+        if old is not None:
+            await old.stop()
+            self._tls_site = None
+        if mode == "off":
+            return None
+        try:
+            ctx = await asyncio.to_thread(tls.context_for, mode)
+            if ctx is None:
+                return "No certificate yet"
+            site = web.TCPSite(self._runner, self.host, port, ssl_context=ctx)
+            await site.start()
+            self._tls_site = site
+            logger.info(f"HTTPS dashboard available on port {port} ({mode})")
+            return None
+        except Exception as e:
+            logger.warning(f"HTTPS not started: {e}")
+            return str(e)
 
     async def stop(self) -> None:
         """Stop the web server."""
