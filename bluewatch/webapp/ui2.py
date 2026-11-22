@@ -1086,7 +1086,7 @@ UI2_JS = r"""
       var list = d.sites || []; sitesPanel.hidden = !list.length; if (!list.length) return;
       sitesPanel.querySelector('#ui2-sites').innerHTML = list.map(function (x) { var sm = x.summary || {}, on = x.state === 'online', al = (sm.alerts || []).length, dr = (sm.drones || []).length;
         return '<div class="ui2-name-row"><div class="ui2-name-top"><b>' + esc(x.name) + '</b><i class="' + (on ? 'on' : '') + '">' + (on ? 'online' : esc(x.state || '…')) + '</i></div>' +
-          '<div class="ui2-side-empty" style="padding:.1rem 0">' + (on ? (sm.active_today || 0) + ' today · ' + al + (al === 1 ? ' alert' : ' alerts') + (dr ? ' · ⚠ ' + dr + ' drone' : '') +
+          '<div class="ui2-side-empty" style="padding:.1rem 0">' + (on ? (Number(sm.active_today) || 0) + ' today · ' + al + (al === 1 ? ' alert' : ' alerts') + (dr ? ' · ⚠ ' + dr + ' drone' : '') +
           ' · <a href="' + esc(x.url) + '/" target="_blank" rel="noopener">open</a>' : esc(x.error || '')) + '</div></div>'; }).join('');
     }).catch(function () {});
   }

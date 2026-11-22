@@ -5021,6 +5021,7 @@ SETTINGS_TEMPLATE = """
                         <div class="form-group"><label class="form-label">Name</label><input class="form-input" id="site-new-name" maxlength="40" placeholder="Cabin"></div>
                         <div class="form-group"><label class="form-label">Address</label><input class="form-input" id="site-new-url" placeholder="http://cabin-pi.tailnet.ts.net:8080" style="min-width: 18rem;"></div>
                         <div class="form-group"><label class="form-label">Site token</label><input class="form-input" id="site-new-token" placeholder="bws_…"></div>
+                        <div class="form-group"><label class="form-label">HTTPS fingerprint (self-signed only)</label><input class="form-input" id="site-new-fp" placeholder="SHA-256, optional"></div>
                         <div class="form-group" style="align-self: flex-end;"><button class="btn" type="button" onclick="addSite()">Add</button></div>
                     </div>
                 </div>
@@ -5990,13 +5991,14 @@ SETTINGS_TEMPLATE = """
             document.getElementById('sites-list').innerHTML = !d.sites.length ? '<div class="form-check-desc">No other sites yet.</div>' :
                 d.sites.map(function (x, i) { var sm = x.summary || {};
                     return '<div style="display:flex; justify-content:space-between; gap:.5rem; padding:.4rem 0; border-bottom:1px solid var(--border-color);"><div><b>' + sdrEsc(x.name) + '</b> · ' + sdrEsc(x.url) +
-                        '<div class="form-check-desc">' + (x.state === 'online' ? 'online · ' + (sm.active_today || 0) + ' devices today · ' + ((sm.alerts || []).length) + ' open alerts' : sdrEsc(x.state || 'not checked yet') + (x.error ? ' · ' + sdrEsc(x.error) : '')) + '</div></div>' +
+                        '<div class="form-check-desc">' + (x.state === 'online' ? 'online · ' + (Number(sm.active_today) || 0) + ' devices today · ' + ((sm.alerts || []).length) + ' open alerts' : sdrEsc(x.state || 'not checked yet') + (x.error ? ' · ' + sdrEsc(x.error) : '')) + '</div></div>' +
                         '<button class="btn" type="button" onclick="removeSite(' + i + ')">Remove</button></div>'; }).join(''); }
         function saveSites(body) { return fetch('/api/sites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
             .then(function (r) { return r.json(); }).then(sitesShow); }
         function addSite() { var list = sitesData.sites.map(function (x) { return { id: x.id, name: x.name, url: x.url }; });
-            list.push({ name: document.getElementById('site-new-name').value, url: document.getElementById('site-new-url').value, token: document.getElementById('site-new-token').value });
-            saveSites({ sites: list }).then(function () { ['site-new-name', 'site-new-url', 'site-new-token'].forEach(function (k) { document.getElementById(k).value = ''; }); }); }
+            list.push({ name: document.getElementById('site-new-name').value, url: document.getElementById('site-new-url').value, token: document.getElementById('site-new-token').value,
+                fingerprint: document.getElementById('site-new-fp').value });
+            saveSites({ sites: list }).then(function () { ['site-new-name', 'site-new-url', 'site-new-token', 'site-new-fp'].forEach(function (k) { document.getElementById(k).value = ''; }); }); }
         function removeSite(i) { var list = sitesData.sites.map(function (x) { return { id: x.id, name: x.name, url: x.url }; }); list.splice(i, 1); saveSites({ sites: list }); }
         fetch('/api/sites').then(function (r) { return r.json(); }).then(sitesShow).catch(function () {});
         // ---- Perimeter ----

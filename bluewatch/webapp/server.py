@@ -1579,7 +1579,9 @@ class WebServer:
                     continue
                 sid = str(s.get("id") or secrets.token_hex(4))
                 token = str(s.get("token") or "") or old.get(sid, {}).get("token", "")
-                new.append({"id": sid, "name": str(s.get("name") or "")[:40], "url": str(s["url"]).rstrip("/")[:200], "token": token})
+                fp = str(s.get("fingerprint") or old.get(sid, {}).get("fingerprint", ""))[:100]
+                new.append({"id": sid, "name": str(s.get("name") or "")[:40], "url": str(s["url"]).rstrip("/")[:200],
+                            "token": token, "fingerprint": fp})
             await db.set_setting("sites", json.dumps(new))
         res = json.loads((await self.api_get_sites(request)).text)
         res.update(out)

@@ -53,9 +53,53 @@ def load_sites(text: Optional[str]) -> list[dict]:
     out = []
     for s in sites if isinstance(sites, list) else []:
         if isinstance(s, dict) and s.get("id") and s.get("url"):
+            fp = str(s.get("fingerprint") or "").replace(":", "").strip().lower()
             out.append({"id": str(s["id"]), "name": str(s.get("name") or s["url"])[:40],
-                        "url": str(s["url"]).rstrip("/")[:200], "token": str(s.get("token") or "")[:100]})
+                        "url": str(s["url"]).rstrip("/")[:200], "token": str(s.get("token") or "")[:100],
+                        "fingerprint": fp if len(fp) == 64 and all(c in "0123456789abcdef" for c in fp) else ""})
     return out
+
+
+def _text(v, n: int = 60) -> Optional[str]:
+    return str(v)[:n] if isinstance(v, (str, int, float)) and not isinstance(v, bool) else None
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def clean_summary(raw) -> dict:
+    """Keep only the expected fields and types of a remote site's summary:
+    another site is not trusted to send safe HTML or sane values."""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {"name": _text(raw.get("name"), 40), "version": _text(raw.get("version"), 20),
+           "total_devices": int(_num(raw.get("total_devices")) or 0), "active_today": int(_num(raw.get("active_today")) or 0),
+           "alerts": [], "drones": []}
+    for a in (raw.get("alerts") if isinstance(raw.get("alerts"), list) else [])[:20]:
+        if isinstance(a, dict):
+            out["alerts"].append({k: _text(a.get(k)) for k in ("type", "name", "mac", "last_seen")})
+    for d in (raw.get("drones") if isinstance(raw.get("drones"), list) else [])[:10]:
+        if not isinstance(d, dict):
+            continue
+        st = d.get("state") if isinstance(d.get("state"), dict) else {}
+        out["drones"].append({
+            "alert_id": _text(d.get("alert_id"), 20), "mac": _text(d.get("mac")), "name": _text(d.get("name")),
+            "radio": _text(d.get("radio"), 10), "rssi": _num(d.get("rssi")), "present": bool(d.get("present")),
+            "first_seen": _text(d.get("first_seen"), 40), "last_seen": _text(d.get("last_seen"), 40),
+            "state": {k: (_num(v) if isinstance(v, (int, float)) else _text(v, 80)) for k, v in list(st.items())[:20]
+                      if isinstance(k, str) and len(k) < 40},
+        })
+    return out
+
+
+def _ssl_for(site: dict):
+    """https sites are verified; a self-signed site certificate can be pinned
+    with its SHA-256 fingerprint instead."""
+    import aiohttp
+    fp = (site.get("fingerprint") or "").replace(":", "").strip().lower()
+    if fp:
+        return aiohttp.Fingerprint(bytes.fromhex(fp))
+    return None   # default verification
 
 
 async def poll(site: dict, session) -> dict:
@@ -66,12 +110,12 @@ async def poll(site: dict, session) -> dict:
     try:
         async with session.get(site["url"] + PUBLIC_PREFIX + "summary",
                                headers={"Authorization": f"Bearer {site['token']}"},
-                               timeout=aiohttp.ClientTimeout(total=15), ssl=False) as r:
+                               timeout=aiohttp.ClientTimeout(total=15), ssl=_ssl_for(site)) as r:
             if r.status == 401:
                 raise RuntimeError("the site refused the token")
             if r.status != 200:
                 raise RuntimeError(f"HTTP {r.status}")
-            st.update(state="online", error=None, summary=await r.json(), last_ok=time.time())
+            st.update(state="online", error=None, summary=clean_summary(await r.json(content_type=None)), last_ok=time.time())
     except Exception as e:
         st.update(state="offline", error=str(e)[:200] or e.__class__.__name__)
     return st
