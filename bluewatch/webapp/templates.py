@@ -4612,6 +4612,19 @@ SETTINGS_TEMPLATE = """
                 <h1 class="page-heading">Operations</h1>
             </div>
 
+            <div class="panel">
+                <div class="panel-header">Never store</div>
+                <div class="panel-body">
+                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: .5rem;">Addresses BlueWatch should never record: your own phones, a neighbour who asked, a whole maker's address block. One per line: a full address (AA:BB:CC:DD:EE:FF) or the first 3 to 5 bytes (AA:BB:CC). Text after # is a note. A listed device is not stored, not shown and never alerts.</p>
+                    <textarea class="form-input" id="exclude-list" rows="5" style="max-width: 32rem; font-family: var(--font-mono, monospace);" placeholder="AA:BB:CC:DD:EE:FF  # my phone&#10;F0:C8:8B           # a whole maker block"></textarea>
+                    <div style="margin-top: .5rem; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center;">
+                        <button class="btn" type="button" onclick="saveExclude(false)">Save</button>
+                        <button class="btn" type="button" onclick="if (confirm('Delete every stored device on this list, with its history? This cannot be undone.')) saveExclude(true)">Save and delete stored matches</button>
+                        <span id="exclude-saved" class="form-check-desc"></span>
+                    </div>
+                </div>
+            </div>
+
             <form id="operations-form">
                 <div class="panel">
                     <div class="panel-header">Heartbeat Check-In</div>
@@ -5888,6 +5901,13 @@ SETTINGS_TEMPLATE = """
             } catch (error) { /* leave fields as-is */ }
         }
 
+        // ---- Never store ----
+        fetch('/api/exclude').then(function (r) { return r.json(); }).then(function (d) { var t = document.getElementById('exclude-list'); if (t) t.value = d.text || ''; }).catch(function () {});
+        function saveExclude(purge) {
+            fetch('/api/exclude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: document.getElementById('exclude-list').value, purge: purge }) })
+                .then(function (r) { return r.json(); }).then(function (d) {
+                    document.getElementById('exclude-saved').textContent = d.error || ('Saved: ' + d.full + ' addresses, ' + d.blocks + ' blocks' + (purge ? ', ' + d.removed + ' stored devices deleted' : '') + '.'); });
+        }
         // ---- Mesh config ----
         function meshFill(d) {
             var c = d.config || {};

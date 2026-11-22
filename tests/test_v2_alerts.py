@@ -84,3 +84,43 @@ class PublishedMeshChannelsTest(unittest.TestCase):
         key = base64.b64decode(lorasniff.MESHTASTIC_PUBLISHED_CHANNELS[0][1])
         h = lorasniff.meshtastic_channel_hash("HackerComms", key)
         self.assertIn(("HackerComms", key), lorasniff._known_meshtastic_channels()[h])
+
+
+class PopupWalkTest(unittest.TestCase):
+    def test_one_address_many_products(self):
+        from bluewatch.notifications import PopupWalkWatch
+        w, t = PopupWalkWatch(), datetime(2026, 11, 23, 1, 0)
+        self.assertEqual(w.seen("aa", b"\x07\x01\x02\x20", t), 0)
+        self.assertEqual(w.seen("aa", b"\x07\x01\x0e\x20", t), 0)
+        self.assertEqual(w.seen("aa", b"FP\x00\x01\x02", t), 0)
+        self.assertEqual(w.seen("aa", b"FP\x00\x01\x02", t), 0)          # same product again
+        self.assertEqual(w.seen("aa", b"\x07\x01\x0a\x20", t), 4)
+        self.assertEqual(w.seen("aa", b"\x07\x01\x0b\x20", t), 0)        # alerted once
+        self.assertEqual(w.seen("bb", b"\x07\x01\x02\x20", t), 0)
+
+
+class KismetStyleWifiTest(unittest.TestCase):
+    def beacon(self, bssid, ssid_raw, tsf=0):
+        return wifi.Frame(subtype=wifi.SUBTYPE_BEACON, addr1="FF:FF:FF:FF:FF:FF", addr2=bssid, addr3=bssid, channel=6,
+                          ssid=ssid_raw.decode("utf-8", "replace"), security="protected", ies=[(0, ssid_raw)],
+                          tsf=tsf.to_bytes(8, "little"))
+
+    def test_long_and_format_ssids(self):
+        w = wifi.WifiWatch()
+        _, ev = w.feed(self.beacon("12:00:00:00:00:01", b"A" * 40), 0)
+        self.assertEqual(ev.kind, "malformed_beacon")
+        _, ev = w.feed(self.beacon("12:00:00:00:00:02", b"hi%n%n%n"), 0)
+        self.assertEqual(ev.kind, "malformed_beacon")
+
+    def test_tsf_jumps(self):
+        w, ev, t = wifi.WifiWatch(), None, 0.0
+        for i in range(10):
+            tsf = 500_000_000 + i * 102_400 if i % 2 == 0 else 100_000_000 + i * 102_400
+            _, e = w.feed(self.beacon("12:00:00:00:00:03", b"Home", tsf), t)
+            ev = ev or (e if e and e.kind == "bssid_spoof" else None)
+            t += 0.1
+        self.assertIsNotNone(ev)
+        w2 = wifi.WifiWatch()
+        for i in range(10):
+            _, e = w2.feed(self.beacon("12:00:00:00:00:04", b"Home", 500_000_000 + i * 102_400), i * 0.1)
+            self.assertFalse(e and e.kind == "bssid_spoof")

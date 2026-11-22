@@ -597,6 +597,7 @@ class WifiWatch:
     TWIN_WINDOW = 300.0        # an open and a protected copy within this long
 
     def __init__(self, trusted: Optional["TrustedNetworks"] = None) -> None:
+        self._tsf: dict[str, list] = {}
         self.watch_names: list = []   # watchnames.compile_names(), set by the daemon
         self.trusted = trusted
         self._deauth: dict[str, deque[float]] = {}
@@ -645,6 +646,10 @@ class WifiWatch:
         event = self._karma_event(f, now) if f.subtype == SUBTYPE_PROBE_RESP else self._beacon_flood_event(f, now)
         if event is None:
             event = self._forged_beacon_event(f, now)
+        if event is None:
+            event = self._malformed_event(f, now)
+        if event is None and f.subtype == SUBTYPE_BEACON:
+            event = self._tsf_event(f, now)
         if event is None:
             event = self._twin_event(f, now)
         if event is None and self.trusted is not None:
@@ -792,6 +797,53 @@ class WifiWatch:
         return Event("forged_beacon", f.addr3, "⚠ Forged Wi-Fi beacon",
                      f"\"{f.ssid or '(hidden)'}\" from {f.addr3} (channel {f.channel or '?'}) carries {reason}. "
                      "Real access points do not send this; attack firmware does.")
+
+    # Kismet-style checks (kismetwireless/kismet alerts LONGSSID,
+    # FORMATSTRING, AIRJACKSSID, BSSTIMESTAMP; ideas only, own code).
+    FORMAT_STRING_MARKS = ("%n", "%s%s", "%x%x", "%p%p")
+    TSF_JUMPS = 3            # timestamp going back this many times...
+    TSF_WINDOW = 60.0        # ...within this many seconds
+
+    def _malformed_event(self, f: Frame, now: float) -> Optional[Event]:
+        """Network names built to crash drivers: longer than the 32 bytes the
+        standard allows, or carrying printf format strings; and AirJack's
+        default name."""
+        raw = next((d for i, d in f.ies if i == IE_SSID), b"")
+        reason = None
+        if len(raw) > 32:
+            reason = f"a {len(raw)}-byte network name (the limit is 32), a known driver-crash trick"
+        elif any(m in (f.ssid or "") for m in self.FORMAT_STRING_MARKS):
+            reason = "printf format codes in the network name, a known driver-exploit trick"
+        elif (f.ssid or "") == "AirJack":
+            reason = "the default name of the AirJack attack tool"
+        if reason is None or not self._fire("malformed:" + f.addr3, now):
+            return None
+        return Event("malformed_beacon", f.addr3, "⚠ Malicious Wi-Fi beacon",
+                     f"{f.addr3} (channel {f.channel or '?'}) sends {reason}.")
+
+    def _tsf_event(self, f: Frame, now: float) -> Optional[Event]:
+        """Two transmitters with one BSSID (a spoofed access point): the
+        beacon timestamp of a real AP only counts up; a second radio copying
+        its address makes it jump back and forth."""
+        if len(f.tsf) != 8:
+            return None
+        tsf = int.from_bytes(f.tsf, "little")
+        state = self._tsf.get(f.addr3)
+        if state is None:
+            if len(self._tsf) > 4000:
+                self._tsf.clear()
+            self._tsf[f.addr3] = [tsf, []]
+            return None
+        last, jumps = state
+        state[0] = tsf
+        if tsf + 1_000_000 < last and tsf > 30_000_000:    # back by over 1 s, and not a reboot to ~0
+            jumps.append(now)
+        jumps[:] = [t for t in jumps if now - t < self.TSF_WINDOW]
+        if len(jumps) < self.TSF_JUMPS or not self._fire("tsf:" + f.addr3, now):
+            return None
+        return Event("bssid_spoof", f.addr3, "⚠ Spoofed access point",
+                     f"Two radios are sending beacons as {f.addr3} (\"{f.ssid or '(hidden)'}\", channel {f.channel or '?'}): "
+                     "its timestamp keeps jumping back. One of them is copying the other's address.")
 
     def _beacon_flood_event(self, f: Frame, now: float) -> Optional[Event]:
         """Dozens of access points nobody heard before, all at once: a beacon

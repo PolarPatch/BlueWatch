@@ -1486,6 +1486,39 @@ async def get_live_stats(active_within_seconds: int, most_seen_limit: int = 5) -
     }
 
 
+class ExcludeList:
+    """Full addresses or address blocks (first 3-5 bytes) never stored.
+    Reloaded from settings by the daemon; lookups are in memory."""
+
+    def __init__(self) -> None:
+        self.full: set[str] = set()
+        self.prefixes: tuple[str, ...] = ()
+        self.text = ""
+
+    def load(self, text: Optional[str]) -> None:
+        self.text = text or ""
+        full, pre = set(), []
+        for line in self.text.splitlines():
+            v = line.split("#", 1)[0].strip().upper().replace("-", ":")
+            if not v:
+                continue
+            parts = v.split(":")
+            if len(parts) == 6:
+                full.add(v)
+            elif 3 <= len(parts) <= 5 and all(len(p) == 2 for p in parts):
+                pre.append(v + ":")
+        self.full, self.prefixes = full, tuple(pre)
+
+    def matches(self, mac: Optional[str]) -> bool:
+        if not mac or not (self.full or self.prefixes):
+            return False
+        m = mac.upper()
+        return m in self.full or m.startswith(self.prefixes)
+
+
+EXCLUDE = ExcludeList()
+
+
 async def upsert_device(
     mac: str,
     vendor: Optional[str] = None,
@@ -1506,6 +1539,11 @@ async def upsert_device(
     from .classifier import identify_apple_model, decode_apple_activity, decode_samsung_status, identify_apple_unknown_label, identify_ibeacon_label, decode_drone_remote_id, decode_dult_state
     from .fastpair_models import identify_fastpair_device, decode_fastpair_battery
     from . import advdecode, company_identifiers
+
+    # Config > Operations > Never store: a listed address or address block is
+    # not written at all (nothing stored, nothing alerted).
+    if EXCLUDE.matches(mac):
+        return Device(mac=mac, friendly_name=friendly_name, ignored=True), False
 
     now = datetime.now()
     uuids_json = json.dumps(service_uuids) if service_uuids else None
@@ -4790,3 +4828,21 @@ async def get_setting(key: str) -> Optional[str]:
         async with db.execute("SELECT value FROM settings WHERE key = ?", (key,)) as cursor:
             row = await cursor.fetchone()
     return row[0] if row else None
+
+
+async def delete_excluded_devices() -> int:
+    """Remove devices (and their sightings) that are on the never-store list."""
+    if not (EXCLUDE.full or EXCLUDE.prefixes):
+        return 0
+    async with _connect() as db:
+        async with db.execute("SELECT mac FROM devices") as cursor:
+            macs = [r[0] for r in await cursor.fetchall() if EXCLUDE.matches(r[0])]
+        deleted = 0
+        for start in range(0, len(macs), 400):
+            subset = macs[start:start + 400]
+            ph = ", ".join("?" for _ in subset)
+            await db.execute(f"DELETE FROM sightings WHERE mac IN ({ph})", subset)
+            cursor = await db.execute(f"DELETE FROM devices WHERE mac IN ({ph})", subset)
+            await db.commit()
+            deleted += cursor.rowcount
+    return deleted

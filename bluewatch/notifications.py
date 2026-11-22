@@ -47,6 +47,59 @@ def _is_pairing_popup_advert(device: Device) -> bool:
     return any(_short_uuid(u) == _FAST_PAIR_SHORT_UUID for u in (device.service_data or {}))
 
 
+def _popup_signature(device: Device) -> Optional[bytes]:
+    """What product a pairing pop-up advert claims to be: the Apple message
+    with its model bytes, the Fast Pair model ID, the Swift Pair or Samsung
+    payload head. A real accessory keeps one; a spam tool walks a list."""
+    mfg = device.manufacturer_data or {}
+    apple = mfg.get(COMPANY_ID_APPLE)
+    if apple:
+        for t, body in _walk_apple_tlvs(apple):
+            if t in _APPLE_POPUP_TYPES:
+                return bytes([t]) + bytes(body[:3])
+    for u, data in (device.service_data or {}).items():
+        if _short_uuid(u) == _FAST_PAIR_SHORT_UUID and isinstance(data, (bytes, bytearray)) and len(data) == 3:
+            return b"FP" + bytes(data)
+    ms = mfg.get(COMPANY_ID_MICROSOFT)
+    if ms and ms[:1] == bytes([_MS_SWIFT_PAIR_BEACON_ID]):
+        return b"MS" + bytes(ms[:6])
+    samsung = mfg.get(COMPANY_ID_SAMSUNG)
+    if samsung and samsung.startswith(_SAMSUNG_POPUP_PREFIXES):
+        return b"SS" + bytes(samsung[:8])
+    return None
+
+
+class PopupWalkWatch:
+    """One address claiming to be several different products within a minute
+    (AirPods, then Beats, then a Pixel Buds ...): what BLE spam tools do when
+    they cycle through their lists from one address. Idea: All-Radio-Tools'
+    BLE spam detector (signatures from Bluetooth-LE-Spam / Wall of Flippers)."""
+
+    WINDOW_SECONDS = 60
+    MIN_PRODUCTS = 4
+
+    def __init__(self) -> None:
+        self._seen: dict[str, dict[bytes, datetime]] = {}
+        self._alerted: dict[str, datetime] = {}
+
+    def seen(self, mac: str, signature: Optional[bytes], now: datetime) -> int:
+        """Number of different products this address claimed lately, when that
+        just crossed MIN_PRODUCTS; else 0."""
+        if signature is None:
+            return 0
+        sigs = self._seen.setdefault(mac, {})
+        sigs[signature] = now
+        for k in [k for k, t in sigs.items() if (now - t).total_seconds() > self.WINDOW_SECONDS]:
+            del sigs[k]
+        if len(self._seen) > 5000:
+            for m in list(self._seen)[:1000]:
+                del self._seen[m]
+        if len(sigs) >= self.MIN_PRODUCTS and (mac not in self._alerted or (now - self._alerted[mac]).total_seconds() > 900):
+            self._alerted[mac] = now
+            return len(sigs)
+        return 0
+
+
 class TagFloodWatch:
     """Spots a flood of fake trackers: a spam tool sends each fake AirTag or
     Google tag from a fresh address, then drops it. Real tags stay on one
@@ -228,6 +281,7 @@ class NotificationManager:
         self._tag_flood = TagFloodWatch()
         self._approach = ApproachWatch()
         self._drone_swarm = DroneSwarmWatch()
+        self._popup_walk = PopupWalkWatch()
         self._watch_names_text: Optional[str] = None
         self._watch_names: list = []
         # Tracker "FOLLOW" alert: MACs already alerted for this run, so a
@@ -353,6 +407,8 @@ class NotificationManager:
         """
         if not self._settings or not self._settings.ntfy_enabled:
             return
+        if device.ignored and device.first_seen is None:
+            return  # on the never-store list
 
         now = datetime.now()
         prev_seen = self._prev_seen.get(device.mac)
@@ -460,6 +516,18 @@ class NotificationManager:
         # categorization/watch state, same reasoning as the type alert
         # above. See _check_ble_spam_flood()'s own docstring.
         await self._check_ble_spam_flood(device, now)
+        if self._settings.ble_spam_alert_enabled:
+            n = self._popup_walk.seen(device.mac, _popup_signature(device), now)
+            if n:
+                await self._send_notification(
+                    title="⚠ BLE spam tool",
+                    message=f"One address ({device.mac}) claimed to be {n} different products within a minute. "
+                            "Real accessories keep one identity; spam tools such as a Flipper Zero walk a list "
+                            "to make pairing pop-ups appear on nearby phones.",
+                    priority=4,
+                    tags=["warning", "bluetooth"],
+                    cooldown_key="popup_walk",
+                )
 
         # Tracker persistence ("FOLLOW") alert -- also independent of
         # categorization, and deliberately checked even for a device the

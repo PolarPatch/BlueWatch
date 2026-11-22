@@ -261,6 +261,8 @@ class WebServer:
         self.app.router.add_post("/api/watch-names", self.api_set_watch_names)
         self.app.router.add_get("/api/lora-feed", self.api_lora_feed)
         self.app.router.add_get("/api/sdr", self.api_sdr)
+        self.app.router.add_get("/api/exclude", self.api_get_exclude)
+        self.app.router.add_post("/api/exclude", self.api_set_exclude)
         self.app.router.add_post("/api/sdr/roles", self.api_sdr_roles)
         self.app.router.add_post("/api/priority/alerts/dismiss-all", self.api_dismiss_all_alerts)
         self.app.router.add_post("/api/priority/alerts/{alert_id}/dismiss", self.api_dismiss_alert)
@@ -1441,6 +1443,22 @@ class WebServer:
         rows = await db.get_mesh_messages(None, None, None, 25)
         operators = await db.get_lorawan_operators(15)
         return json_response({"messages": rows, "lorawan": operators, "status": dict(meshlog.STATUS)})
+
+    async def api_get_exclude(self, request: web.Request) -> web.Response:
+        return json_response({"text": await db.get_setting("exclude_list") or ""})
+
+    async def api_set_exclude(self, request: web.Request) -> web.Response:
+        """Never store these addresses or address blocks. With purge, the
+        ones already stored are removed too."""
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        text = "\n".join(x.strip() for x in str(data.get("text") or "").splitlines() if x.strip())[:20000]
+        await db.set_setting("exclude_list", text)
+        db.EXCLUDE.load(text)
+        removed = await db.delete_excluded_devices() if data.get("purge") else 0
+        return json_response({"ok": True, "full": len(db.EXCLUDE.full), "blocks": len(db.EXCLUDE.prefixes), "removed": removed})
 
     async def api_sdr(self, request: web.Request) -> web.Response:
         """Plugged-in SDRs, the job each one has, and the HackRF sweep's

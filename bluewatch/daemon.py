@@ -579,6 +579,8 @@ class BlueWatchDaemon:
         ticks = 0
         while self.running:
             try:
+                if ticks % 12 == 0:
+                    db.EXCLUDE.load(await db.get_setting("exclude_list"))
                 settings = await db.get_settings()
                 types = tuple(settings.type_alert_types)
                 if settings.drone_alert_enabled and "drone" not in types:
