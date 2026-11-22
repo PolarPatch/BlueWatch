@@ -4547,6 +4547,10 @@ SETTINGS_TEMPLATE = """
                                 <div class="form-check-desc">Alert at once when any drone is heard, whatever the signal: Remote ID over Bluetooth or Wi-Fi, DJI DroneID, drone makers' address blocks, RC links. One more alert when three or more new drones show up within 10 minutes.</div>
                             </div>
                         </label>
+                        <div style="margin: 0.4rem 0 0 2rem;">
+                            <button type="button" class="btn" onclick="window.ui2AskNotify && window.ui2AskNotify(this)">Allow desktop alerts in this browser</button>
+                            <div class="form-check-desc">A warning box opens on every BlueWatch page. When the tab is in the background, the tab title flashes and, with desktop alerts allowed, a system notification brings it forward when clicked. Desktop alerts need HTTPS. Push alerts (ntfy) reach your phone either way.</div>
+                        </div>
                         <div class="form-group" style="margin: 0.75rem 0 0;">
                             <label class="form-label">Names to Watch For</label>
                             <textarea class="form-input" id="watch_names" rows="3" placeholder="One name per line, e.g. veh* or MyCar" style="max-width: 420px;"></textarea>

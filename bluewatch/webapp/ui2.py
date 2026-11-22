@@ -895,6 +895,36 @@ UI2_JS = r"""
         g.gain.value = .08; o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + d); o.stop(ctx.currentTime + d + .15); });
     } catch (e) {}
   }
+  // Reaching someone who is in another tab or app: a system notification
+  // (click brings this tab forward), a flashing tab title and favicon. A page
+  // cannot raise its own tab, so this is as far as a browser allows. System
+  // notifications need HTTPS (or localhost) and the viewer's permission.
+  var baseTitle = document.title, flashTimer = null, iconLink = null, baseIcon = null;
+  function flash(on) {
+    if (!iconLink) { iconLink = document.querySelector('link[rel~="icon"]'); baseIcon = iconLink ? iconLink.href : null; }
+    clearInterval(flashTimer); flashTimer = null;
+    if (!on) { document.title = baseTitle; if (iconLink && baseIcon) iconLink.href = baseIcon; return; }
+    var red = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#ff3b3b"/><text x="8" y="13" font-size="13" text-anchor="middle" fill="#000">!</text></svg>');
+    var odd = false;
+    flashTimer = setInterval(function () { odd = !odd; document.title = odd ? '⚠ DRONE NEARBY' : baseTitle;
+      if (iconLink) iconLink.href = odd ? red : (baseIcon || red); }, 800);
+  }
+  function notifySystem(drones) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    try {
+      var d = drones[0], n = new Notification('⚠ Drone nearby', {
+        body: drones.length > 1 ? drones.length + ' drones nearby' : (d.name + (d.rssi != null ? ' · ' + d.rssi + ' dBm' : '')),
+        tag: 'bluewatch-drone', requireInteraction: true, renotify: true });
+      n.onclick = function () { window.focus(); n.close(); };
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
+  }
+  window.ui2AskNotify = function (btn) {
+    if (!('Notification' in window) || !window.isSecureContext) {
+      if (btn) btn.textContent = 'Needs HTTPS (Config > Security)'; return; }
+    Notification.requestPermission().then(function (p) { if (btn) btn.textContent = p === 'granted' ? 'Desktop alerts on' : 'Desktop alerts blocked'; });
+  };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) flash(false); });
   function pos(lat, lon) { return typeof lat === 'number' && typeof lon === 'number'
     ? '<a href="https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lon + '#map=17/' + lat + '/' + lon + '" target="_blank" rel="noopener">' + lat.toFixed(5) + ', ' + lon.toFixed(5) + '</a>' : null; }
   function render(drones) {
@@ -917,6 +947,7 @@ UI2_JS = r"""
           '<span>Address</span><span>' + esc(d.mac) + '</span></div></div>';
       }).join('') + '</div><div class="ui2-drone-foot">' +
       (drones.length === 1 && !demo ? '<button type="button" data-act="open">Open device</button>' : '') +
+      (('Notification' in window) && Notification.permission === 'default' ? '<button type="button" data-act="notify">Desktop alerts</button>' : '') +
       '<button type="button" data-act="dismiss">Clear alert</button><button type="button" class="primary" data-act="ack">OK, seen</button></div></div>';
     overlay.hidden = false;
     var b = overlay.querySelector('[data-act="ack"]'); if (b) b.focus();
@@ -929,7 +960,9 @@ UI2_JS = r"""
     if (how === 'open' && shown[0] && typeof window.showDevice === 'function') window.showDevice(shown[0].mac);
     else if (how === 'open' && shown[0]) location.href = '/#device=' + encodeURIComponent(shown[0].mac);
   }
-  overlay.addEventListener('click', function (e) { var a = e.target.closest('[data-act]'); if (a) close(a.getAttribute('data-act')); });
+  overlay.addEventListener('click', function (e) { var a = e.target.closest('[data-act]'); if (!a) return;
+    if (a.getAttribute('data-act') === 'notify') { window.ui2AskNotify(a); return; }
+    flash(false); close(a.getAttribute('data-act')); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !overlay.hidden) close('ack'); });
   function check() {
     if (demo) {
@@ -937,7 +970,7 @@ UI2_JS = r"""
         first_seen: new Date(Date.now() - 40e3).toISOString(), last_seen: new Date().toISOString(),
         state: { latitude: 69.64920, longitude: 18.95530, altitude_m: 112, height_m: 58, operator_latitude: 69.64788, operator_longitude: 18.96011,
                  uas_id: '1581F6Z9C23A00XY', operator_id: 'NOR87astrdge12k8', evidence: 'Remote ID (Wi-Fi NAN)' } }];
-      if (overlay.hidden && !acked.demo) { render(shown); beep(); }
+      if (overlay.hidden && !acked.demo) { render(shown); beep(); if (document.hidden) { flash(true); notifySystem(shown); } }
       return;
     }
     fetch('/api/drone-alerts').then(function (r) { return r.json(); }).then(function (d) {
@@ -945,7 +978,7 @@ UI2_JS = r"""
       if (!fresh.length) return;
       var isNew = fresh.some(function (x) { return !shown.some(function (y) { return y.alert_id === x.alert_id; }); });
       shown = all.filter(function (x) { return x.present || !acked[x.alert_id]; });
-      if (isNew || overlay.hidden) { render(shown); if (isNew) beep(); }
+      if (isNew || overlay.hidden) { render(shown); if (isNew) { beep(); if (document.hidden) { flash(true); notifySystem(fresh); } } }
     }).catch(function () {});
   }
   check();
