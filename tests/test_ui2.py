@@ -70,5 +70,14 @@ class DayRing(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([a["hour"] for a in r["alerts"]], [13])
 
 
+class Categories(unittest.TestCase):
+    def test_descendants(self):
+        from types import SimpleNamespace as G
+        groups = [G(id=1, parent_id=None), G(id=2, parent_id=1), G(id=3, parent_id=2), G(id=4, parent_id=None), G(id=5, parent_id=1)]
+        self.assertEqual(sorted(server.category_and_descendants(1, groups)), [1, 2, 3, 5])
+        self.assertEqual(server.category_and_descendants(2, groups), [2, 3])
+        self.assertEqual(server.category_and_descendants(4, groups), [4])
+
+
 if __name__ == "__main__":
     unittest.main()

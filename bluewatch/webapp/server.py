@@ -29,6 +29,16 @@ from . import ui2
 
 # 2.0 look: every page gets the shared top bar, a glitching title and /ui2.css
 # (see ui2.py). Done once at import; the page templates stay as they were.
+def category_and_descendants(group_id: int, groups) -> list[int]:
+    """The category's id and the ids of all categories below it."""
+    ids, frontier = [group_id], [group_id]
+    while frontier:
+        children = [g.id for g in groups if g.parent_id in frontier and g.id not in ids]
+        ids += children
+        frontier = children
+    return ids
+
+
 def _note(page: str) -> str:
     """A page's own intro line (<p class="note">), shown beside its title."""
     m = re.search(r'<p class="note">(.*?)</p>', page, re.S)
@@ -454,9 +464,9 @@ class WebServer:
         groups = await db.get_groups()
         group_lookup = {g.id: g for g in groups}
 
-        # A category filter includes the category's own id plus its direct
-        # subcategories -- clicking a top-level category like "Home" should
-        # also surface devices filed under a subcategory such as "IoT".
+        # A category filter includes the category itself and every category
+        # below it, at any depth: "Home" lists Home, Home / IoT and anything
+        # under those; "Home / IoT" lists only IoT and what is under it.
         group_ids = None
         show_all = False
         raw_group_id = request.query.get("group_id")
@@ -465,9 +475,7 @@ class WebServer:
         elif raw_group_id:
             try:
                 target_group_id = int(raw_group_id)
-                group_ids = [target_group_id] + [
-                    g.id for g in groups if g.parent_id == target_group_id
-                ]
+                group_ids = category_and_descendants(target_group_id, groups)
             except ValueError:
                 pass
 
