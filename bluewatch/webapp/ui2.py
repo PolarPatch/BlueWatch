@@ -397,6 +397,12 @@ html[data-ui="2"] .ui2-firstlast { font-size: .66rem; color: var(--text-muted); 
 /* high contrast extras */
 html[data-ui="2"][data-theme^="contrast"] body { font-size: 1.06em; }
 html[data-ui="2"][data-theme^="contrast"] .nav-link.active { text-decoration: underline; text-underline-offset: 5px; }
+/* B/W: the logo keeps its blue; Class and Group in the device list are plain text, no boxes */
+html[data-ui="2"][data-theme="contrast-dark"] .ui2-bar .brand-icon,
+html[data-ui="2"][data-theme="contrast-dark"] .ui2-bar .brand-text { color: #4f8cff !important; }
+html[data-ui="2"][data-theme="contrast-dark"] .device-table .type-badge,
+html[data-ui="2"][data-theme="contrast-dark"] .device-table td.group-name span {
+  background: none !important; border: 0 !important; box-shadow: none !important; color: #fff !important; padding: 0 !important; font-weight: 400 !important; }
 """
 
 UI2_JS = r"""
