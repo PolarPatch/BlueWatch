@@ -290,12 +290,78 @@ html[data-ui="2"] #dayring ~ .stat-pair .priority-card { display: none !importan
 html[data-ui="2"] .sidebar { background: var(--ui-card); }
 html[data-ui="2"] .panel-header { padding-left: 1.1rem !important; }
 
+/* dashboard list: draggable column headers */
+html[data-ui="2"] .device-table th[draggable="true"] { cursor: grab; }
+html[data-ui="2"] .device-table th.ui2-dragging { opacity: .4; }
+html[data-ui="2"] .device-table th.ui2-drop-l { box-shadow: inset 3px 0 0 var(--ui-accent); }
+html[data-ui="2"] .device-table th.ui2-drop-r { box-shadow: inset -3px 0 0 var(--ui-accent); }
+html[data-ui="2"] .ui2-colreset { margin-left: .5rem; }
+
 /* high contrast extras */
 html[data-ui="2"][data-theme^="contrast"] body { font-size: 1.06em; }
 html[data-ui="2"][data-theme^="contrast"] .nav-link.active { text-decoration: underline; text-underline-offset: 5px; }
 """
 
 UI2_JS = r"""
+
+// ---------- dashboard list: drag column headers to reorder (saved per browser) ----------
+(function () {
+  if (!document.getElementById('dayring')) return;
+  var table = document.querySelector('#devices-container .device-table'), tbody = document.getElementById('device-list');
+  if (!table || !tbody) return;
+  var DEFAULT = ['class', 'group', 'identifier', 'mac', 'vendor', 'rssi', 'sightings', 'last_seen'];
+  var NAME = ['identifier', 'mac', 'vendor'];  // one wide cell in the compact view
+  var KEY = 'bluewatch_columns', order = DEFAULT.slice();
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (Array.isArray(saved) && saved.length === DEFAULT.length && DEFAULT.every(function (k) { return saved.indexOf(k) >= 0; })) order = saved; } catch (e) {}
+  var headRow = table.querySelector('thead tr');
+  function compactOrder() { var out = [], named = false;
+    order.forEach(function (k) { if (NAME.indexOf(k) >= 0) { if (!named) { out.push('name'); named = true; } } else out.push(k); }); return out; }
+  function isCompact() { return !!tbody.querySelector('td[colspan="3"]'); }
+  function apply() {
+    var compact = isCompact(), eff = compact ? compactOrder() : order;
+    var ths = {}; headRow.querySelectorAll('th[data-sort]').forEach(function (th) { ths[th.getAttribute('data-sort')] = th; });
+    eff.forEach(function (k) { if (k === 'name') NAME.forEach(function (n) { if (ths[n]) headRow.appendChild(ths[n]); }); else if (ths[k]) headRow.appendChild(ths[k]); });
+    Array.prototype.forEach.call(tbody.rows, function (tr) {
+      var c = tr.cells, map = {};
+      if (c.length === 9) DEFAULT.forEach(function (k, i) { map[k] = c[i + 1]; });
+      else if (c.length === 7) ['class', 'group', 'name', 'rssi', 'sightings', 'last_seen'].forEach(function (k, i) { map[k] = c[i + 1]; });
+      else return;
+      var cells = eff.map(function (k) { return map[k]; });
+      cells.forEach(function (td) { if (td) tr.appendChild(td); });
+    });
+    resetBtn.hidden = order.join() === DEFAULT.join();
+  }
+  // Reset button next to the filters' "All devices" count.
+  var resetBtn = document.createElement('button');
+  resetBtn.type = 'button'; resetBtn.className = 'filter-btn ui2-colreset'; resetBtn.textContent = 'Reset columns'; resetBtn.hidden = true;
+  resetBtn.title = 'Back to the default column order';
+  var fh = document.querySelector('.filters-head'); if (fh) fh.appendChild(resetBtn);
+  resetBtn.addEventListener('click', function () { order = DEFAULT.slice(); try { localStorage.removeItem(KEY); } catch (e) {} apply(); });
+  var dragging = null;
+  function clearMarks() { headRow.querySelectorAll('.ui2-drop-l, .ui2-drop-r').forEach(function (t) { t.classList.remove('ui2-drop-l', 'ui2-drop-r'); }); }
+  headRow.querySelectorAll('th[data-sort]').forEach(function (th) {
+    th.draggable = true;
+    th.title = (th.title ? th.title + ' · ' : '') + 'Drag to move this column';
+    th.addEventListener('dragstart', function (e) { dragging = th.getAttribute('data-sort'); th.classList.add('ui2-dragging');
+      try { e.dataTransfer.setData('text/plain', dragging); e.dataTransfer.effectAllowed = 'move'; } catch (err) {} });
+    th.addEventListener('dragend', function () { th.classList.remove('ui2-dragging'); dragging = null; clearMarks(); });
+    th.addEventListener('dragover', function (e) { if (!dragging) return; e.preventDefault(); clearMarks();
+      var r = th.getBoundingClientRect(); th.classList.add(e.clientX < r.left + r.width / 2 ? 'ui2-drop-l' : 'ui2-drop-r'); });
+    th.addEventListener('dragleave', function () { th.classList.remove('ui2-drop-l', 'ui2-drop-r'); });
+    th.addEventListener('drop', function (e) {
+      e.preventDefault(); var target = th.getAttribute('data-sort'); clearMarks();
+      if (!dragging || dragging === target) return;
+      var r = th.getBoundingClientRect(), after = e.clientX >= r.left + r.width / 2;
+      order.splice(order.indexOf(dragging), 1);
+      order.splice(order.indexOf(target) + (after ? 1 : 0), 0, dragging);
+      try { localStorage.setItem(KEY, JSON.stringify(order)); } catch (err) {}
+      apply();
+    });
+  });
+  new MutationObserver(apply).observe(tbody, { childList: true });
+  apply();
+})();
 
 // ---------- dashboard: day ring (only where #dayring exists) ----------
 (function () {
