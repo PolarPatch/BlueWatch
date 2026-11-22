@@ -360,6 +360,31 @@ html[data-ui="2"] .dd-legend i.multi { background: linear-gradient(90deg, var(--
 html[data-ui="2"] #device-modal .detail-grid ~ .heatmap-cols:not(.signal-cols) { display: none; }
 @media (max-width: 760px) { html[data-ui="2"] .dd-tiles { grid-template-columns: 1fr 1fr; } html[data-ui="2"] .dd-cards { grid-template-columns: 1fr; } }
 
+/* Device Details header: no fill, tighter, Scan Unit / Watch level with the title */
+html[data-ui="2"] #device-modal .modal-header { background: transparent !important; border-bottom: 0 !important; padding: .35rem .75rem .15rem !important; align-items: center; }
+html[data-ui="2"] #device-modal .modal-header .btn { padding: .25rem .55rem !important; }
+/* Live panel: no box or fill, accent corner brackets only */
+html[data-ui="2"] .live-panel { border: 0 !important; background: transparent !important; position: relative; padding: .6rem .75rem .7rem !important; }
+html[data-ui="2"] .live-panel::before, html[data-ui="2"] .live-panel::after { content: ""; position: absolute; width: 12px; height: 12px; pointer-events: none; }
+html[data-ui="2"] .live-panel::before { top: 0; left: 0; border-top: 2px solid var(--ui-accent); border-left: 2px solid var(--ui-accent); }
+html[data-ui="2"] .live-panel::after { bottom: 0; right: 0; border-bottom: 2px solid var(--ui-accent); border-right: 2px solid var(--ui-accent); }
+/* NOW / FLOOR / PEAK / SPREAD: smaller value, label after it on the same line */
+html[data-ui="2"] .live-tile { border: 0 !important; background: var(--ui-card-2) !important; display: flex; flex-direction: row-reverse; justify-content: flex-end;
+  align-items: baseline; gap: .45rem; padding: .35rem .55rem !important; text-align: left !important; }
+html[data-ui="2"] .live-tile::after { content: ""; top: 0 !important; left: 0; right: 0 !important; width: auto !important; height: 2px !important; border: 0 !important; background: var(--kc, var(--text-muted)); }
+html[data-ui="2"] .live-tile:nth-child(1) { --kc: var(--text-secondary); } html[data-ui="2"] .live-tile.floor { --kc: var(--k1); }
+html[data-ui="2"] .live-tile.peak { --kc: var(--k3); } html[data-ui="2"] .live-tile.spread { --kc: var(--k4); }
+html[data-ui="2"] .live-tile .v { font-size: 1.05rem !important; font-weight: 700 !important; line-height: 1.2 !important; }
+html[data-ui="2"] .live-tile .k { font-size: .55rem !important; color: var(--text-muted) !important; }
+html[data-ui="2"] .live-win { border: 0 !important; background: var(--ui-card-2) !important; }
+/* Paths: smaller text */
+html[data-ui="2"] .live-paths { font-size: .66rem !important; gap: .2rem .7rem !important; }
+html[data-ui="2"] .live-paths .h { font-size: .55rem !important; }
+/* First / last seen and presence now sit in the Live panel, under the trace */
+html[data-ui="2"] .ui2-live-meta { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; align-items: center; margin: .5rem 0 .2rem; font-size: .66rem; color: var(--text-muted); }
+html[data-ui="2"] .ui2-live-meta > div { margin: 0 !important; }
+html[data-ui="2"] #live-signal-avg { display: none !important; }
+
 /* high contrast extras */
 html[data-ui="2"][data-theme^="contrast"] body { font-size: 1.06em; }
 html[data-ui="2"][data-theme^="contrast"] .nav-link.active { text-decoration: underline; text-underline-offset: 5px; }
@@ -417,13 +442,12 @@ UI2_JS = r"""
     calmChart(container, bucket(rows, 'rssi', 140), f(rows[0].timestamp), f(rows[rows.length - 1].timestamp));
   };
 
-  // The device's day ring (sketch E), with the old Time nearby, Hourly,
-  // Daily and Timeline charts folded in: one ring of the hours it is around,
-  // seven thin inner rings for Monday..Sunday, Time nearby as tiles and the
-  // last 30 days as a strip.
+  // The device's day ring (sketch E), with the old Hourly, Daily and Timeline
+  // charts folded in: one ring of the hours it is around, seven thin inner
+  // rings for Monday..Sunday and the last 30 days as a strip.
   var WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   var WD_COL = ['var(--k1)', 'var(--k2)', 'var(--k5)', 'var(--k3)', 'var(--k4)', 'var(--k6)', 'var(--ui-accent)'];
-  function ring(box, data, dwell) {
+  function ring(box, data) {
     var C = 160, R0 = 108, R1 = 146, pinned = null, NOW = data.hour, N = data.days;
     // weekday of each day in the window (0 = Monday)
     var first = new Date(data.first_day + 'T12:00:00'), wd = [], perWd = [0, 0, 0, 0, 0, 0, 0];
@@ -435,8 +459,7 @@ UI2_JS = r"""
     function seg(h, r0, r1, extra) { var a0 = ang(h) + .022, a1 = ang(h + 1) - .022, p0 = pt(a0, r0), p1 = pt(a1, r0), p2 = pt(a1, r1), p3 = pt(a0, r1);
       return '<path ' + extra + ' d="M' + p0 + ' A' + r0 + ' ' + r0 + ' 0 0 1 ' + p1 + ' L' + p2 + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p3 + ' Z"/>'; }
     var hrs = function (m) { return m >= 60 ? Math.round(m / 60) + ' h' : Math.round(m) + ' min'; };
-    var tiles = dwell ? [['Time nearby', hrs(dwell.total_minutes || 0), 'last 30 days'], ['Sessions', dwell.session_count || 0, 'visits'],
-                         ['Average', hrs(dwell.avg_session_minutes || 0), 'per session'], ['Longest', hrs(dwell.longest_session_minutes || 0), 'one session']] : [];
+    var tiles = [];  // Time nearby / Sessions / Average / Longest were cut (operator, 2026-11-22)
     box.innerHTML =
       '<div class="dd-head"><span>Its day &middot; last ' + N + ' days' + (data.addresses > 1 ? ' &middot; ' + data.addresses + ' linked addresses' : '') + '</span><span class="dd-pin"></span></div>' +
       '<div class="dd-grid"><div><div class="dd-ring"><svg viewBox="0 0 320 320" role="img" aria-label="When this device is around, by hour and weekday"></svg>' +
@@ -518,13 +541,22 @@ UI2_JS = r"""
     var mac = box.getAttribute('data-mac'); if (!mac || box.getAttribute('data-done')) return;
     box.setAttribute('data-done', '1');
     var enc = encodeURIComponent(mac);
-    Promise.all([
-      fetch('/api/device/' + enc + '/day').then(function (r) { return r.json(); }),
-      fetch('/api/device/' + enc + '/dwell?days=30').then(function (r) { return r.json(); }).catch(function () { return null; }),
-    ]).then(function (res) { var d = res[0];
-      if (d && d.hours && d.hours.some(function (o) { return o.days; })) ring(box, d, res[1]); }).catch(function () {});
+    fetch('/api/device/' + enc + '/day').then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.hours && d.hours.some(function (o) { return o.days; })) ring(box, d); }).catch(function () {});
   }
-  new MutationObserver(function () { document.querySelectorAll('.dd-day[data-mac]:not([data-done])').forEach(load); })
+  // First / last seen and presence move from the Live signal box into the
+  // Live panel (one place for "now"); the Live signal box keeps its dBm.
+  function tidyLive() {
+    var panel = document.getElementById('live-panel'), footer = document.getElementById('live-signal-footer'),
+        track = document.getElementById('live-signal-presence-track');
+    if (!panel || !footer || !track || panel.querySelector('.ui2-live-meta')) return;
+    var meta = document.createElement('div'); meta.className = 'ui2-live-meta';
+    meta.appendChild(footer);
+    meta.appendChild(track.parentElement);
+    var paths = document.getElementById('live-paths');
+    panel.insertBefore(meta, paths || null);
+  }
+  new MutationObserver(function () { document.querySelectorAll('.dd-day[data-mac]:not([data-done])').forEach(load); tidyLive(); })
     .observe(document.body, { childList: true, subtree: true });
   // #device=<address> opens that device's details, so a device can be linked to.
   var m = /^#device=(.+)$/.exec(location.hash);
