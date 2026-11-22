@@ -25,6 +25,27 @@ from .rf_template import RF_TEMPLATE
 from .crowd_template import CROWD_TEMPLATE
 from .mesh_template import MESH_TEMPLATE
 from .templates import ABOUT_TEMPLATE, HTML_TEMPLATE, LIVE_TEMPLATE, LOGIN_TEMPLATE, SETTINGS_TEMPLATE
+from . import ui2
+
+# 2.0 look: every page gets the shared top bar, a glitching title and /ui2.css
+# (see ui2.py). Done once at import; the page templates stay as they were.
+def _note(page: str) -> str:
+    """A page's own intro line (<p class="note">), shown beside its title."""
+    m = re.search(r'<p class="note">(.*?)</p>', page, re.S)
+    return m.group(1) if m else ""
+
+
+
+LIVE_PAGE = ui2.apply(LIVE_TEMPLATE, "dashboard", "DASHBOARD", "ダッシュボード")
+ALL_PAGE = ui2.apply(HTML_TEMPLATE, "", "ALL DEVICES", "デバイス",
+                     "Every device BlueWatch has heard. Search by address, vendor or name, or by a time range.")
+SETTINGS_PAGE = ui2.apply(SETTINGS_TEMPLATE, "config")
+ABOUT_PAGE = ui2.apply(ABOUT_TEMPLATE, "config", "ABOUT", "アバウト")
+RADAR_PAGE = ui2.apply(RADAR_TEMPLATE, "radar", "RADAR", "レーダー",
+                       "Everything on the air around you, placed by signal strength. Closer to the middle is louder.")
+CROWD_PAGE = ui2.apply(CROWD_TEMPLATE, "crowd", "CROWD", "クラウド", _note(CROWD_TEMPLATE))
+MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))
+RF_PAGE = ui2.apply(RF_TEMPLATE, "rf", "RF LOG", "アールエフ", _note(RF_TEMPLATE))
 
 logger = logging.getLogger(__name__)
 
@@ -258,6 +279,9 @@ class WebServer:
         self.app.router.add_post("/api/fastpair-settings", self.api_set_fastpair_settings)
         self.app.router.add_get("/api/wifi", self.api_wifi_status)
         self.app.router.add_get("/crowd", self.crowd_page)
+        self.app.router.add_get("/api/dayring", self.api_dayring)
+        self.app.router.add_get("/ui2.css", self.ui2_css)
+        self.app.router.add_get("/ui2.js", self.ui2_js)
         self.app.router.add_get("/api/crowd", self.api_crowd)
         self.app.router.add_get("/mesh", self.mesh_page)
         self.app.router.add_get("/api/mesh/messages", self.api_mesh_messages)
@@ -321,7 +345,7 @@ class WebServer:
 
     async def index(self, request: web.Request) -> web.Response:
         """Serve the main dashboard."""
-        return web.Response(text=HTML_TEMPLATE, content_type="text/html")
+        return web.Response(text=ALL_PAGE, content_type="text/html")
 
     async def login_page(self, request: web.Request) -> web.Response:
         """Serve the login page."""
@@ -334,16 +358,16 @@ class WebServer:
 
     async def settings_page(self, request: web.Request) -> web.Response:
         """Serve the settings page."""
-        return web.Response(text=SETTINGS_TEMPLATE, content_type="text/html")
+        return web.Response(text=SETTINGS_PAGE, content_type="text/html")
 
     async def live_page(self, request: web.Request) -> web.Response:
         """Serve the "nearby now" live view (devices seen within the last
         minute), separate from the main triage dashboard."""
-        return web.Response(text=LIVE_TEMPLATE, content_type="text/html")
+        return web.Response(text=LIVE_PAGE, content_type="text/html")
 
     async def about_page(self, request: web.Request) -> web.Response:
         """Serve the about page."""
-        return web.Response(text=ABOUT_TEMPLATE, content_type="text/html")
+        return web.Response(text=ABOUT_PAGE, content_type="text/html")
 
     async def api_live_events(self, request: web.Request) -> web.StreamResponse:
         """Server-Sent Events stream: pushes a device's JSON the instant
@@ -1609,10 +1633,16 @@ class WebServer:
 
     async def radar_page(self, request: web.Request) -> web.Response:
         """Serve the radar view."""
-        return web.Response(text=RADAR_TEMPLATE, content_type="text/html")
+        return web.Response(text=RADAR_PAGE, content_type="text/html")
+
+    async def ui2_css(self, request: web.Request) -> web.Response:
+        return web.Response(text=ui2.UI2_CSS, content_type="text/css", headers={"Cache-Control": "no-cache"})
+
+    async def ui2_js(self, request: web.Request) -> web.Response:
+        return web.Response(text=ui2.UI2_JS, content_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
     async def mesh_page(self, request: web.Request) -> web.Response:
-        return web.Response(text=MESH_TEMPLATE, content_type="text/html")
+        return web.Response(text=MESH_PAGE, content_type="text/html")
 
     async def api_mesh_messages(self, request: web.Request) -> web.Response:
         """Mesh log rows, newest first (?network=meshtastic|meshcore, ?q=text,
@@ -1653,7 +1683,7 @@ class WebServer:
             return json_response({"error": str(e)}, status=400)
 
     async def crowd_page(self, request: web.Request) -> web.Response:
-        return web.Response(text=CROWD_TEMPLATE, content_type="text/html")
+        return web.Response(text=CROWD_PAGE, content_type="text/html")
 
     async def api_crowd(self, request: web.Request) -> web.Response:
         """Crowd page data for one bucket length (?minutes=1|5|10): the last
@@ -1719,7 +1749,7 @@ class WebServer:
 
     async def rf_page(self, request: web.Request) -> web.Response:
         """Serve the temporary /rf raw sub-GHz firehose view."""
-        return web.Response(text=RF_TEMPLATE, content_type="text/html")
+        return web.Response(text=RF_PAGE, content_type="text/html")
 
     async def api_rf_band(self, request: web.Request) -> web.Response:
         """Band monitor for the /rf page: noise floor, normal level and
@@ -1971,6 +2001,24 @@ class WebServer:
                 pass
         stats = await db.get_live_stats(window)
         return json_response(stats)
+
+    async def api_dayring(self, request: web.Request) -> web.Response:
+        """The dashboard's 24 h ring (2.0): per-hour devices, usual, new and
+        people today, the most-seen devices' hours, and today's alerts."""
+        live = await db.get_live_stats(300)
+        most = live.get("most_seen", [])[:5]
+        ring = await db.get_day_ring([m["mac"] for m in most])
+        ring["most_seen"] = [{
+            "mac": m["mac"], "name": m.get("friendly_name") or m.get("vendor") or m["mac"],
+            "sightings": m.get("total_sightings"), "hours": ring["presence"].get(m["mac"], [False] * 24),
+        } for m in most]
+        del ring["presence"]
+        for a in ring["alerts"]:
+            t = a.get("device_type") or "unknown"
+            a["icon"] = get_type_icon(t).strip("[]")
+            a["label"] = get_type_label(t) if a.get("reason") != "watched" else "Watched"
+            a["name"] = a.get("friendly_name") or a.get("vendor") or a["mac"]
+        return json_response(ring)
 
     # ========================================================================
     # Settings API

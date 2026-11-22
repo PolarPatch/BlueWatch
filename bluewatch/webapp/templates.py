@@ -7473,7 +7473,7 @@ LIVE_TEMPLATE = """
                 </div>
             </div>
 
-            <div class="panel">
+            <div class="panel" hidden>
                 <div class="panel-header">Search</div>
                 <input type="text" class="search-input" id="search" placeholder="Search MAC, vendor or identifier..." style="width: 100%; font-size: 0.75rem;">
                 <div id="time-range" style="margin-top: 0.5rem;">
@@ -7488,7 +7488,7 @@ LIVE_TEMPLATE = """
                 </div>
             </div>
 
-            <div class="panel">
+            <div class="panel" hidden>
                 <div class="panel-header">Scan Unit (Batch)</div>
                 <div style="display: flex; flex-direction: column; gap: 0.5rem;">
                     <button class="btn" id="batch-scan-btn" onclick="startBatchScan()" style="width: 100%; font-size: 0.75rem;" title="Runs Scan Unit (active GATT read) against every currently-visible Unknown device, one at a time, with a short timeout per device -- most will not answer (out of range, or an iPhone ignoring the connection), so this moves on fast rather than waiting out the full single-scan timeout on each.">⚡ Scan Unknown Devices</button>
@@ -7508,18 +7508,44 @@ LIVE_TEMPLATE = """
         </aside>
 
         <main class="content">
-            <div class="stat-pair">
-                <div class="stat-card stat-box stat-numbers">
+            <section class="stat-card dayring ui2-big" id="dayring">
+                <div class="dr-head">
+                    <span class="stat-cap">The day around you &middot; today vs usual</span>
+                    <span class="dr-btns">
+                        <a class="dr-btn dr-all" href="/all" title="Every device BlueWatch has heard, with search">ALL DEVICES &rarr;</a>
+                        <button type="button" class="dr-btn" id="dr-toggle" aria-expanded="true" aria-controls="dr-body">HIDE &#10005;</button>
+                    </span>
+                </div>
+                <div class="dr-body" id="dr-body">
+                    <div class="dr-grid">
+                        <div class="dr-ringbox">
+                            <svg id="dr-ring" viewBox="0 0 360 360" role="img" aria-label="Devices per hour today"></svg>
+                            <div class="dr-center"><div><div class="dr-big" id="dr-big">--</div><div class="dr-lbl" id="dr-lbl"></div></div></div>
+                        </div>
+                        <div class="dr-side">
+                            <div class="stat-card stat-box stat-numbers">
                     <div class="stat-cell"><div class="stat-num" id="stat-active-now">--</div><div class="stat-cap">Active now</div></div>
                     <div class="stat-cell"><div class="stat-num" id="stat-total-devices">--</div><div class="stat-cap">All known devices</div></div>
                     <div class="stat-cell"><div class="stat-num" id="stat-new-today">--</div><div class="stat-cap">New today (inc. MAC-change)</div></div>
                     <div class="stat-cell"><div class="stat-num" id="stat-new-today-fixed">--</div><div class="stat-cap">New today (fixed)</div></div>
                 </div>
-                <div class="stat-card stat-box stat-seen">
-                    <div class="stat-cap stat-seen-title">Most seen (active)</div>
-                    <div id="most-seen-list" class="most-seen-list">--</div>
+                            <div class="dr-time" id="dr-time"></div>
+                            <div class="dr-tiles">
+                                <div class="ui2-tile dr-tile" style="--kc: var(--ui-accent)"><span>Devices</span><b id="dr-dev">--</b><i id="dr-dev-d"></i></div>
+                                <div class="ui2-tile dr-tile" style="--kc: var(--k2)"><span>People</span><b id="dr-ppl">--</b><i>estimated from phones</i></div>
+                                <div class="ui2-tile dr-tile" style="--kc: var(--k3)"><span>New</span><b id="dr-new">--</b><i>never seen before</i></div>
+                                <div class="ui2-tile dr-tile" style="--kc: var(--k4)"><span>Alerts</span><b id="dr-al">--</b><i id="dr-al-d"></i></div>
+                            </div>
+                            <div class="dr-cols">
+                                <div><div class="stat-cap">Most seen &middot; this hour</div><div id="dr-most"></div></div>
+                                <div><div class="stat-cap" style="color: var(--k3)">&#9733; Priority &middot; this hour</div><div id="dr-pri"></div></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="dr-legend"><span><i style="background: var(--ui-accent)"></i>devices today</span><span><i class="dash"></i>usual</span><span><i style="background: var(--k3)"></i>new</span><span><i class="multi"></i>inner rings: most seen, one each</span><span><i style="background: var(--k4)"></i>alerts at their hour</span><span><i style="background: var(--k3); width: 3px"></i>now</span><span id="dr-pin" class="dr-pin">hover an hour &middot; click to lock</span></div>
                 </div>
-            </div>
+            </section>
+            <div hidden><div class="stat-card stat-box stat-seen"><div id="most-seen-list" class="most-seen-list"></div></div></div>
             <div class="stat-pair">
                 <div class="stat-card stat-box filters-box">
                     <div class="filters-head">
@@ -7559,7 +7585,7 @@ LIVE_TEMPLATE = """
                         <span id="rssi-threshold-value" class="slider-value">-100 dBm</span>
                     </div>
                 </div>
-                <div class="stat-card stat-box priority-card" id="priority-box">
+                <div class="stat-card stat-box priority-card" id="priority-box" hidden>
                     <div class="priority-head">
                         <span style="color: #f5c518; font-size: 0.9rem;">&#9733;</span>
                         <span class="stat-cap priority-title">Priority</span>

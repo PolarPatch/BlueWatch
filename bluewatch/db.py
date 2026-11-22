@@ -1285,6 +1285,84 @@ async def get_global_stats(include_ignored: bool = True) -> dict:
     }
 
 
+async def get_day_ring(most_seen_macs: list[str], usual_days: int = 7, now: Optional[datetime] = None) -> dict:
+    """Per-hour figures for the dashboard's day ring (2.0): devices heard
+    each hour today against the median of the same hour over the last
+    `usual_days` days (hourly_seen), new devices per hour (first_seen),
+    people per hour (the highest 10-minute Crowd count), which of the given
+    most-seen devices were around each hour, and today's priority alerts."""
+    now = now or datetime.now()
+    day = now.date()
+    t0 = f"{day.isoformat()}T00"
+    t1 = f"{(day + timedelta(days=1)).isoformat()}T00"
+    u0 = f"{(day - timedelta(days=usual_days)).isoformat()}T00"
+    start = datetime.combine(day, datetime.min.time())
+    today = [0] * 24
+    per_day: dict[str, list[int]] = {}
+    fresh = [0] * 24
+    people = [None] * 24
+    presence: dict[str, list[bool]] = {m: [False] * 24 for m in most_seen_macs}
+    async with _connect() as db:
+        async with db.execute(
+            "SELECT substr(hour, 1, 10), CAST(substr(hour, 12, 2) AS INTEGER), COUNT(*) FROM hourly_seen "
+            "WHERE hour >= ? AND hour < ? GROUP BY 1, 2", (u0, t1),
+        ) as cursor:
+            for d, h, n in await cursor.fetchall():
+                if h is None or not 0 <= h < 24:
+                    continue
+                if d == day.isoformat():
+                    today[h] = n
+                else:
+                    per_day.setdefault(d, [0] * 24)[h] = n
+        async with db.execute(
+            "SELECT CAST(substr(first_seen, 12, 2) AS INTEGER), COUNT(*) FROM devices WHERE first_seen >= ? GROUP BY 1",
+            (start.isoformat(),),
+        ) as cursor:
+            for h, n in await cursor.fetchall():
+                if h is not None and 0 <= h < 24:
+                    fresh[h] = n
+        async with db.execute(
+            "SELECT CAST(substr(bucket, 12, 2) AS INTEGER), MAX(people) FROM crowd_buckets "
+            "WHERE minutes = 10 AND bucket >= ? GROUP BY 1", (start.isoformat(timespec="minutes"),),
+        ) as cursor:
+            for h, n in await cursor.fetchall():
+                if h is not None and 0 <= h < 24:
+                    people[h] = n
+        if most_seen_macs:
+            marks = ",".join("?" for _ in most_seen_macs)
+            async with db.execute(
+                f"SELECT mac, CAST(substr(hour, 12, 2) AS INTEGER) FROM hourly_seen WHERE hour >= ? AND hour < ? AND mac IN ({marks})",
+                (t0, t1, *most_seen_macs),
+            ) as cursor:
+                for mac, h in await cursor.fetchall():
+                    if mac in presence and h is not None and 0 <= h < 24:
+                        presence[mac][h] = True
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT a.id, a.mac, a.device_type, a.reason, a.first_seen, a.dismissed_at, d.friendly_name, d.vendor "
+            "FROM type_alerts a LEFT JOIN devices d ON d.mac = a.mac WHERE a.first_seen >= ? ORDER BY a.first_seen",
+            (start.isoformat(),),
+        ) as cursor:
+            alerts = [dict(r) for r in await cursor.fetchall()]
+    usual = []
+    for h in range(24):
+        vals = sorted(v[h] for v in per_day.values())
+        usual.append(vals[len(vals) // 2] if vals else None)
+    for a in alerts:
+        try:
+            a["hour"] = datetime.fromisoformat(a["first_seen"]).hour
+        except (TypeError, ValueError):
+            a["hour"] = None
+    return {
+        "hour": now.hour,
+        "minute": now.minute,
+        "hours": [{"h": h, "today": today[h] if h <= now.hour else None, "usual": usual[h],
+                   "new": fresh[h] if h <= now.hour else None, "people": people[h]} for h in range(24)],
+        "presence": presence,
+        "alerts": alerts,
+    }
+
+
 async def get_live_stats(active_within_seconds: int, most_seen_limit: int = 5) -> dict:
     """Stats for the "nearby now" live view: how many devices are currently
     in range (last seen within the window), and the currently-active
