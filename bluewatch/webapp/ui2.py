@@ -337,7 +337,7 @@ html[data-ui="2"] .dd-legend i { display: inline-block; width: 8px; height: 8px;
   html[data-ui="2"] .dd-cards { grid-template-columns: 1fr; } }
 
 html[data-ui="2"] .dd-grid { grid-template-columns: minmax(230px, 300px) 1fr; }
-html[data-ui="2"] .dd-cards { grid-template-columns: 1fr 1fr; }
+html[data-ui="2"] .dd-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 html[data-ui="2"] .dd-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem; margin-bottom: .8rem; }
 html[data-ui="2"] .dd-tile { position: relative; display: grid; background: var(--ui-card-2); padding: .5rem .6rem; }
 html[data-ui="2"] .dd-tile::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
@@ -497,7 +497,7 @@ UI2_JS = r"""
         if (c) { firsts.push(f); lasts.push(l); counts.push(c); } }
       if (!counts.length) return;
       var mf = med(firsts), ml = med(lasts), allDay = mf === 0 && ml === 23 && med(counts) >= 20;
-      q('.r-in').textContent = allDay ? 'around the clock' : hh(mf) + ':00';
+      q('.r-in').textContent = allDay ? 'all day' : hh(mf) + ':00';
       q('.r-out').textContent = allDay ? '–' : hh((ml + 1) % 24) + ':00';
       q('.r-hrs').textContent = Math.round(counts.reduce(function (a, b) { return a + b; }, 0) / counts.length) + ' h';
       var best = 0; for (var w = 1; w < 7; w++) { var tw = 0, tb = 0;
