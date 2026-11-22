@@ -158,6 +158,7 @@ class BlueWatchDaemon:
         asyncio.create_task(self._ears_ingest_loop())
         asyncio.create_task(self._mdns_ingest_loop())
         asyncio.create_task(self._rtl433_ingest_loop())
+        asyncio.create_task(self._sites_loop())
         asyncio.create_task(self._crowd_loop())
         asyncio.create_task(self._mesh_log_loop())
         if self._wifi_iface or self._wifi_pcap:
@@ -290,6 +291,15 @@ class BlueWatchDaemon:
         if devices:
             await self._notify_clients({"event": "scan_complete", "count": len(devices)})
         return stored
+
+    async def _sites_loop(self) -> None:
+        """Sites (sites.py): poll the other BlueWatch sites listed in Config."""
+        from . import sites
+
+        async def get_sites():
+            return sites.load_sites(await db.get_setting("sites"))
+
+        await sites.poll_loop(get_sites, lambda: self.running)
 
     async def _perimeter(self, device, ear_id: int, is_new: bool) -> None:
         """Perimeter watch (perimeter.py): which zone heard the device, and

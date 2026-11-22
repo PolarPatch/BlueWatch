@@ -956,7 +956,8 @@ UI2_JS = r"""
     overlay.hidden = true;
     shown.forEach(function (d) { acked[d.alert_id] = Date.now(); });
     try { var keep = {}; Object.keys(acked).slice(-200).forEach(function (k) { keep[k] = acked[k]; }); localStorage.setItem(ACK_KEY, JSON.stringify(keep)); } catch (e) {}
-    if (how === 'dismiss' && !demo) shown.forEach(function (d) { fetch('/api/priority/alerts/' + d.alert_id + '/dismiss', { method: 'POST' }).catch(function () {}); });
+    if (how === 'dismiss' && !demo) shown.forEach(function (d) { if (String(d.alert_id).indexOf('site:') === 0) return;
+      fetch('/api/priority/alerts/' + d.alert_id + '/dismiss', { method: 'POST' }).catch(function () {}); });
     if (how === 'open' && shown[0] && typeof window.showDevice === 'function') window.showDevice(shown[0].mac);
     else if (how === 'open' && shown[0]) location.href = '/#device=' + encodeURIComponent(shown[0].mac);
   }
@@ -1074,6 +1075,22 @@ UI2_JS = r"""
     }).catch(function () {});
   }
   chat.addEventListener('click', function (e) { var m = e.target.closest('[data-mac]'); if (m && typeof window.showDevice === 'function') window.showDevice(m.getAttribute('data-mac')); });
+
+  // Sites (sites.py): other BlueWatch sites, shown only when some are set up.
+  var sitesPanel = document.createElement('div');
+  sitesPanel.className = 'panel'; sitesPanel.id = 'ui2-sites-panel'; sitesPanel.hidden = true;
+  sitesPanel.innerHTML = '<div class="panel-header">Sites</div><div class="ui2-side-body" id="ui2-sites"></div>';
+  cats.insertAdjacentElement('afterend', sitesPanel);
+  function loadSites() {
+    fetch('/api/sites').then(function (r) { return r.json(); }).then(function (d) {
+      var list = d.sites || []; sitesPanel.hidden = !list.length; if (!list.length) return;
+      sitesPanel.querySelector('#ui2-sites').innerHTML = list.map(function (x) { var sm = x.summary || {}, on = x.state === 'online', al = (sm.alerts || []).length, dr = (sm.drones || []).length;
+        return '<div class="ui2-name-row"><div class="ui2-name-top"><b>' + esc(x.name) + '</b><i class="' + (on ? 'on' : '') + '">' + (on ? 'online' : esc(x.state || '…')) + '</i></div>' +
+          '<div class="ui2-side-empty" style="padding:.1rem 0">' + (on ? (sm.active_today || 0) + ' today · ' + al + (al === 1 ? ' alert' : ' alerts') + (dr ? ' · ⚠ ' + dr + ' drone' : '') +
+          ' · <a href="' + esc(x.url) + '/" target="_blank" rel="noopener">open</a>' : esc(x.error || '')) + '</div></div>'; }).join('');
+    }).catch(function () {});
+  }
+  loadSites(); setInterval(loadSites, 60000);
   loadLora(); setInterval(loadLora, 15000);
 })();
 

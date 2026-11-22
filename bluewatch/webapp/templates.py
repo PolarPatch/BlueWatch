@@ -4372,6 +4372,7 @@ SETTINGS_TEMPLATE = """
             <a href="#ears" data-tab="ears" onclick="switchTab('ears')">Ears</a>
             <a href="#rtl433" data-tab="rtl433" onclick="switchTab('rtl433')">Radios (SDR)</a>
             <a href="#mesh" data-tab="mesh" onclick="switchTab('mesh')">Mesh</a>
+            <a href="#sites" data-tab="sites" onclick="switchTab('sites')">Sites</a>
             <a href="#display" data-tab="display" onclick="switchTab('display')">Display</a>
             <a href="#export" data-tab="export" onclick="switchTab('export')">Export</a>
             <a href="#about" data-tab="about" onclick="switchTab('about')">About</a>
@@ -4990,6 +4991,38 @@ SETTINGS_TEMPLATE = """
                     <div class="form-group" style="margin-top: .75rem;"><label class="form-label">TX key for LoRa boards on TCP</label><input class="form-input" id="mesh-tx-key" maxlength="40" placeholder="unchanged" style="max-width: 20rem;">
                         <div class="form-check-desc">Only needed when a listener board is reached over Wi-Fi (tcp:). Set the same key on the board with <code>txkey &lt;key&gt;</code> over USB. Over USB no key is needed.</div></div>
                     <button class="btn" type="button" onclick="saveMeshConfig()">Save</button> <span id="mesh-saved" class="form-check-desc"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sites Tab -->
+        <div class="config-tab" id="tab-sites">
+            <div class="page-header">
+                <div class="page-title">System Configuration</div>
+                <h1 class="page-heading">Sites</h1>
+            </div>
+            <div class="panel">
+                <div class="panel-header">This BlueWatch as a site</div>
+                <div class="panel-body">
+                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: .5rem;">A cabin, a workshop or a relative's house can run its own BlueWatch and show up on your main one. Give this one a name and a site token, then add it on the main BlueWatch below with its address and the token. Each site keeps its own devices and alerts; the main one shows counts, open alerts and drones per site. Connect sites over a VPN (Tailscale, WireGuard), never through an open port.</p>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Site name</label><input class="form-input" id="site-name" maxlength="40" placeholder="Cabin"></div>
+                        <div class="form-group" style="align-self: flex-end;"><button class="btn" type="button" onclick="saveSites({ site_name: document.getElementById('site-name').value })">Save name</button>
+                            <button class="btn" type="button" onclick="if (confirm('Make a new site token? The old one stops working.')) saveSites({ new_token: true })">New site token</button></div>
+                    </div>
+                    <div id="site-token" class="form-check-desc" style="font-family: var(--font-mono, monospace);"></div>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="panel-header">Other sites</div>
+                <div class="panel-body">
+                    <div id="sites-list" style="font-size: .8rem;"></div>
+                    <div class="form-row" style="margin-top: .6rem;">
+                        <div class="form-group"><label class="form-label">Name</label><input class="form-input" id="site-new-name" maxlength="40" placeholder="Cabin"></div>
+                        <div class="form-group"><label class="form-label">Address</label><input class="form-input" id="site-new-url" placeholder="http://cabin-pi.tailnet.ts.net:8080" style="min-width: 18rem;"></div>
+                        <div class="form-group"><label class="form-label">Site token</label><input class="form-input" id="site-new-token" placeholder="bws_…"></div>
+                        <div class="form-group" style="align-self: flex-end;"><button class="btn" type="button" onclick="addSite()">Add</button></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -5948,6 +5981,24 @@ SETTINGS_TEMPLATE = """
             } catch (error) { /* leave fields as-is */ }
         }
 
+        // ---- Sites ----
+        var sitesData = { sites: [] };
+        function sitesShow(d) { sitesData = d; if (!document.getElementById('site-name')) return;
+            document.getElementById('site-name').value = d.site_name || '';
+            if (d.token) document.getElementById('site-token').textContent = 'New site token (shown once, copy it now): ' + d.token;
+            else document.getElementById('site-token').textContent = d.token_set ? 'A site token is set.' : 'No site token yet: other BlueWatch installations cannot read this one.';
+            document.getElementById('sites-list').innerHTML = !d.sites.length ? '<div class="form-check-desc">No other sites yet.</div>' :
+                d.sites.map(function (x, i) { var sm = x.summary || {};
+                    return '<div style="display:flex; justify-content:space-between; gap:.5rem; padding:.4rem 0; border-bottom:1px solid var(--border-color);"><div><b>' + sdrEsc(x.name) + '</b> · ' + sdrEsc(x.url) +
+                        '<div class="form-check-desc">' + (x.state === 'online' ? 'online · ' + (sm.active_today || 0) + ' devices today · ' + ((sm.alerts || []).length) + ' open alerts' : sdrEsc(x.state || 'not checked yet') + (x.error ? ' · ' + sdrEsc(x.error) : '')) + '</div></div>' +
+                        '<button class="btn" type="button" onclick="removeSite(' + i + ')">Remove</button></div>'; }).join(''); }
+        function saveSites(body) { return fetch('/api/sites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+            .then(function (r) { return r.json(); }).then(sitesShow); }
+        function addSite() { var list = sitesData.sites.map(function (x) { return { id: x.id, name: x.name, url: x.url }; });
+            list.push({ name: document.getElementById('site-new-name').value, url: document.getElementById('site-new-url').value, token: document.getElementById('site-new-token').value });
+            saveSites({ sites: list }).then(function () { ['site-new-name', 'site-new-url', 'site-new-token'].forEach(function (k) { document.getElementById(k).value = ''; }); }); }
+        function removeSite(i) { var list = sitesData.sites.map(function (x) { return { id: x.id, name: x.name, url: x.url }; }); list.splice(i, 1); saveSites({ sites: list }); }
+        fetch('/api/sites').then(function (r) { return r.json(); }).then(sitesShow).catch(function () {});
         // ---- Perimeter ----
         function perShow(d) { if (!document.getElementById('per-main')) return;
             document.getElementById('per-main').value = d.main_zone || ''; document.getElementById('per-quiet').value = d.quiet || '';

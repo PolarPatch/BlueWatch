@@ -262,6 +262,9 @@ class WebServer:
         self.app.router.add_get("/api/lora-feed", self.api_lora_feed)
         self.app.router.add_get("/api/sdr", self.api_sdr)
         self.app.router.add_get("/api/exclude", self.api_get_exclude)
+        self.app.router.add_get("/api/site/v1/summary", self.api_site_summary)
+        self.app.router.add_get("/api/sites", self.api_get_sites)
+        self.app.router.add_post("/api/sites", self.api_set_sites)
         self.app.router.add_get("/api/perimeter", self.api_get_perimeter)
         self.app.router.add_post("/api/perimeter", self.api_set_perimeter)
         self.app.router.add_get("/api/tls", self.api_get_tls)
@@ -373,6 +376,8 @@ class WebServer:
         """Default-deny: every route requires a valid session unless listed in PUBLIC_PATHS."""
         if request.path in PUBLIC_PATHS:
             return await handler(request)
+        if request.path.startswith("/api/site/v1/"):
+            return await handler(request)  # sites authenticate with their own site token
         if request.path.startswith(EARS_PUBLIC_PREFIX):
             # Remote ears authenticate with their own bearer token (checked
             # in the handler), never with a dashboard session.
@@ -1415,6 +1420,14 @@ class WebServer:
                 "first_seen": a["first_seen"], "last_seen": a["last_seen"], "present": present,
                 "state": state,
             })
+        if request.path == "/api/drone-alerts":
+            # Drones at other sites (sites.py), tagged with the site's name.
+            from .. import sites
+            for sid, st in sites.STATUS.items():
+                for d in ((st.get("summary") or {}).get("drones") or [])[:10]:
+                    if isinstance(d, dict):
+                        out.append({**d, "alert_id": f"site:{sid}:{d.get('alert_id')}", "site": st.get("name"),
+                                    "name": f"[{st.get('name')}] {d.get('name') or 'Drone'}"})
         return json_response({"drones": out})
 
     async def api_get_watch_names(self, request: web.Request) -> web.Response:
@@ -1515,6 +1528,62 @@ class WebServer:
         await db.set_setting("perimeter_quiet", quiet)
         perimeter.WATCH.set_zones(await db.list_ears(), main, quiet)
         return await self.api_get_perimeter(request)
+
+    async def api_site_summary(self, request: web.Request) -> web.Response:
+        """This BlueWatch as a site: counts, open alerts and drones, for the
+        main BlueWatch (site token required)."""
+        from .. import sites, __version__
+        if not sites.token_ok(request.headers.get("Authorization"), await db.get_setting("site_token_hash")):
+            return json_response({"error": "Unauthorized"}, status=401)
+        stats = await db.get_global_stats(include_ignored=True)
+        alerts = await db.get_open_type_alerts(20)
+        drones = (await self.api_drone_alerts(request)).text
+        return json_response({
+            "name": await db.get_setting("site_name") or "BlueWatch", "version": __version__,
+            "total_devices": stats["total_devices"], "active_today": stats["active_today"],
+            "alerts": [{"type": a["type"], "name": a["friendly_name"] or a["vendor"] or a["mac"], "mac": a["mac"],
+                        "last_seen": a["last_seen"]} for a in alerts],
+            "drones": json.loads(drones).get("drones", []),
+        })
+
+    async def api_get_sites(self, request: web.Request) -> web.Response:
+        from .. import sites
+        listed = sites.load_sites(await db.get_setting("sites"))
+        return json_response({
+            "site_name": await db.get_setting("site_name") or "",
+            "token_set": bool(await db.get_setting("site_token_hash")),
+            "sites": [{**{k: v for k, v in s.items() if k != "token"}, **{k: v for k, v in sites.STATUS.get(s["id"], {}).items()
+                       if k in ("state", "error", "summary", "checked", "last_ok")}} for s in listed],
+        })
+
+    async def api_set_sites(self, request: web.Request) -> web.Response:
+        """Config > Sites: this site's name, a new site token (shown once),
+        and the list of other sites to poll."""
+        from .. import sites
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        out = {}
+        if isinstance(data.get("site_name"), str):
+            await db.set_setting("site_name", " ".join(data["site_name"].split())[:40])
+        if data.get("new_token"):
+            token = sites.new_token()
+            await db.set_setting("site_token_hash", sites.token_hash(token))
+            out["token"] = token
+        if isinstance(data.get("sites"), list):
+            old = {s["id"]: s for s in sites.load_sites(await db.get_setting("sites"))}
+            new = []
+            for s in data["sites"][:20]:
+                if not isinstance(s, dict) or not str(s.get("url") or "").startswith(("http://", "https://")):
+                    continue
+                sid = str(s.get("id") or secrets.token_hex(4))
+                token = str(s.get("token") or "") or old.get(sid, {}).get("token", "")
+                new.append({"id": sid, "name": str(s.get("name") or "")[:40], "url": str(s["url"]).rstrip("/")[:200], "token": token})
+            await db.set_setting("sites", json.dumps(new))
+        res = json.loads((await self.api_get_sites(request)).text)
+        res.update(out)
+        return json_response(res)
 
     async def api_get_exclude(self, request: web.Request) -> web.Response:
         return json_response({"text": await db.get_setting("exclude_list") or ""})
