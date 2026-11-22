@@ -71,10 +71,12 @@ def hero(title: str, kana: str = "", right: str = "", tools: str = "") -> str:
 
 
 # Runs in <head> before first paint: only the two 2.0 themes exist, so an old
-# saved "dark"/"light" becomes "cyberpunk".
+# saved "dark"/"light" becomes "cyberpunk". ?theme=contrast-dark (or
+# contrast-light / cyberpunk) in the address picks one, e.g. for a wall display.
 _EARLY = (
-    "<script>(function(){try{var d=document.documentElement,t=localStorage.getItem('bluewatch_theme');"
-    "if(t!=='contrast-dark'&&t!=='contrast-light'){t='cyberpunk';localStorage.setItem('bluewatch_theme',t);}"
+    "<script>(function(){try{var d=document.documentElement,q=new URLSearchParams(location.search).get('theme'),"
+    "t=q||localStorage.getItem('bluewatch_theme');"
+    "if(t!=='contrast-dark'&&t!=='contrast-light')t='cyberpunk';localStorage.setItem('bluewatch_theme',t);"
     "d.setAttribute('data-theme',t);var a=localStorage.getItem('bluewatch_accent');"
     "if(a)d.setAttribute('data-accent',a);}catch(e){}})();</script>"
 )
@@ -100,7 +102,7 @@ def apply(page: str, active: str, title: str = "", kana: str = "", right: str = 
 
 UI2_CSS = r"""
 /* ---------- tokens ---------- */
-html[data-ui="2"] { --ui-accent: #22d3ee; --ui-blue: #4f8cff; --k1: #7c8cf8; --k2: #3fb9a5; --k3: #ffcb47; --k4: #f472b6;
+html[data-ui="2"] { --ui-accent: #22d3ee; --ui-blue: #4f8cff; --k1: #7c8cf8; --k2: #3fb9a5; --k3: #ffcb47; --k4: #f472b6; --k5: #4fb3e8; --k6: #a78bfa;
   --ui-card: #0d1117; --ui-card-2: #161b22; --ui-track: #16222e; --ui-line: #1c232c; }
 html[data-ui="2"][data-accent="aurora"] { --ui-accent: #3fb950; }
 html[data-ui="2"][data-accent="violet"] { --ui-accent: #a78bfa; }
@@ -115,14 +117,14 @@ html[data-ui="2"][data-theme="contrast-dark"] {
   --bg-primary: #000; --bg-secondary: #000; --bg-tertiary: #000; --bg-hover: #222; --bg-panel: #000;
   --text-primary: #fff; --text-secondary: #fff; --text-muted: #fff;
   --accent-cyan: #fff; --accent-blue: #fff; --accent-red: #fff; --accent-amber: #fff; --accent-orange: #fff; --accent-green: #fff;
-  --border-color: #fff; --ui-accent: #fff; --ui-blue: #fff; --k1: #fff; --k2: #fff; --k3: #fff; --k4: #fff;
+  --border-color: #fff; --ui-accent: #fff; --ui-blue: #fff; --k1: #fff; --k2: #fff; --k3: #fff; --k4: #fff; --k5: #fff; --k6: #fff;
   --ui-card: #000; --ui-card-2: #000; --ui-track: #000; --ui-line: #fff;
 }
 html[data-ui="2"][data-theme="contrast-light"] {
   --bg-primary: #fff; --bg-secondary: #fff; --bg-tertiary: #fff; --bg-hover: #ddd; --bg-panel: #fff;
   --text-primary: #000; --text-secondary: #000; --text-muted: #000;
   --accent-cyan: #000; --accent-blue: #000; --accent-red: #000; --accent-amber: #000; --accent-orange: #000; --accent-green: #000;
-  --border-color: #000; --ui-accent: #000; --ui-blue: #000; --k1: #000; --k2: #000; --k3: #000; --k4: #000;
+  --border-color: #000; --ui-accent: #000; --ui-blue: #000; --k1: #000; --k2: #000; --k3: #000; --k4: #000; --k5: #000; --k6: #000;
   --ui-card: #fff; --ui-card-2: #fff; --ui-track: #fff; --ui-line: #000;
 }
 
@@ -130,7 +132,7 @@ html[data-ui="2"][data-theme="contrast-light"] {
 html[data-ui="2"] *, html[data-ui="2"] *::before, html[data-ui="2"] *::after { border-radius: 0 !important; }
 html[data-ui="2"] body { background: var(--bg-primary) !important; background-image: none !important; }
 html[data-ui="2"] .panel, html[data-ui="2"] .stat-card, html[data-ui="2"] .stat-box, html[data-ui="2"] .table-container,
-html[data-ui="2"] .card, html[data-ui="2"] .modal, html[data-ui="2"] .radar-wrap {
+html[data-ui="2"] .card, html[data-ui="2"] .modal, html[data-ui="2"] .radar-wrap, html[data-ui="2"] .list, html[data-ui="2"] .chart-card {
   border: 0 !important; box-shadow: none !important; position: relative; }
 html[data-ui="2"][data-theme^="contrast"] .panel, html[data-ui="2"][data-theme^="contrast"] .stat-card,
 html[data-ui="2"][data-theme^="contrast"] .table-container, html[data-ui="2"][data-theme^="contrast"] .card,
@@ -260,7 +262,7 @@ html[data-ui="2"] .dr-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; 
   letter-spacing: .1em; color: var(--text-muted); }
 html[data-ui="2"] .dr-legend i { display: inline-block; width: 9px; height: 9px; margin-right: .35rem; vertical-align: -1px; }
 html[data-ui="2"] .dr-legend i.dash { border-top: 2px dashed var(--text-secondary); height: 0; vertical-align: 2px; }
-html[data-ui="2"] .dr-legend i.multi { background: linear-gradient(90deg, var(--k1) 0 20%, var(--k2) 20% 40%, #4fb3e8 40% 60%, var(--k4) 60% 80%, #a78bfa 80%); }
+html[data-ui="2"] .dr-legend i.multi { background: linear-gradient(90deg, var(--k1) 0 20%, var(--k2) 20% 40%, var(--k5) 40% 60%, var(--k4) 60% 80%, var(--k6) 80%); }
 html[data-ui="2"] .dr-pin { margin-left: auto; }
 html[data-ui="2"] #dayring ~ .stat-pair { grid-template-columns: 1fr !important; }
 html[data-ui="2"] #dayring ~ .stat-pair .priority-card { display: none !important; }
@@ -285,7 +287,7 @@ UI2_JS = r"""
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
   function hh(n) { return String(n).padStart(2, '0'); }
   var svg = document.getElementById('dr-ring'), data = null, pinned = null, C = 180;
-  var MOST_COLORS = ['var(--k1)', 'var(--k2)', '#4fb3e8', 'var(--k4)', '#a78bfa'];
+  var MOST_COLORS = ['var(--k1)', 'var(--k2)', 'var(--k5)', 'var(--k4)', 'var(--k6)'];
   function pt(a, r) { return [C + r * Math.cos(a), C + r * Math.sin(a)]; }
   function ang(h) { return (h / 24) * 2 * Math.PI - Math.PI / 2; }
   function seg(h, r0, r1, extra) {
