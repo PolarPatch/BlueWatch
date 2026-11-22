@@ -220,6 +220,15 @@ html[data-ui="2"][data-theme^="contrast"] .mark i { display: none; }
 @keyframes ui2-mark-b { 0%, 22% { clip-path: inset(100% 0 0 0); } 23%, 26% { clip-path: inset(32% 0 52% 0); } 27%, 61% { clip-path: inset(100% 0 0 0); } 62%, 64% { clip-path: inset(76% 0 8% 0); } 65%, 93% { clip-path: inset(100% 0 0 0); } 94%, 97% { clip-path: inset(12% 0 68% 0); } 98%, 100% { clip-path: inset(100% 0 0 0); } }
 @keyframes ui2-mark-c { 0%, 40% { clip-path: inset(100% 0 0 0); } 41%, 43% { clip-path: inset(58% 0 26% 0); } 44%, 78% { clip-path: inset(100% 0 0 0); } 79%, 81% { clip-path: inset(20% 0 62% 0); } 82%, 100% { clip-path: inset(100% 0 0 0); } }
 @media (prefers-reduced-motion: reduce) { html[data-ui="2"] .mark::before, html[data-ui="2"] .mark::after, html[data-ui="2"] .mark i { display: none; } }
+/* a box of controls on the right of the hero (Radar's counts and controls) */
+html[data-ui="2"] .ui2-toolbox { position: relative; background: var(--ui-card); padding: .8rem 1rem; max-width: 34rem; z-index: 1; }
+html[data-ui="2"] .ui2-toolbox::before, html[data-ui="2"] .ui2-toolbox::after { content: ""; position: absolute; width: 10px; height: 10px; pointer-events: none; }
+html[data-ui="2"] .ui2-toolbox::before { top: 0; left: 0; border-top: 2px solid var(--ui-accent); border-left: 2px solid var(--ui-accent); }
+html[data-ui="2"] .ui2-toolbox::after { bottom: 0; right: 0; border-bottom: 2px solid var(--ui-accent); border-right: 2px solid var(--ui-accent); }
+html[data-ui="2"] .ui2-toolbox .radar-head { margin: 0; justify-content: flex-start; }
+html[data-ui="2"] .ui2-hero-tools:empty { display: none; }
+html[data-ui="2"] .ui2-hero { align-items: center; }
+html[data-ui="2"] body.radar-fullscreen .ui2-hero, html[data-ui="2"] body.radar-fullscreen .ui2-bar { display: none !important; }
 /* pages whose own title + note moved into the hero */
 html[data-ui="2"] .page > .head > div:first-child { display: none; }
 html[data-ui="2"] .page > .head { justify-content: flex-end; margin-top: -.25rem; }

@@ -41,8 +41,11 @@ ALL_PAGE = ui2.apply(HTML_TEMPLATE, "", "ALL DEVICES", "デバイス",
                      "Every device BlueWatch has heard. Search by address, vendor or name, or by a time range.")
 SETTINGS_PAGE = ui2.apply(SETTINGS_TEMPLATE, "config")
 ABOUT_PAGE = ui2.apply(ABOUT_TEMPLATE, "config", "ABOUT", "アバウト")
-RADAR_PAGE = ui2.apply(RADAR_TEMPLATE, "radar", "RADAR", "レーダー",
-                       "Everything on the air around you, placed by signal strength. Closer to the middle is louder.")
+# Radar: title left, intro in the middle, counts and controls in a box on the right.
+_RADAR_HEAD = re.search(r'\n    <div class="radar-head">.*?\n    </div>\n', RADAR_TEMPLATE, re.S).group(0)
+RADAR_PAGE = ui2.apply(RADAR_TEMPLATE.replace(_RADAR_HEAD, "\n"), "radar", "RADAR", "レーダー",
+                       "Everything on the air around you, placed by signal strength. Closer to the middle is louder.",
+                       tools='<div class="ui2-toolbox">' + _RADAR_HEAD.strip() + '</div>')
 CROWD_PAGE = ui2.apply(CROWD_TEMPLATE, "crowd", "CROWD", "クラウド", _note(CROWD_TEMPLATE))
 MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))
 RF_PAGE = ui2.apply(RF_TEMPLATE, "rf", "RF LOG", "アールエフ", _note(RF_TEMPLATE))
