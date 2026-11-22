@@ -233,7 +233,7 @@ html[data-ui="2"] .page > .head:has(> div:only-child) { display: none; }  /* not
 html[data-ui="2"] .ui2-hero-tools:empty { display: none; }
 html[data-ui="2"] .ui2-hero { align-items: flex-start; row-gap: .5rem; }
 html[data-ui="2"] .ui2-kana { flex: 0 0 100%; margin: 0; }
-html[data-ui="2"] .ui2-hero-right { align-self: center; }
+html[data-ui="2"] .ui2-hero-right { align-self: flex-start; margin-top: .4rem; padding-bottom: 0; }  /* top-aligned with the title */
 html[data-ui="2"] .ui2-hero-tools { padding-bottom: 0; align-self: flex-start; margin-top: .4rem; }  /* top edge level with the title letters */
 html[data-ui="2"] body.radar-fullscreen .ui2-hero, html[data-ui="2"] body.radar-fullscreen .ui2-bar { display: none !important; }
 /* pages whose own title + note moved into the hero */
