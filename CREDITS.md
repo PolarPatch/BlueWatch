@@ -484,3 +484,22 @@ copied.
   [MeshCore](https://github.com/meshcore-dev/MeshCore) (MIT: `Packet.h`,
   `Mesh.cpp`, `Utils.cpp` encrypt-then-MAC, `BaseChatMesh.cpp` group text).
   These are protocol facts, reimplemented here; no code was copied.
+
+## Review pass 2026-11-22 (Fieldwatch catalog 114, SquachWatch-CYD v1.50)
+
+- [OffGridPete/Fieldwatch](https://github.com/OffGridPete/Fieldwatch)
+  catalog 114 (MIT): Acuity lighting, iRobot, JLG ClearSky, Phillips Connect
+  (company IDs checked against the SIG list), Cobra and GM phone-as-key
+  (`0xFE48`) services, Brilliant Labs Frame / Halo, Mentra Live and Even G2
+  glasses, Cardo, TOZO, ELK-BLEDO, GLI, Gree, LG appliance, Mazda, Rove and
+  RNode names, Steiner / Burris / Pulsar / HIKMICRO optics, TBS Crossfire,
+  IOSiX ELD and car hotspot networks.
+- [skizzophrenic/SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD)
+  v1.46-1.50 (GPL-3.0, facts only, no code copied): the IEEE-checked address
+  blocks of Cradlepoint and Sierra AirLink in-vehicle routers, Wyze (newer
+  blocks), SimpliSafe, BlackVue, 70mai, Thinkware, Lytx, Samsara, Rokid,
+  Vuzix and Sonos; dashcam and hidden-camera setup network names (including
+  the camera-UID shape); Sonos `0xFE07`; Google Home's setup network; the
+  HomePod from Apple's "Hey Siri" message
+  ([furiousMAC/continuity](https://github.com/furiousMAC/continuity)); and
+  Meta's `0x058E` being Quest headsets rather than glasses.

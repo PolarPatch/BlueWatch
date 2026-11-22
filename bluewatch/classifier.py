@@ -1361,6 +1361,8 @@ def decode_dult_state(service_data) -> Optional[dict]:
 APPLE_AIRPRINT_TYPE_BYTE = 0x03
 APPLE_HOMEKIT_TYPE_BYTE = 0x06
 APPLE_IBEACON_TYPE_BYTE = 0x02
+APPLE_HEY_SIRI_TYPE_BYTE = 0x08
+APPLE_HEY_SIRI_HOMEPOD = b"\x00\x07"
 APPLE_IBEACON_MIN_LEN = 23  # type + length byte + 21-byte UUID/major/minor/power payload
 
 # Microsoft's Swift Pair / "Nearby Share" beacon (Connected Devices
@@ -1400,10 +1402,14 @@ def classify_by_manufacturer_data(manufacturer_data: Optional[dict]) -> Optional
     if COMPANY_ID_FLIPPER in manufacturer_data:
         return TYPE_SMART_HOME
 
-    if (COMPANY_ID_META_PLATFORMS in manufacturer_data or COMPANY_ID_META_PLATFORMS_TECH in manufacturer_data
+    if (COMPANY_ID_META_PLATFORMS in manufacturer_data
             or COMPANY_ID_EVEN_REALITIES in manufacturer_data or COMPANY_ID_VUZIX in manufacturer_data
             or COMPANY_ID_LUXOTTICA in manufacturer_data or COMPANY_ID_SNAP in manufacturer_data):
         return TYPE_GLASSES
+    # Meta Platforms Technologies (0x058E) is what Quest headsets send, not
+    # the glasses (SquachWatch-CYD v1.50, DETECTIONS.md).
+    if COMPANY_ID_META_PLATFORMS_TECH in manufacturer_data:
+        return TYPE_GAMING
 
     # Smart-lock makers (source: OffGridPete/Fieldwatch -- see
     # SMART_LOCK_COMPANY_IDS' comment above).
@@ -1443,6 +1449,12 @@ def classify_by_manufacturer_data(manufacturer_data: Optional[dict]) -> Optional
                 return TYPE_PRINTER
             if apple_type == APPLE_HOMEKIT_TYPE_BYTE:
                 return TYPE_SMART_HOME
+            # "Hey Siri" (0x08, 7 bytes): bytes 4-5 are the device class,
+            # 0x0007 = HomePod. Only sent when someone nearby says "Hey Siri".
+            # Source: furiousMAC/continuity hey_siri.md (via SquachWatch-CYD).
+            if (apple_type == APPLE_HEY_SIRI_TYPE_BYTE and len(body) == 7
+                    and body[4:6] == APPLE_HEY_SIRI_HOMEPOD):
+                return TYPE_SPEAKER
             if apple_type == APPLE_IBEACON_TYPE_BYTE and len(body) >= APPLE_IBEACON_MIN_LEN - 2:
                 # Tesla's phone-key/key-fob broadcasts in standard iBeacon
                 # format but with a fixed proximity UUID -- check that
@@ -1504,6 +1516,7 @@ _APPLE_KNOWN_MESSAGE_TYPES = {
     APPLE_HOMEKIT_TYPE_BYTE,
     APPLE_IBEACON_TYPE_BYTE,
     APPLE_NEARBY_INFO_TYPE_BYTE,
+    APPLE_HEY_SIRI_TYPE_BYTE,
     0x09,  # AirPlay Target
     0x0A,  # AirPlay Source / legacy Nearby Action alias
     0x0C,  # Handoff
@@ -1581,12 +1594,27 @@ _CATALOG_NAME_RULES = [
     (re.compile(r'^(U6-|UXG)'), TYPE_NETWORK),                        # UniFi access points/gateways
     (re.compile(r'^(MJ_HT_V1|LYWSD03MMC|LYWSD02|MHO-C401)$'), TYPE_SMART_HOME),  # Xiaomi Mijia thermometers
     (re.compile(r'^(LAP-|Core300|MELK-|NEEWER|Platco|SleepTracker)'), TYPE_SMART_HOME),
+    # Fieldwatch catalog 114 (Nov 2026)
+    (re.compile(r'^(Cardo$|FREECOM|TOZO)'), TYPE_HEADPHONES),       # Cardo motorcycle intercoms, TOZO earbuds
+    (re.compile(r'^(ELK-BLEDO|GLI1050|GR-AC_|LG S77S|\[LG_(MicrowaveOven|Oven|Refrigerator|Wall-Mount A/C|Washer|Window A/C)\])'),
+     TYPE_SMART_HOME),                                                # LED strip, open sign, Gree A/C, LG appliances
+    (re.compile(r'^LG_Speaker'), TYPE_SPEAKER),
+    (re.compile(r'^(GM_PEPS|Mazda.*_SPL$|ClearSky Smart Fleet$|ROVE(?![A-Za-z]))'), TYPE_VEHICLE),  # phone-as-key, JLG fleet, Rove dashcam
+    (re.compile(r'^(Mentra_Live|XyBLE_|Even G2_)'), TYPE_GLASSES),    # Mentra Live (camera), Even Realities G2
+    (re.compile(r'^RNode [0-9A-Fa-f]{4}$'), TYPE_MESH),               # Reticulum LoRa modem
+    # Thermal / night-vision optics and laser rangefinder binoculars
+    (re.compile(r'^(Burris_BTH|Nighthunter[ -]|STEINER Thermal Handheld|Steiner LRF|LRF X|LRF1535)'), TYPE_CAMERA),
 ]
 
 VENDOR_COMPANY_ID_MAP = {
     0x05D6: TYPE_HEADPHONES,  # Zhuhai Jieli: the chip in most cheap earbuds (Fieldwatch: JLab)
     0x0058: TYPE_TV,          # Vizio
     0x0909: TYPE_VEHICLE,     # 70mai dashcams and tyre monitors (blesploit)
+    # Fieldwatch catalog 114, checked against the SIG company list
+    0x0346: TYPE_SMART_HOME,  # Acuity Brands Lighting
+    0x0600: TYPE_SMART_HOME,  # iRobot
+    0x0753: TYPE_VEHICLE,     # JLG Industries (ClearSky lift telematics)
+    0x087F: TYPE_VEHICLE,     # Phillips Connect (trailer telematics)
     COMPANY_ID_GARMIN: TYPE_WATCH,
     COMPANY_ID_XIAOMI: TYPE_PHONE,
     COMPANY_ID_SONOS: TYPE_SPEAKER,
@@ -1612,7 +1640,7 @@ def classify_by_vendor_company_id(manufacturer_data: Optional[dict]) -> Optional
 # Patterns are matched case-insensitively
 # Bump this when the classification rules change: on the next start every
 # stored automatic type is recomputed in the background (manual types are kept).
-CLASSIFIER_VERSION = 10
+CLASSIFIER_VERSION = 11
 
 VENDOR_PATTERNS = [
     # Surveillance and security cameras, matched by the registered vendor name.
@@ -1941,6 +1969,12 @@ SERVICE_UUID_PATTERNS = [
     ("0000a201", TYPE_SMART_HOME),  # Tuya BLE (legacy)
     ("2141e110", TYPE_SMART_HOME),  # Daikin Madoka thermostat (UART service)
     ("0000fef3", TYPE_PHONE),  # Google Nearby / Quick Share (Android phones)
+    # Fieldwatch catalog 114 and SquachWatch-CYD v1.50 (Nov 2026)
+    ("7fc4c6d58fab452a98718d707c939a6f", TYPE_SMART_HOME),  # Acuity lighting
+    ("2a668fa4290244688568", TYPE_VEHICLE),  # Cobra radar detector / dashcam
+    ("0000fe48", TYPE_VEHICLE),  # GM phone-as-key
+    ("7a2300015475a6a4654c", TYPE_GLASSES),  # Brilliant Labs Frame / Halo
+    ("0000fe07", TYPE_SPEAKER),  # Sonos
     ("0000feec", TYPE_TRACKER),  # Tile
     ("0000fd5a", TYPE_TRACKER),  # Samsung SmartTag
     # Chipolo and Polar's own SIG member UUIDs, so a renamed tag or strap is
@@ -2183,6 +2217,10 @@ _WIFI_TAG_TYPES = {
     "bodycam-oui": TYPE_CAMERA, "shotspotter-oui": TYPE_CAMERA, "camera-oui": TYPE_CAMERA,
     "osmo-ssid": TYPE_CAMERA, "glasses-oui": TYPE_GLASSES, "drone-oui": TYPE_DRONE,
     "radio-ssid": TYPE_RADIO,
+    "hidden-cam-ssid": TYPE_CAMERA, "optic-ssid": TYPE_CAMERA, "rc-ssid": TYPE_DRONE,
+    "dashcam-ssid": TYPE_VEHICLE, "dashcam-oui": TYPE_VEHICLE, "fleetcam-oui": TYPE_VEHICLE,
+    "fleet-router-oui": TYPE_VEHICLE, "car-ssid": TYPE_VEHICLE, "eld-ssid": TYPE_VEHICLE,
+    "speaker-ssid": TYPE_SPEAKER, "speaker-oui": TYPE_SPEAKER,
 }
 
 
