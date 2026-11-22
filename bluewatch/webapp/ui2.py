@@ -308,7 +308,7 @@ html[data-ui="2"] #live-signal-chart, html[data-ui="2"] #rssi-chart { height: au
 html[data-ui="2"] .ui2-chart-legend { display: flex; justify-content: flex-end; gap: .9rem; font-size: .55rem; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); margin-bottom: .3rem; }
 html[data-ui="2"] .ui2-chart-legend i { display: inline-block; width: 7px; height: 7px; margin-right: .35rem; vertical-align: 0; }
 html[data-ui="2"] .ui2-chart-ticks { display: flex; justify-content: space-between; font-size: .55rem; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); margin-top: .3rem; }
-html[data-ui="2"] .dd-day { background: var(--ui-card); padding: 1rem 1.1rem; margin: .6rem 0 1rem; }
+html[data-ui="2"] .dd-day { background: var(--ui-card); padding: .8rem 1rem .7rem; margin: .5rem 0 .4rem; }
 html[data-ui="2"] .dd-day:empty { display: none; }
 html[data-ui="2"] .dd-head { display: flex; justify-content: space-between; gap: .6rem; margin-bottom: .6rem; font-size: .6rem; text-transform: uppercase; letter-spacing: .14em; color: var(--text-muted); }
 html[data-ui="2"] .dd-grid { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 1.2rem; align-items: start; }
@@ -353,8 +353,6 @@ html[data-ui="2"] .dd-wdrow > span:first-child { color: var(--text-secondary); }
 html[data-ui="2"] .dd-wdrow > span:last-child { text-align: right; font-family: var(--font-mono, monospace); color: var(--text-muted); }
 html[data-ui="2"] .dd-wdrow .tr { height: 6px; background: var(--ui-track); }
 html[data-ui="2"] .dd-wdrow .tr i { display: block; height: 100%; }
-html[data-ui="2"] .dd-strip-cap { font-size: .55rem; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); margin: .5rem 0 .25rem; }
-html[data-ui="2"] .dd-strip { display: block; width: 100%; height: 36px; }
 html[data-ui="2"] .dd-legend i.multi { background: linear-gradient(90deg, var(--k1) 0 14%, var(--k2) 14% 28%, var(--k5) 28% 43%, var(--k3) 43% 57%, var(--k4) 57% 71%, var(--k6) 71% 86%, var(--ui-accent) 86%); }
 /* Time nearby, Hourly, Daily and Timeline now live in the ring above */
 html[data-ui="2"] #device-modal .detail-grid ~ .heatmap-cols:not(.signal-cols) { display: none; }
@@ -380,7 +378,8 @@ html[data-ui="2"] .live-win { border: 0 !important; background: var(--ui-card-2)
 /* Live panel: no gradient "SIGNAL 60 s / ADVERTS" bar (the head already says it),
    and no paths list or "BLUETOOTH / 1 PATH" in the head (operator, 2026-11-22) */
 html[data-ui="2"] #device-modal .live-win-title, html[data-ui="2"] #device-modal #live-paths,
-html[data-ui="2"] #device-modal #live-radio, html[data-ui="2"] #device-modal #live-npaths { display: none !important; }
+html[data-ui="2"] #device-modal #live-radio, html[data-ui="2"] #device-modal #live-npaths,
+html[data-ui="2"] #device-modal #live-word, html[data-ui="2"] #device-modal #live-dbm { display: none !important; }
 /* Paths: smaller text */
 html[data-ui="2"] .live-paths { font-size: .66rem !important; gap: .2rem .7rem !important; }
 html[data-ui="2"] .live-paths .h { font-size: .55rem !important; }
@@ -446,9 +445,9 @@ UI2_JS = r"""
     calmChart(container, bucket(rows, 'rssi', 140), f(rows[0].timestamp), f(rows[rows.length - 1].timestamp));
   };
 
-  // The device's day ring (sketch E), with the old Hourly, Daily and Timeline
-  // charts folded in: one ring of the hours it is around, seven thin inner
-  // rings for Monday..Sunday and the last 30 days as a strip.
+  // The device's day ring (sketch E), with the old Hourly and Daily charts
+  // folded in: one ring of the hours it is around and seven thin inner rings
+  // for Monday..Sunday. Day by day (in the hour panel) replaces the Timeline.
   var WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   var WD_COL = ['var(--k1)', 'var(--k2)', 'var(--k5)', 'var(--k3)', 'var(--k4)', 'var(--k6)', 'var(--ui-accent)'];
   function ring(box, data) {
@@ -457,7 +456,6 @@ UI2_JS = r"""
     var first = new Date(data.first_day + 'T12:00:00'), wd = [], perWd = [0, 0, 0, 0, 0, 0, 0];
     for (var i = 0; i < N; i++) { var dd = new Date(first.getTime() + i * 864e5), w = (dd.getDay() + 6) % 7; wd.push(w); perWd[w]++; }
     data.hours.forEach(function (o) { o.wd = [0, 0, 0, 0, 0, 0, 0]; o.present.forEach(function (p, i) { if (p) o.wd[wd[i]]++; }); });
-    var perDay = []; for (var di = 0; di < N; di++) { var c = 0; data.hours.forEach(function (o) { if (o.present[di]) c++; }); perDay.push(c); }
     function pt(a, r) { return [C + r * Math.cos(a), C + r * Math.sin(a)]; }
     function ang(h) { return (h / 24) * 2 * Math.PI - Math.PI / 2; }
     function seg(h, r0, r1, extra) { var a0 = ang(h) + .022, a1 = ang(h + 1) - .022, p0 = pt(a0, r0), p1 = pt(a1, r0), p2 = pt(a1, r1), p3 = pt(a0, r1);
@@ -468,7 +466,7 @@ UI2_JS = r"""
       '<div class="dd-head"><span>Its day &middot; last ' + N + ' days' + (data.addresses > 1 ? ' &middot; ' + data.addresses + ' linked addresses' : '') + '</span><span class="dd-pin"></span></div>' +
       '<div class="dd-grid"><div><div class="dd-ring"><svg viewBox="0 0 320 320" role="img" aria-label="When this device is around, by hour and weekday"></svg>' +
       '<div class="dd-center"><div><div class="dd-big"></div><div class="dd-lbl"></div></div></div></div>' +
-      '<div class="dd-strip-cap">Hours around per day &middot; last ' + N + ' days</div><svg class="dd-strip" viewBox="0 0 300 36" preserveAspectRatio="none"></svg></div>' +
+      '</div>' +
       '<div>' + (tiles.length ? '<div class="dd-tiles">' + tiles.map(function (t, i) {
         return '<div class="dd-tile" style="--kc:var(--k' + (i + 1) + ')"><span>' + t[0] + '</span><b>' + t[1] + '</b><i>' + t[2] + '</i></div>'; }).join('') + '</div>' : '') +
       '<div class="dd-time"></div><div class="dd-cards">' +
@@ -480,13 +478,9 @@ UI2_JS = r"""
       '<div class="dd-card" style="--kc:var(--k3)"><div class="cap">By weekday</div><div class="dd-wd"></div></div>' +
       '<div class="dd-card" style="--kc:var(--k4)"><div class="cap">Day by day</div><div class="dd-mini"></div><svg class="dd-spark" viewBox="0 0 300 28" preserveAspectRatio="none"></svg></div>' +
       '</div></div></div>' +
-      '<div class="dd-legend"><span><i style="background:var(--ui-accent)"></i>present, height = how often</span><span><i class="multi"></i>inner rings: Mon &rarr; Sun</span>' +
+      '<div class="dd-legend"><span><i class="multi"></i>inner rings: Mon &rarr; Sun</span>' +
       '<span><i style="background:var(--k3); width:3px"></i>now</span><span><i style="background:#3fb950"></i>here today</span><span>hover an hour &middot; click to lock</span></div>';
     var svg = box.querySelector('.dd-ring svg'), q = function (s) { return box.querySelector(s); };
-    // 30-day strip (the old Timeline): hours around per day
-    (function () { var st = q('.dd-strip'), w = 300 / N, mx = Math.max.apply(null, perDay.concat([1])), out = '';
-      perDay.forEach(function (v, i) { var hgt = v / mx * 32; out += '<rect x="' + (i * w + .8) + '" y="' + (36 - hgt) + '" width="' + (w - 1.6) + '" height="' + Math.max(hgt, .6) + '" fill="' + (i === N - 1 ? css('--k3') : css('--ui-accent')) + '" opacity="' + (v ? .85 : .25) + '"/>'; });
-      st.innerHTML = out; })();
     function draw(active) {
       var acc = css('--ui-accent'), track = css('--ui-track'), faint = css('--text-muted'), k3 = css('--k3'), out = '';
       data.hours.forEach(function (o) {
