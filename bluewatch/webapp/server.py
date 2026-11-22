@@ -262,6 +262,8 @@ class WebServer:
         self.app.router.add_get("/api/lora-feed", self.api_lora_feed)
         self.app.router.add_get("/api/sdr", self.api_sdr)
         self.app.router.add_get("/api/exclude", self.api_get_exclude)
+        self.app.router.add_get("/api/perimeter", self.api_get_perimeter)
+        self.app.router.add_post("/api/perimeter", self.api_set_perimeter)
         self.app.router.add_get("/api/tls", self.api_get_tls)
         self.app.router.add_post("/api/tls", self.api_set_tls)
         self.app.router.add_get("/api/tls/certificate.crt", self.api_tls_cert)
@@ -1490,6 +1492,29 @@ class WebServer:
             return json_response({"error": "No self-signed certificate"}, status=404)
         return web.Response(body=tls.SELF_CERT.read_bytes(), content_type="application/x-x509-ca-cert",
                             headers={"Content-Disposition": 'attachment; filename="bluewatch.crt"'})
+
+    async def api_get_perimeter(self, request: web.Request) -> web.Response:
+        from .. import perimeter
+        w = perimeter.WATCH
+        return json_response({"main_zone": await db.get_setting("perimeter_main_zone") or "House",
+                              "quiet": await db.get_setting("perimeter_quiet") or "23-06", "active": w.active,
+                              "zones": list(w.snapshot().values()),
+                              "ears": [{"id": k, "zone": z, "ring": r} for k, (z, r) in w.zones.items()]})
+
+    async def api_set_perimeter(self, request: web.Request) -> web.Response:
+        from .. import perimeter
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        main = " ".join(str(data.get("main_zone") or "House").split())[:30] or "House"
+        quiet = str(data.get("quiet") or "23-06").strip()
+        if not perimeter.in_quiet_hours(0, quiet) and not perimeter.in_quiet_hours(12, quiet) and "-" not in quiet:
+            return json_response({"error": "Quiet hours as 23-06"}, status=400)
+        await db.set_setting("perimeter_main_zone", main)
+        await db.set_setting("perimeter_quiet", quiet)
+        perimeter.WATCH.set_zones(await db.list_ears(), main, quiet)
+        return await self.api_get_perimeter(request)
 
     async def api_get_exclude(self, request: web.Request) -> web.Response:
         return json_response({"text": await db.get_setting("exclude_list") or ""})
@@ -2772,7 +2797,13 @@ class WebServer:
         if name is not None:
             name = " ".join(str(name).split())[:40] or None
         enabled = data.get("enabled")
-        ok = await db.update_ear(ear_id, name=name, enabled=None if enabled is None else bool(enabled))
+        zone = data.get("zone")
+        if zone is not None:
+            zone = " ".join(str(zone).split())[:30]
+        ring = data.get("ring")
+        if ring is not None:
+            ring = str(ring)
+        ok = await db.update_ear(ear_id, name=name, enabled=None if enabled is None else bool(enabled), zone=zone, ring=ring)
         self._ear_cache.clear()
         return json_response({"status": "ok"} if ok else {"error": "not found"}, status=200 if ok else 404)
 

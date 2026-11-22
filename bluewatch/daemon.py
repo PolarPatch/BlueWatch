@@ -251,11 +251,13 @@ class BlueWatchDaemon:
                 logger.error(f"ESP32 ingest error: {e}")
             await asyncio.sleep(SCAN_INTERVAL)
 
-    async def _ingest_scanned(self, devices) -> None:
+    async def _ingest_scanned(self, devices) -> dict:
         """Upsert devices heard by a second radio (ESP32 node, remote ears)
         through the same path as the built-in scanner: database, live SSE
-        push, notifications and the WiGLE vendor fallback."""
+        push, notifications and the WiGLE vendor fallback. Returns
+        {mac: (device, is_new)}."""
         wigle_candidates = []
+        stored: dict = {}
         for device in devices:
             vendor = device.vendor
             if vendor is None:
@@ -281,11 +283,25 @@ class BlueWatchDaemon:
                 except Exception as e:
                     logger.debug(f"Live-event broadcast failed: {e}")
             await self._notifications.on_device_seen(db_device, is_new)
+            stored[db_device.mac] = (db_device, is_new)
             if not db_device.vendor and not is_randomized_mac(db_device.mac):
                 wigle_candidates.append(db_device.mac)
         await self._try_wigle_lookups(wigle_candidates)
         if devices:
             await self._notify_clients({"event": "scan_complete", "count": len(devices)})
+        return stored
+
+    async def _perimeter(self, device, ear_id: int, is_new: bool) -> None:
+        """Perimeter watch (perimeter.py): which zone heard the device, and
+        an alert when something comes in from the edge."""
+        from . import perimeter
+        if not perimeter.WATCH.active or device is None or device.ignored:
+            return
+        events = perimeter.WATCH.heard(device.mac, ear_id, is_new=is_new,
+                                       known=bool(device.group_id is not None or device.watched),
+                                       label=device.friendly_name or device.vendor or "")
+        for ev in events:
+            await self._notifications.on_perimeter(ev)
 
     async def _mesh_log_loop(self) -> None:
         """Mesh log (meshlog.py): reads public-channel messages from the
@@ -474,6 +490,7 @@ class BlueWatchDaemon:
         what was actually heard since the previous pass -- nothing is
         replayed from a cache, so a device that has left stops being seen."""
         last_prune = 0.0
+        last_zones = 0.0
         while self.running:
             await asyncio.sleep(EARS_FLUSH_SECONDS)
             try:
@@ -485,8 +502,16 @@ class BlueWatchDaemon:
                     # measuring from BlueWatch's own radio.
                     for device in devices:
                         device.rssi = None
-                    await self._ingest_scanned(devices)
+                    stored = await self._ingest_scanned(devices)
+                    for mac, ear_id, *_ in rows:
+                        dev, is_new = stored.get(mac, (None, False))
+                        await self._perimeter(dev, ear_id, is_new)
                 await db.record_ear_heard(rows)
+                if time.monotonic() - last_zones > 60:
+                    last_zones = time.monotonic()
+                    from . import perimeter
+                    perimeter.WATCH.set_zones(await db.list_ears(), await db.get_setting("perimeter_main_zone"),
+                                              await db.get_setting("perimeter_quiet"))
                 if time.monotonic() - last_prune > 6 * 3600:
                     last_prune = time.monotonic()
                     await db.prune_ear_heard()
@@ -1137,6 +1162,7 @@ class BlueWatchDaemon:
 
                     # Trigger notification checks
                     await self._notifications.on_device_seen(db_device, is_new)
+                    await self._perimeter(db_device, 0, is_new)
 
                     # A randomized MAC has no fixed vendor to find and a
                     # WiGLE record for it would belong to a past rotation,

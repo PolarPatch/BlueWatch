@@ -645,6 +645,14 @@ class NotificationManager:
             cooldown_key=f"wifi:{event.kind}:{event.key}",
         )
 
+    async def on_perimeter(self, event) -> None:
+        """Perimeter watch (perimeter.py): something coming in from the edge
+        of the property, or an unknown device at the edge at night."""
+        if not self._settings or not self._settings.ntfy_enabled:
+            return
+        await self._send_notification(title=event.title, message=event.message, priority=4,
+                                      tags=["warning", "house"], cooldown_key=f"perimeter:{event.kind}:{event.mac}")
+
     async def on_rf_jam(self, event: dict) -> None:
         """A band's noise floor stayed far above normal (rfband.py): what a
         car-key or alarm jammer looks like from a fixed receiver."""

@@ -591,6 +591,12 @@ async def init_db() -> None:
             except Exception:
                 pass  # Column already exists
 
+        for column, column_type in (("zone", "TEXT"), ("ring", "TEXT")):
+            try:
+                await db.execute(f"ALTER TABLE ears ADD COLUMN {column} {column_type}")
+                await db.commit()
+            except Exception:
+                pass  # Column already exists (perimeter zones, 2.0)
         group_migrations = [
             ("parent_id", "INTEGER REFERENCES device_groups(id)"),
         ]
@@ -3001,7 +3007,7 @@ async def list_ears() -> list[dict]:
         db.row_factory = aiosqlite.Row
         async with db.execute(
             "SELECT e.id, e.name, e.token_hint, e.enabled, e.created_at, e.last_contact,"
-            " e.last_address, e.software, e.heard_total,"
+            " e.last_address, e.software, e.heard_total, e.zone, e.ring,"
             " (SELECT COUNT(DISTINCT h.mac) FROM ear_heard h WHERE h.ear_id = e.id"
             "    AND h.last_heard >= ?) AS devices_today"
             " FROM ears e ORDER BY e.name COLLATE NOCASE",
@@ -3020,8 +3026,15 @@ async def get_ear_by_token_hash(token_hash: str) -> Optional[dict]:
     return dict(row) if row else None
 
 
-async def update_ear(ear_id: int, name: Optional[str] = None, enabled: Optional[bool] = None) -> bool:
+async def update_ear(ear_id: int, name: Optional[str] = None, enabled: Optional[bool] = None,
+                     zone: Optional[str] = None, ring: Optional[str] = None) -> bool:
     sets, args = [], []
+    if zone is not None:
+        sets.append("zone = ?")
+        args.append(zone or None)
+    if ring is not None:
+        sets.append("ring = ?")
+        args.append(ring if ring in ("outer", "inner") else None)
     if name is not None:
         sets.append("name = ?")
         args.append(name)

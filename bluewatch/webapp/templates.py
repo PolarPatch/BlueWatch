@@ -4870,6 +4870,19 @@ SETTINGS_TEMPLATE = """
             </div>
 
             <div class="panel">
+                <div class="panel-header">Perimeter</div>
+                <div class="panel-body">
+                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: .5rem;">Put ears around the property (garage, barn, gate) and give each a zone and a ring below. BlueWatch's own radio is the inner zone named here. Alerts: something heard by an outer ear and then within 5 minutes by an inner one ("coming in"), and a never-seen device by an outer ear in the quiet hours. Categorized and watched devices are expected and do not alert.</p>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">This radio's zone</label><input class="form-input" id="per-main" placeholder="House" maxlength="30"></div>
+                        <div class="form-group"><label class="form-label">Quiet hours</label><input class="form-input" id="per-quiet" placeholder="23-06" maxlength="5" style="width: 6rem;"></div>
+                        <div class="form-group" style="align-self: flex-end;"><button class="btn" type="button" onclick="savePerimeter()">Save</button></div>
+                    </div>
+                    <div id="per-now" class="form-check-desc"></div>
+                </div>
+            </div>
+
+            <div class="panel">
                 <div class="panel-header">Extra listeners around the house</div>
                 <div class="panel-body">
                     <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 1rem;">An ear is another passive Bluetooth listener that reports what it hears to this BlueWatch: Home Assistant with its Bluetooth proxies (the <strong>BlueWatch Ears</strong> integration), a second Raspberry Pi running <code>bluewatch-ear</code>, or anything else that speaks the small ear API. Devices heard by an ear show up as normal, and Device Details shows which listener hears them loudest -- in practice, which room they are in. Ears only listen; nothing is ever transmitted.</p>
@@ -5822,6 +5835,12 @@ SETTINGS_TEMPLATE = """
                     (e.software ? ' · ' + earEsc(e.software) : '') + (e.last_address ? ' · from ' + earEsc(e.last_address) : '') +
                     ' · token …' + earEsc(e.token_hint) + '</div>' +
                     (listeners ? '<div style="margin-top: 0.2rem; font-size: 0.72rem;">' + listeners + '</div>' : '') +
+                    '<div style="margin-top: 0.35rem; display: flex; gap: 0.4rem; align-items: center; font-size: 0.72rem;">Zone ' +
+                    '<input class="form-input" style="width: 9rem; padding: 0.2rem 0.4rem;" data-ear-zone="' + e.id + '" value="' + earEsc(e.zone || '') + '" placeholder="Barn, Gate…">' +
+                    '<select class="form-input" style="padding: 0.2rem 0.4rem;" data-ear-ring="' + e.id + '">' +
+                    ['', 'outer', 'inner'].map(function(r) { return '<option value="' + r + '"' + ((e.ring || '') === r ? ' selected' : '') + '>' +
+                        (r === 'outer' ? 'Outer (edge of the property)' : r === 'inner' ? 'Inner (near the house)' : 'Not in the perimeter') + '</option>'; }).join('') +
+                    '</select></div>' +
                     '</div>' +
                     '<div style="display: flex; gap: 0.4rem; flex-shrink: 0;">' +
                     '<button class="btn" style="padding: 0.25rem 0.6rem;" data-ear-toggle="' + e.id + '" data-ear-enabled="' + (e.enabled ? '1' : '0') + '">' + (e.enabled ? 'Pause' : 'Resume') + '</button>' +
@@ -5830,6 +5849,13 @@ SETTINGS_TEMPLATE = """
             }).join('');
         }
 
+        document.addEventListener('change', async function(ev) {
+            const z = ev.target.closest('[data-ear-zone]'), r = ev.target.closest('[data-ear-ring]');
+            if (!z && !r) return;
+            const id = (z || r).getAttribute(z ? 'data-ear-zone' : 'data-ear-ring');
+            await fetch('/api/ears/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(z ? { zone: z.value } : { ring: r.value }) });
+        });
         document.addEventListener('click', async function(ev) {
             const toggle = ev.target.closest('[data-ear-toggle]');
             const remove = ev.target.closest('[data-ear-remove]');
@@ -5922,6 +5948,15 @@ SETTINGS_TEMPLATE = """
             } catch (error) { /* leave fields as-is */ }
         }
 
+        // ---- Perimeter ----
+        function perShow(d) { if (!document.getElementById('per-main')) return;
+            document.getElementById('per-main').value = d.main_zone || ''; document.getElementById('per-quiet').value = d.quiet || '';
+            var z = d.zones || []; document.getElementById('per-now').textContent = !d.active ? 'Not active: give at least one ear the outer ring.' :
+                (z.length ? 'Last 5 minutes: ' + z.map(function (x) { return x.zone + ' ' + x.devices; }).join(' · ') : 'Nothing heard in the last 5 minutes.'); }
+        fetch('/api/perimeter').then(function (r) { return r.json(); }).then(perShow).catch(function () {});
+        function savePerimeter() { fetch('/api/perimeter', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ main_zone: document.getElementById('per-main').value, quiet: document.getElementById('per-quiet').value }) })
+            .then(function (r) { return r.json(); }).then(perShow); }
         // ---- HTTPS ----
         function tlsShow(d) {
             if (!document.getElementById('tls-mode')) return;
