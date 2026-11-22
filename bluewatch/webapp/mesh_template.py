@@ -83,6 +83,18 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .list { background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px; }
     .msg { display: grid; grid-template-columns: 7.5rem 6.5rem 1fr auto; gap: 0.75rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--border-color); align-items: baseline; }
     .msg:last-child { border-bottom: none; }
+    .chats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    @media (max-width: 1000px) { .chats { grid-template-columns: 1fr; } }
+    .chat { display: flex; flex-direction: column; min-width: 0; }
+    .chat-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem .2rem; font-size: .8rem; }
+    .chat-chan { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); font-size: .72rem; padding: .2rem .4rem; }
+    .chat-log { height: 26rem; overflow-y: auto; display: flex; flex-direction: column; }
+    .chat-log .msg { grid-template-columns: 4.2rem 1fr auto; }
+    .chat-log .msg .net { display: none; }
+    .chat-log .msg.mine .who { color: var(--accent-cyan, #22d3ee); }
+    .chat-send { display: flex; gap: .4rem; margin-top: .45rem; }
+    .chat-send input { flex: 1; min-width: 0; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); padding: .45rem .6rem; font-size: .78rem; }
+    .chat-msg { font-size: .68rem; color: var(--text-muted); min-height: 1rem; margin-top: .25rem; }
     @media (max-width: 800px) { .msg { grid-template-columns: 1fr; gap: 0.15rem; } }
     .when { color: var(--text-muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
     .net { font-size: 0.65rem; border: 1px solid var(--border-color); border-radius: 4px; padding: 0 0.35rem; color: var(--text-secondary); justify-self: start; }
@@ -125,9 +137,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <p class="note">Messages on the public Meshtastic and MeshCore channels, read from your own node. Direct messages and private channels are never logged.</p>
         </div>
         <div class="controls">
-            <button class="btn on" data-net="">All</button>
-            <button class="btn" data-net="meshtastic">Meshtastic</button>
-            <button class="btn" data-net="meshcore">MeshCore</button>
             <input class="search" id="search" type="search" placeholder="Search text or sender">
         </div>
     </div>
@@ -172,11 +181,25 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </form>
     </details>
 
-    <div class="list" id="list"><div class="empty">Loading&hellip;</div></div>
+    <div class="chats">
+        <section class="chat" data-chat="meshtastic">
+            <div class="chat-head"><b>Meshtastic</b><select class="chat-chan" id="chan-meshtastic" title="Channel"></select></div>
+            <div class="list chat-log" id="list-meshtastic"><div class="empty">Loading&hellip;</div></div>
+            <form class="chat-send" data-send="meshtastic"><input maxlength="200" placeholder="Reply on Meshtastic as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+            <div class="chat-msg" id="msg-meshtastic"></div>
+        </section>
+        <section class="chat" data-chat="meshcore">
+            <div class="chat-head"><b>MeshCore</b><select class="chat-chan" id="chan-meshcore" title="Channel"></select></div>
+            <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
+            <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+            <div class="chat-msg" id="msg-meshcore"></div>
+        </section>
+    </div>
     <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
+    <div id="list" hidden></div>
 
     <div class="about">
-        <p>BlueWatch only reads from the node and never sends. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
+        <p>BlueWatch only sends when you press Send: one short reply on a public channel, through your LoRa listener board (bluewatch-lora 0.3+, its own LoRa chip), or else your own Meshtastic or MeshCore node. At most one message every 5 seconds and 10 % airtime per hour. The node name, region and preset are in Config &gt; Mesh. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
         <p>Logged: Meshtastic channels with no key or the published default key, MeshCore's Public channel and #hashtag channels. Needs the optional Python packages: pip install meshtastic and/or meshcore.</p>
         <p>LoRa listeners are fully passive: they only receive, and BlueWatch decrypts the public channels with their published keys. One board hears one setting (Meshtastic LongFast 869.525 MHz or MeshCore EU/UK Narrow 869.618 MHz), so use one per network, or let one alternate with "hop on". A message heard by both a node and a listener is stored once.</p>
     </div>
@@ -268,10 +291,22 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             });
             document.getElementById('sniffer-card').style.display = sn.length ? '' : 'none';
             var msgs = data.messages || [];
-            if (!append) list.textContent = '';
-            if (!append && !msgs.length) list.appendChild(el('div', 'empty', query ? 'No messages match.' : 'No messages yet. Set up a node under Node connection.'));
-            msgs.forEach(function(m) { list.appendChild(row(m)); });
             if (msgs.length) oldest = msgs[msgs.length - 1].id;
+            ['meshtastic', 'meshcore'].forEach(function(n) {
+                var box = document.getElementById('list-' + n), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+                var mine = msgs.filter(function(m) { return m.network === n; });
+                if (!append) box.textContent = '';
+                if (!append && !mine.length) box.appendChild(el('div', 'empty', query ? 'No messages match.' : 'No messages yet. Connect a node or a LoRa listener under Node connection.'));
+                mine.slice().reverse().forEach(function(m) { var r = row(m); if (/ \(sent\)$/.test(m.sender_name || '')) r.classList.add('mine');
+                    if (append) box.insertBefore(r, box.firstChild); else box.appendChild(r); });
+                var chans = {}; mine.forEach(function(m) { if (m.channel) chans[m.channel] = 1; });
+                var sel = document.getElementById('chan-' + n), cur = sel.value;
+                var opts = Object.keys(chans); var def = n === 'meshtastic' ? (meshCfg.meshtastic_channel || 'LongFast') : 'Public';
+                if (opts.indexOf(def) < 0) opts.unshift(def);
+                sel.innerHTML = opts.map(function(c) { return '<option>' + c.replace(/[<>&"]/g, '') + '</option>'; }).join('');
+                if (cur && opts.indexOf(cur) >= 0) sel.value = cur;
+                if (!append && atBottom) box.scrollTop = box.scrollHeight;
+            });
             more.style.display = msgs.length >= 200 ? '' : 'none';
         }).catch(function() {});
     }
@@ -312,9 +347,29 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         }).catch(function() { saved.textContent = 'Could not save.'; });
     });
 
+    var meshCfg = {};
+    fetch('/api/mesh/config').then(function(r) { return r.json(); }).then(function(d) {
+        meshCfg = d.config || {};
+        document.querySelectorAll('.chat-send input').forEach(function(i) {
+            i.placeholder = 'Reply as ' + (meshCfg.node_name || 'BlueWatch') + ' (Config > Mesh)'; });
+    }).catch(function() {});
+    document.querySelectorAll('.chat-send').forEach(function(f) {
+        f.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var n = f.getAttribute('data-send'), input = f.querySelector('input'), msg = document.getElementById('msg-' + n), btn = f.querySelector('button');
+            var text = input.value.trim(); if (!text) return;
+            btn.disabled = true; msg.textContent = 'Sending…';
+            fetch('/api/mesh/send', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({network: n, channel: document.getElementById('chan-' + n).value, text: text})})
+                .then(function(r) { return r.json(); }).then(function(res) {
+                    msg.textContent = res.ok ? 'Sent via ' + res.via : (res.error || 'Not sent');
+                    if (res.ok) { input.value = ''; load(false); }
+                }).catch(function() { msg.textContent = 'Not sent.'; }).finally(function() { btn.disabled = false; });
+        });
+    });
     load(false);
     setInterval(function() { if (!document.hidden && !oldestLoadedMore()) load(false); }, 10000);
-    function oldestLoadedMore() { return list.children.length > 200; }
+    function oldestLoadedMore() { return document.getElementById('list-meshtastic').children.length + document.getElementById('list-meshcore').children.length > 200; }
 </script>
 </body>
 </html>

@@ -146,6 +146,16 @@ class MeshtasticSource:
         pub.subscribe(self._on_lost, "meshtastic.connection.lost")
         logger.info(f"Mesh log: Meshtastic connected ({self.where}), public channels: {self.public or 'none'}")
 
+    async def send(self, channel: str, text: str) -> str:
+        """A reply on a public channel through the operator's own node."""
+        idx = next((i for i, n in self.public.items() if n == channel), None)
+        if idx is None:
+            idx = min(self.public) if self.public else None
+        if idx is None or self.iface is None:
+            raise RuntimeError("the node has no public channel to send on")
+        await asyncio.to_thread(self.iface.sendText, text, channelIndex=idx)
+        return f"Meshtastic node ({self.where}), channel {self.public.get(idx)}"
+
     async def start(self) -> None:
         await asyncio.to_thread(self._connect)
 
@@ -224,6 +234,15 @@ class MeshCoreSource:
         await self.mc.start_auto_message_fetching()
         logger.info(f"Mesh log: MeshCore connected ({self.where}), public channels: {self.public or 'none'}")
 
+    async def send(self, channel: str, text: str) -> str:
+        idx = next((i for i, n in self.public.items() if n == channel), None)
+        if idx is None:
+            idx = min(self.public) if self.public else None
+        if idx is None or self.mc is None:
+            raise RuntimeError("the node has no public channel to send on")
+        await self.mc.commands.send_chan_msg(idx, text)
+        return f"MeshCore node ({self.where}), channel {self.public.get(idx)}"
+
     async def _on_channel_msg(self, event) -> None:
         p = event.payload or {}
         try:
@@ -275,6 +294,8 @@ class SnifferSource:
         self.net: Optional[str] = None
         self.freq: Optional[float] = None
         self.packets = 0
+        self.fw: Optional[str] = None
+        self.tx_result: Optional[dict] = None
         self.public: dict[int, str] = {}
         self._task: Optional[asyncio.Task] = None
         self._serial = None
@@ -336,6 +357,10 @@ class SnifferSource:
             return
         if msg.get("t") == "hello":
             self.net, self.freq = msg.get("net"), msg.get("freq")
+            self.fw = msg.get("fw")
+            return
+        if msg.get("t") == "tx":
+            self.tx_result = msg
             return
         if msg.get("t") != "pkt":
             return
@@ -366,6 +391,43 @@ class SnifferSource:
             except asyncio.QueueFull:
                 pass
 
+    async def write(self, line: str) -> None:
+        data = (line.strip() + "\n").encode()
+        if self._writer is not None:
+            self._writer.write(data)
+            await self._writer.drain()
+        elif self._serial is not None:
+            await asyncio.to_thread(self._serial.write, data)
+
+    async def configure(self, commands: list[str]) -> bool:
+        """Radio presets ("def ...") go over USB serial only."""
+        if self._serial is None:
+            return False
+        for c in commands:
+            await self.write(c)
+            await asyncio.sleep(0.2)
+        return True
+
+    async def send_packet(self, net: str, packet: bytes, tx_key: str = "") -> str:
+        """One mesh packet through the board's LoRa chip (firmware 0.3+)."""
+        self.tx_result = None
+        if self._serial is not None:
+            await self.write(f"tx {net} {packet.hex()}")
+        elif tx_key:
+            await self.write(f"tx {tx_key} {net} {packet.hex()}")
+        else:
+            raise RuntimeError("this listener is on TCP and has no tx key set (Config > Mesh)")
+        for _ in range(50):
+            await asyncio.sleep(0.1)
+            if self.tx_result is not None:
+                break
+        r = self.tx_result
+        if r is None:
+            raise RuntimeError("no answer from the LoRa board (firmware 0.3 or newer is needed to send)")
+        if not r.get("ok"):
+            raise RuntimeError(f"the LoRa board refused: {r.get('msg') or 'radio error'}")
+        return f"LoRa board {self.where} ({r.get('airtime_ms')} ms on air)"
+
     def describe(self) -> str:
         where = f"{self.net} {self.freq} MHz" if self.net else "waiting for hello"
         return f"connected, listening on {where}, {self.packets} packets heard"
@@ -389,6 +451,7 @@ class SnifferSource:
 # Connection state per source ("meshtastic", "meshcore", "sniffer <target>"),
 # shown on the /mesh page.
 STATUS: dict[str, str] = {NETWORK_MESHTASTIC: "off", NETWORK_MESHCORE: "off"}
+MANAGER: Optional["MeshLogManager"] = None
 SNIFFER_TCP_PORT = 5050
 DEDUP_SECONDS = 600
 
@@ -404,6 +467,9 @@ class MeshLogManager:
         self._get_targets = get_targets
         self._store = store
         self._on_lorawan = on_lorawan
+        self._configured: dict[str, tuple] = {}
+        global MANAGER
+        MANAGER = self
         self._queue: asyncio.Queue = asyncio.Queue(maxsize=1000)
         self._sources: dict[str, object] = {}
         self._targets: dict[str, str] = {}
@@ -478,6 +544,45 @@ class MeshLogManager:
         self._recent[key] = now
         return False
 
+    async def configure_sniffers(self, commands: list[str]) -> int:
+        n = 0
+        for key, src in self._sources.items():
+            if key.startswith("sniffer ") and getattr(src, "alive", False):
+                if await src.configure(commands):
+                    n += 1
+        return n
+
+    async def send(self, network: str, channel: str, text: str, cfg: dict) -> str:
+        """Send a reply, first through the operator's own LoRa board or node,
+        and only then through a HackRF. Returns how it went out."""
+        from . import meshtx
+        errors = []
+        node_name = (cfg.get("node_name") or "BlueWatch").strip()[:30]
+        sniffers = [s for k, s in self._sources.items() if k.startswith("sniffer ") and getattr(s, "alive", False)]
+        for src in sniffers:
+            try:
+                if network == NETWORK_MESHTASTIC:
+                    pkt = meshtx.meshtastic_text(int(cfg["node_id"]), channel or cfg.get("meshtastic_channel") or "LongFast", text)
+                else:
+                    secret = MESHCORE_PUBLIC_KEY
+                    if channel and channel.startswith("#"):
+                        from .lorasniff import meshcore_hashtag_secret
+                        secret = meshcore_hashtag_secret(channel)
+                    pkt = meshtx.meshcore_group_text(node_name, text, secret=secret)
+                return await src.send_packet(network, pkt, cfg.get("tx_key") or "")
+            except Exception as e:
+                errors.append(str(e))
+        node = self._sources.get(network)
+        if node is not None and getattr(node, "alive", False):
+            try:
+                return await node.send(channel, text)
+            except Exception as e:
+                errors.append(str(e))
+        from . import sdr
+        if any(v.get("kind") == "hackrf" for v in sdr.STATUS.values()):
+            errors.append("sending through the HackRF needs its LoRa modulator, which is not built yet")
+        raise RuntimeError("; ".join(errors) or "no LoRa board, node or HackRF connected to send with")
+
     async def _drain(self) -> None:
         while True:
             msg = await self._queue.get()
@@ -516,6 +621,14 @@ class MeshLogManager:
                         del self.status[key]
                     for key, target in wanted.items():
                         await self._ensure(key, target)
+                    # Push the Mesh config's radio presets to each LoRa board
+                    # once (again after a change or a reconnect).
+                    cmds = tuple(t.get("radio_commands") or ())
+                    for key, src in self._sources.items():
+                        if key.startswith("sniffer ") and getattr(src, "alive", False) and cmds \
+                                and self._configured.get(key) != (id(src), cmds):
+                            if await src.configure(list(cmds)):
+                                self._configured[key] = (id(src), cmds)
                 except Exception as e:
                     logger.warning(f"Mesh log: {e}")
                 await asyncio.sleep(15)

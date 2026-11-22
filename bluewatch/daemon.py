@@ -297,7 +297,9 @@ class BlueWatchDaemon:
             return
 
         async def targets():
-            return await db.get_mesh_settings()
+            t = await db.get_mesh_settings()
+            t["radio_commands"] = await db._mesh_radio_commands()
+            return t
 
         async def prune():
             while self.running:

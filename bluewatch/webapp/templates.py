@@ -4371,6 +4371,7 @@ SETTINGS_TEMPLATE = """
             <a href="#esp32" data-tab="esp32" onclick="switchTab('esp32')">ESP32 Scanner</a>
             <a href="#ears" data-tab="ears" onclick="switchTab('ears')">Ears</a>
             <a href="#rtl433" data-tab="rtl433" onclick="switchTab('rtl433')">Radios (SDR)</a>
+            <a href="#mesh" data-tab="mesh" onclick="switchTab('mesh')">Mesh</a>
             <a href="#display" data-tab="display" onclick="switchTab('display')">Display</a>
             <a href="#export" data-tab="export" onclick="switchTab('export')">Export</a>
             <a href="#about" data-tab="about" onclick="switchTab('about')">About</a>
@@ -4904,6 +4905,44 @@ SETTINGS_TEMPLATE = """
                         </select>
                     </div>
                     <p style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.5rem;">Adds the frequencies wireless water, heat, gas and electricity meters send on to the hop list above. Each frequency gets an equal share of the dongle's time. Meters are shown by ID and maker only: their readings say when a home is in use, so BlueWatch never stores them. In North America, 868.3M in the list above can be removed.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mesh Tab -->
+        <div class="config-tab" id="tab-mesh">
+            <div class="page-header">
+                <div class="page-title">System Configuration</div>
+                <h1 class="page-heading">Mesh</h1>
+            </div>
+            <div class="panel">
+                <div class="panel-header">This node</div>
+                <div class="panel-body">
+                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem;">BlueWatch works like a listening repeater or room server: it logs everything on the public Meshtastic and MeshCore channels, and you can reply from the Mesh page. Replies go out through your LoRa listener board (its own LoRa chip), or else your own Meshtastic or MeshCore node. Nothing is sent unless you press Send.</p>
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Node name</label><input class="form-input" id="mesh-node-name" maxlength="30" placeholder="BlueWatch"></div>
+                        <div class="form-group"><label class="form-label">Short name (4)</label><input class="form-input" id="mesh-short-name" maxlength="4" placeholder="BW" style="width: 6rem;"></div>
+                        <div class="form-group"><label class="form-label">Meshtastic node number</label><input class="form-input" id="mesh-node-id" readonly style="width: 9rem; font-family: var(--font-mono, monospace);"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="panel-header">Radio settings</div>
+                <div class="panel-body">
+                    <div class="form-row">
+                        <div class="form-group"><label class="form-label">Region</label><select class="form-input" id="mesh-region"></select></div>
+                        <div class="form-group"><label class="form-label">Meshtastic preset</label><select class="form-input" id="mesh-preset"></select></div>
+                        <div class="form-group"><label class="form-label">Meshtastic channel name</label><input class="form-input" id="mesh-channel" maxlength="11" placeholder="LongFast"></div>
+                    </div>
+                    <div id="mesh-custom" hidden style="margin-top: .5rem;">
+                        <div class="form-check-desc" style="margin-bottom: .4rem;">Rest of the world: the frequency, bandwidth (kHz), spreading factor and coding rate (5-8) your local meshes use.</div>
+                        <div class="form-row" data-net="meshtastic"><div class="form-group"><label class="form-label">Meshtastic MHz</label><input class="form-input mc-f"></div><div class="form-group"><label class="form-label">BW</label><input class="form-input mc-bw" style="width:6rem"></div><div class="form-group"><label class="form-label">SF</label><input class="form-input mc-sf" style="width:5rem"></div><div class="form-group"><label class="form-label">CR</label><input class="form-input mc-cr" style="width:5rem"></div></div>
+                        <div class="form-row" data-net="meshcore"><div class="form-group"><label class="form-label">MeshCore MHz</label><input class="form-input mc-f"></div><div class="form-group"><label class="form-label">BW</label><input class="form-input mc-bw" style="width:6rem"></div><div class="form-group"><label class="form-label">SF</label><input class="form-input mc-sf" style="width:5rem"></div><div class="form-group"><label class="form-label">CR</label><input class="form-input mc-cr" style="width:5rem"></div></div>
+                    </div>
+                    <div id="mesh-radios" class="form-check-desc" style="margin-top: .6rem; font-family: var(--font-mono, monospace);"></div>
+                    <div class="form-group" style="margin-top: .75rem;"><label class="form-label">TX key for LoRa boards on TCP</label><input class="form-input" id="mesh-tx-key" maxlength="40" placeholder="unchanged" style="max-width: 20rem;">
+                        <div class="form-check-desc">Only needed when a listener board is reached over Wi-Fi (tcp:). Set the same key on the board with <code>txkey &lt;key&gt;</code> over USB. Over USB no key is needed.</div></div>
+                    <button class="btn" type="button" onclick="saveMeshConfig()">Save</button> <span id="mesh-saved" class="form-check-desc"></span>
                 </div>
             </div>
         </div>
@@ -5849,6 +5888,38 @@ SETTINGS_TEMPLATE = """
             } catch (error) { /* leave fields as-is */ }
         }
 
+        // ---- Mesh config ----
+        function meshFill(d) {
+            var c = d.config || {};
+            document.getElementById('mesh-node-name').value = c.node_name || '';
+            document.getElementById('mesh-short-name').value = c.short_name || '';
+            document.getElementById('mesh-node-id').value = c.node_id_text || '';
+            document.getElementById('mesh-channel').value = c.meshtastic_channel || '';
+            document.getElementById('mesh-region').innerHTML = (d.regions || []).map(function (r) { return '<option value="' + r.id + '"' + (r.id === c.region ? ' selected' : '') + '>' + r.label + '</option>'; }).join('');
+            document.getElementById('mesh-preset').innerHTML = (d.presets || []).map(function (p) { return '<option' + (p === c.meshtastic_preset ? ' selected' : '') + '>' + p + '</option>'; }).join('');
+            document.getElementById('mesh-custom').hidden = c.region !== 'OTHER';
+            ['meshtastic', 'meshcore'].forEach(function (n) { var row = document.querySelector('#mesh-custom [data-net="' + n + '"]'), v = c['custom_' + n] || {};
+                row.querySelector('.mc-f').value = v.freq || ''; row.querySelector('.mc-bw').value = v.bw || ''; row.querySelector('.mc-sf').value = v.sf || ''; row.querySelector('.mc-cr').value = v.cr || ''; });
+            var r = d.radios || {};
+            document.getElementById('mesh-radios').innerHTML = Object.keys(r).map(function (k) { var x = r[k];
+                return k + ': ' + x.freq + ' MHz · BW ' + x.bw + ' kHz · SF' + x.sf + ' · CR 4/' + x.cr + ' · sync 0x' + x.sync.toString(16).toUpperCase(); }).join('<br>') +
+                (c.tx_key_set ? '<br>TX key set' : '');
+        }
+        function loadMeshConfig() { fetch('/api/mesh/config').then(function (r) { return r.json(); }).then(meshFill).catch(function () {}); }
+        document.addEventListener('change', function (e) { if (e.target && e.target.id === 'mesh-region') document.getElementById('mesh-custom').hidden = e.target.value !== 'OTHER'; });
+        function saveMeshConfig() {
+            var body = { node_name: document.getElementById('mesh-node-name').value, short_name: document.getElementById('mesh-short-name').value,
+                meshtastic_channel: document.getElementById('mesh-channel').value, region: document.getElementById('mesh-region').value,
+                meshtastic_preset: document.getElementById('mesh-preset').value };
+            var key = document.getElementById('mesh-tx-key').value; if (key) body.tx_key = key;
+            if (body.region === 'OTHER') ['meshtastic', 'meshcore'].forEach(function (n) { var row = document.querySelector('#mesh-custom [data-net="' + n + '"]');
+                body['custom_' + n] = { freq: row.querySelector('.mc-f').value, bw: row.querySelector('.mc-bw').value, sf: row.querySelector('.mc-sf').value, cr: row.querySelector('.mc-cr').value }; });
+            fetch('/api/mesh/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json(); }).then(function (d) {
+                    document.getElementById('mesh-saved').textContent = d.error ? d.error : 'Saved. LoRa boards on USB get the new settings within 15 seconds.';
+                    if (!d.error) { meshFill(d); document.getElementById('mesh-tx-key').value = ''; } });
+        }
+        loadMeshConfig();
         // ---- Radios (SDR): list, role per radio, sweep levels ----
         function sdrEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
         async function loadSdr() {

@@ -317,6 +317,9 @@ class WebServer:
         self.app.router.add_get("/api/mesh/messages", self.api_mesh_messages)
         self.app.router.add_get("/api/mesh/settings", self.api_get_mesh_settings)
         self.app.router.add_post("/api/mesh/settings", self.api_set_mesh_settings)
+        self.app.router.add_get("/api/mesh/config", self.api_get_mesh_config)
+        self.app.router.add_post("/api/mesh/config", self.api_set_mesh_config)
+        self.app.router.add_post("/api/mesh/send", self.api_mesh_send)
         self.app.router.add_get("/api/esp32-scanner-settings", self.api_get_esp32_scanner_settings)
         self.app.router.add_post("/api/esp32-scanner-settings", self.api_set_esp32_scanner_settings)
         self.app.router.add_get("/api/ears/v1/hello", self.api_ear_hello)
@@ -1794,6 +1797,83 @@ class WebServer:
             return json_response({"status": "ok"})
         except (ValueError, TypeError) as e:
             return json_response({"error": str(e)}, status=400)
+
+    async def api_get_mesh_config(self, request: web.Request) -> web.Response:
+        from .. import meshtx
+        cfg = await db.get_mesh_config()
+        radios = {k: vars(v) for k, v in meshtx.radio_settings(cfg).items()}
+        out = {k: v for k, v in cfg.items() if k != "tx_key"}
+        out["tx_key_set"] = bool(cfg.get("tx_key"))
+        out["node_id_text"] = f"!{int(cfg['node_id']):08x}"
+        return json_response({"config": out, "radios": radios,
+                              "regions": [{"id": k, "label": v} for k, v in (("EU", "Europe (868 MHz)"), ("US", "USA / Canada (915 MHz)"),
+                                                                              ("ANZ", "Australia / New Zealand"), ("OTHER", "Rest of the world: own frequencies"))],
+                              "presets": list(meshtx.MESHTASTIC_PRESETS)})
+
+    async def api_set_mesh_config(self, request: web.Request) -> web.Response:
+        from .. import meshtx
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        cfg = await db.get_mesh_config()
+        if data.get("region") in meshtx.REGIONS:
+            cfg["region"] = data["region"]
+        if data.get("meshtastic_preset") in meshtx.MESHTASTIC_PRESETS:
+            cfg["meshtastic_preset"] = data["meshtastic_preset"]
+        for key, n in (("node_name", 30), ("short_name", 4), ("meshtastic_channel", 11)):
+            if isinstance(data.get(key), str) and data[key].strip():
+                cfg[key] = data[key].strip()[:n]
+        if isinstance(data.get("tx_key"), str):
+            cfg["tx_key"] = data["tx_key"].strip()[:40]
+        for net in ("meshtastic", "meshcore"):
+            c = data.get(f"custom_{net}")
+            if isinstance(c, dict):
+                try:
+                    cfg[f"custom_{net}"] = {"freq": float(c["freq"]), "bw": float(c["bw"]), "sf": int(c["sf"]), "cr": int(c["cr"])}
+                except (KeyError, TypeError, ValueError):
+                    return json_response({"error": f"Fill in frequency, bandwidth, SF and CR for {net}"}, status=400)
+        await db.set_mesh_config(cfg)
+        return await self.api_get_mesh_config(request)
+
+    async def api_mesh_send(self, request: web.Request) -> web.Response:
+        """The only transmit in BlueWatch: a short reply on a public mesh
+        channel (meshtx.py), through the operator's LoRa board or node."""
+        from .. import meshtx
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        network = data.get("network")
+        text = " ".join(str(data.get("text") or "").split())
+        channel = str(data.get("channel") or "").strip()[:30]
+        if network not in (meshlog.NETWORK_MESHTASTIC, meshlog.NETWORK_MESHCORE) or not text:
+            return json_response({"error": "Choose Meshtastic or MeshCore and write a message"}, status=400)
+        if len(text.encode("utf-8")) > meshtx.MAX_TEXT[network]:
+            return json_response({"error": f"At most {meshtx.MAX_TEXT[network]} bytes"}, status=400)
+        if meshlog.MANAGER is None:
+            return json_response({"error": "The mesh log is not running"}, status=503)
+        cfg = await db.get_mesh_config()
+        radio = meshtx.radio_settings(cfg).get(network)
+        ms = meshtx.airtime_ms(len(text) + 40, radio) if radio else 1000
+        if not hasattr(self, "_tx_budget"):
+            self._tx_budget = meshtx.TxBudget(10.0)
+        why = self._tx_budget.check(ms)
+        if why:
+            return json_response({"error": why}, status=429)
+        try:
+            via = await meshlog.MANAGER.send(network, channel, text, cfg)
+        except Exception as e:
+            return json_response({"error": str(e)}, status=502)
+        self._tx_budget.spend(ms)
+        try:
+            await db.add_mesh_message(meshlog.MeshMessage(
+                network=network, channel=channel or ("LongFast" if network == meshlog.NETWORK_MESHTASTIC else "Public"),
+                channel_idx=-1, text=text, sender_id=f"!{int(cfg['node_id']):08x}" if network == meshlog.NETWORK_MESHTASTIC else None,
+                sender_name=(cfg.get("node_name") or "BlueWatch") + " (sent)"))
+        except Exception as e:
+            logger.debug(f"Could not log the sent message: {e}")
+        return json_response({"ok": True, "via": via})
 
     async def crowd_page(self, request: web.Request) -> web.Response:
         return web.Response(text=CROWD_PAGE, content_type="text/html")

@@ -3180,6 +3180,45 @@ async def get_mesh_settings() -> dict:
     }
 
 
+async def get_mesh_config() -> dict:
+    """Config > Mesh: region, Meshtastic preset and channel, this node's
+    name, its Meshtastic node number (made once), and the TCP tx key."""
+    from . import meshtx
+    raw = await get_setting("mesh_config")
+    try:
+        cfg = json.loads(raw) if raw else {}
+    except ValueError:
+        cfg = {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    changed = False
+    if not cfg.get("node_id"):
+        cfg["node_id"] = meshtx.new_node_id()
+        changed = True
+    cfg.setdefault("region", "EU")
+    cfg.setdefault("meshtastic_preset", "LongFast")
+    cfg.setdefault("meshtastic_channel", "LongFast")
+    cfg.setdefault("node_name", "BlueWatch")
+    cfg.setdefault("short_name", "BW")
+    cfg.setdefault("tx_key", "")
+    if changed:
+        await set_setting("mesh_config", json.dumps(cfg))
+    return cfg
+
+
+async def set_mesh_config(cfg: dict) -> dict:
+    await set_setting("mesh_config", json.dumps(cfg))
+    return cfg
+
+
+async def _mesh_radio_commands() -> list[str]:
+    from . import meshtx
+    try:
+        return [s.command() for s in meshtx.radio_settings(await get_mesh_config()).values()]
+    except Exception:
+        return []
+
+
 async def set_mesh_settings(meshtastic: str, meshcore: str, keep_days: int,
                             sniffers: Optional[list] = None, hashtags: Optional[list] = None) -> None:
     sniffers = [str(x).strip()[:200] for x in (sniffers or []) if str(x).strip()][:4]
