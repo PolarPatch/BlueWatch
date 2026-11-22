@@ -148,6 +148,24 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
 
     <div class="card" id="sniffer-card" style="display:none; margin-bottom: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
 
+
+    <div class="chats">
+        <section class="chat" data-chat="meshtastic">
+            <div class="chat-head"><b>Meshtastic</b><select class="chat-chan" id="chan-meshtastic" title="Channel"></select></div>
+            <div class="list chat-log" id="list-meshtastic"><div class="empty">Loading&hellip;</div></div>
+            <form class="chat-send" data-send="meshtastic"><input maxlength="200" placeholder="Reply on Meshtastic as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+            <div class="chat-msg" id="msg-meshtastic"></div>
+        </section>
+        <section class="chat" data-chat="meshcore">
+            <div class="chat-head"><b>MeshCore</b><select class="chat-chan" id="chan-meshcore" title="Channel"></select></div>
+            <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
+            <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+            <div class="chat-msg" id="msg-meshcore"></div>
+        </section>
+    </div>
+    <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
+    <div id="list" hidden></div>
+
     <details class="card settings" id="settings">
         <summary>Node connection</summary>
         <form id="settings-form">
@@ -180,23 +198,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <div class="row"><button class="btn" type="submit">Save</button><span class="msg-saved" id="saved"></span></div>
         </form>
     </details>
-
-    <div class="chats">
-        <section class="chat" data-chat="meshtastic">
-            <div class="chat-head"><b>Meshtastic</b><select class="chat-chan" id="chan-meshtastic" title="Channel"></select></div>
-            <div class="list chat-log" id="list-meshtastic"><div class="empty">Loading&hellip;</div></div>
-            <form class="chat-send" data-send="meshtastic"><input maxlength="200" placeholder="Reply on Meshtastic as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
-            <div class="chat-msg" id="msg-meshtastic"></div>
-        </section>
-        <section class="chat" data-chat="meshcore">
-            <div class="chat-head"><b>MeshCore</b><select class="chat-chan" id="chan-meshcore" title="Channel"></select></div>
-            <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
-            <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
-            <div class="chat-msg" id="msg-meshcore"></div>
-        </section>
-    </div>
-    <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
-    <div id="list" hidden></div>
 
     <div class="about">
         <p>BlueWatch only sends when you press Send: one short reply on a public channel, through your LoRa listener board (bluewatch-lora 0.3+, its own LoRa chip), or else your own Meshtastic or MeshCore node. At most one message every 5 seconds and 10 % airtime per hour. The node name, region and preset are in Config &gt; Mesh. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
