@@ -2266,6 +2266,9 @@ def classify_device(
     mdns_type = classify_mdns(name, service_uuids)
     if mdns_type:
         return mdns_type
+    # A LoRaWAN operator heard by a LoRa sniffer (lorawan.py).
+    if service_uuids and "lorawan-operator" in service_uuids:
+        return TYPE_NETWORK
     wifi_type = classify_wifi(service_uuids)
     if wifi_type:
         return wifi_type

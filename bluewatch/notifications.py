@@ -10,7 +10,7 @@ import aiohttp
 
 from . import advdecode, db
 from .classifier import (
-    TYPE_TRACKER, COMPANY_ID_APPLE, COMPANY_ID_MICROSOFT, COMPANY_ID_SAMSUNG,
+    TYPE_TRACKER, TYPE_DRONE, COMPANY_ID_APPLE, COMPANY_ID_MICROSOFT, COMPANY_ID_SAMSUNG,
     _walk_apple_tlvs, _short_uuid,
 )
 from .config import NTFY_SERVER
@@ -155,6 +155,49 @@ class ApproachWatch:
 # Minimum gap between two notifications of the same noisy kind.
 NOISY_ALERT_COOLDOWN = timedelta(minutes=30)
 
+class DroneSwarmWatch:
+    """Several new drones within a short window (Fieldwatch 1.2.0's swarm
+    warning, without its distance filter: every drone counts)."""
+
+    WINDOW_MINUTES = 10
+    MIN_DRONES = 3
+
+    def __init__(self) -> None:
+        self._new: dict[str, datetime] = {}
+        self.count = 0
+
+    def seen(self, mac: str, now: datetime) -> bool:
+        """Record a newly seen drone; True when the window holds MIN_DRONES."""
+        self._new[mac] = now
+        for m in [m for m, t in self._new.items() if (now - t).total_seconds() > self.WINDOW_MINUTES * 60]:
+            del self._new[m]
+        self.count = len(self._new)
+        return self.count >= self.MIN_DRONES
+
+
+def _drone_message(device: Device) -> str:
+    """Name, address and what the drone says about itself (Remote ID)."""
+    lines = [f"{device.friendly_name or device.vendor or 'Drone'} ({device.mac})"]
+    state = {}
+    for src in (getattr(device, "rf_state", None), getattr(device, "drone_state", None)):
+        if isinstance(src, dict):
+            state.update({k: v for k, v in src.items() if isinstance(v, (str, int, float))})
+    lat, lon = state.get("latitude"), state.get("longitude")
+    if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+        lines.append(f"Position {lat:.5f}, {lon:.5f}")
+    if isinstance(state.get("altitude_m"), (int, float)):
+        lines.append(f"Altitude {state['altitude_m']} m")
+    ol, oo = state.get("operator_latitude"), state.get("operator_longitude")
+    if isinstance(ol, (int, float)) and isinstance(oo, (int, float)):
+        lines.append(f"Pilot {ol:.5f}, {oo:.5f}")
+    for key, label in (("uas_id", "ID"), ("operator_id", "Operator")):
+        if isinstance(state.get(key), str) and state[key]:
+            lines.append(f"{label} {state[key]}")
+    if isinstance(state.get("evidence"), str):
+        lines.append(state["evidence"])
+    return "\n".join(lines)
+
+
 def ntfy_url(settings: Settings) -> str:
     """Where a notification is posted: the server saved in Config > Alerts,
     else BLUEWATCH_NTFY_SERVER, else ntfy.sh, plus the topic."""
@@ -184,6 +227,9 @@ class NotificationManager:
         self._ble_spam_flood_active = False  # true while over threshold, so we alert once per burst, not every sighting
         self._tag_flood = TagFloodWatch()
         self._approach = ApproachWatch()
+        self._drone_swarm = DroneSwarmWatch()
+        self._watch_names_text: Optional[str] = None
+        self._watch_names: list = []
         # Tracker "FOLLOW" alert: MACs already alerted for this run, so a
         # lingering tracker notifies once rather than on every sighting
         # once past threshold. In-memory only -- see class docstring below
@@ -365,6 +411,49 @@ class NotificationManager:
                     message=f"{name} ({device.mac})",
                     priority=5,
                     tags=["warning", "bluetooth"],
+                )
+
+        # Drones: any drone, whatever its signal, at first sighting and again
+        # after an absence; plus one alert when several new ones show up
+        # together (DroneSwarmWatch).
+        if device_type == TYPE_DRONE and self._settings.drone_alert_enabled:
+            should_alert = is_new or (prev_seen is not None and (now - prev_seen).total_seconds() / 60
+                                      >= self._settings.watched_return_minutes)
+            if should_alert and not type_alert_sent:
+                type_alert_sent = True
+                await self._send_notification(
+                    title="⚠ Drone nearby",
+                    message=_drone_message(device),
+                    priority=5,
+                    tags=["warning", "helicopter"],
+                )
+            if is_new and self._drone_swarm.seen(device.mac, now):
+                await self._send_notification(
+                    title="⚠ Several drones",
+                    message=f"{self._drone_swarm.count} new drones in the last "
+                            f"{DroneSwarmWatch.WINDOW_MINUTES} minutes.",
+                    priority=5,
+                    tags=["warning", "helicopter"],
+                    cooldown_key="drone_swarm",
+                )
+
+        # Names the owner watches for, on Bluetooth names and Wi-Fi network
+        # names alike (watchnames.py).
+        if self._settings.watch_names and device.friendly_name:
+            from .watchnames import compile_names, match as watch_match
+            if self._watch_names_text != self._settings.watch_names:
+                self._watch_names_text = self._settings.watch_names
+                self._watch_names = compile_names(self._settings.watch_names)
+            line = watch_match(device.friendly_name, self._watch_names)
+            should_alert = is_new or (prev_seen is not None and (now - prev_seen).total_seconds() / 60
+                                      >= self._settings.watched_return_minutes)
+            if line and should_alert:
+                radio = "Wi-Fi" if device.bt_type == "wifi" else "Bluetooth"
+                await self._send_notification(
+                    title=f"👁 {device.friendly_name}",
+                    message=f"A name you watch for ({line}) on {radio}\n{device.mac}",
+                    priority=4,
+                    tags=["eyes", "bluetooth" if radio == "Bluetooth" else "signal_strength"],
                 )
 
         # BLE advertisement-flood ("spam") detection -- independent of

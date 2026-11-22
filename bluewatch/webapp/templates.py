@@ -4538,6 +4538,24 @@ SETTINGS_TEMPLATE = """
                 </div>
 
                 <div class="panel">
+                    <div class="panel-header">Drones and Names</div>
+                    <div class="panel-body">
+                        <label class="form-check" style="margin-top: 0;">
+                            <input type="checkbox" id="drone_alert_enabled">
+                            <div>
+                                <div class="form-check-label">Drone Nearby</div>
+                                <div class="form-check-desc">Alert at once when any drone is heard, whatever the signal: Remote ID over Bluetooth or Wi-Fi, DJI DroneID, drone makers' address blocks, RC links. One more alert when three or more new drones show up within 10 minutes.</div>
+                            </div>
+                        </label>
+                        <div class="form-group" style="margin: 0.75rem 0 0;">
+                            <label class="form-label">Names to Watch For</label>
+                            <textarea class="form-input" id="watch_names" rows="3" placeholder="One name per line, e.g. veh* or MyCar" style="max-width: 420px;"></textarea>
+                            <div class="form-check-desc">Alert when a Bluetooth device or a Wi-Fi network (needs Wi-Fi ears) uses one of these names. Plain text matches the start of the name; * and ? match a whole name. Case is ignored. At least 2 letters or digits.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel">
                     <div class="panel-header">Wi-Fi Alerts</div>
                     <div class="panel-body">
                         <div class="form-group" style="margin-top: 0;">
@@ -5134,6 +5152,8 @@ SETTINGS_TEMPLATE = """
                 document.getElementById('tracker_follow_min_minutes').value = data.tracker_follow_min_minutes || 20;
                 document.getElementById('tracker_follow_max_gap_minutes').value = data.tracker_follow_max_gap_minutes || 20;
                 document.getElementById('trusted_ssids').value = data.trusted_ssids || '';
+                document.getElementById('drone_alert_enabled').checked = data.drone_alert_enabled !== false;
+                document.getElementById('watch_names').value = data.watch_names || '';
                 document.getElementById('trusted_learn_days').value = (data.trusted_learn_days ?? 3);
                 document.getElementById('rf_jam_alert_enabled').checked = data.rf_jam_alert_enabled !== false;
                 document.getElementById('rf_jam_threshold_db').value = data.rf_jam_threshold_db || 10;
@@ -5240,6 +5260,8 @@ SETTINGS_TEMPLATE = """
                 tracker_follow_min_minutes: parseInt(document.getElementById('tracker_follow_min_minutes').value) || 20,
                 tracker_follow_max_gap_minutes: parseInt(document.getElementById('tracker_follow_max_gap_minutes').value) || 20,
                 trusted_ssids: document.getElementById('trusted_ssids').value,
+                drone_alert_enabled: document.getElementById('drone_alert_enabled').checked,
+                watch_names: document.getElementById('watch_names').value,
                 trusted_learn_days: (() => { const v = parseInt(document.getElementById('trusted_learn_days').value); return isNaN(v) ? 3 : v; })(),
                 rf_jam_alert_enabled: document.getElementById('rf_jam_alert_enabled').checked,
                 rf_jam_threshold_db: parseInt(document.getElementById('rf_jam_threshold_db').value) || 10,

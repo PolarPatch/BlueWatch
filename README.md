@@ -131,6 +131,8 @@ BlueWatch is a Bluetooth scanner that:
 - Notify when watched devices return
 - Notify when watched devices leave
 - Possible RF jamming on 433/868 MHz (with an RTL-SDR)
+- Any drone, whatever its signal (Remote ID over Bluetooth or Wi-Fi, DJI DroneID, drone makers' address blocks, RC links), with its position and pilot position when it sends them, and one more alert when three or more new drones show up within 10 minutes
+- Names you watch for, on Bluetooth names and Wi-Fi network names (Config > Alerts > Drones and Names): plain text matches the start of a name, `*` and `?` a whole name
 - Configurable thresholds for arrival/departure
 
 ### Operations
@@ -521,6 +523,19 @@ the network.
 No adapter yet? `--wifi-pcap capture.pcap` replays a radiotap capture (for
 example from `tcpdump -i wlan1mon -w capture.pcap`) through the same
 recognition.
+
+## LoRaWAN Operators
+
+With the bluewatch-lora listener firmware (Heltec V3, separate project,
+receive only) set to `preset lorawan` or `hop all`, BlueWatch names the
+LoRaWAN networks around you: every LoRaWAN data frame starts with the
+device address in the clear, and the front of that address belongs to one
+operator in the LoRa Alliance's NetID allocation table ("The Things
+Network", "Netmore", "Lyse" and about 170 more). Each operator becomes one
+device (type Network, radio "lora") with how many of its devices were heard
+in the last hour. The payload is encrypted and never touched; join frames
+and private NetIDs are skipped. The listener hears EU868 channel 1 at SF7,
+so it catches a share of the traffic, not all of it.
 
 ## Data Storage
 

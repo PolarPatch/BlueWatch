@@ -577,6 +577,7 @@ class WifiWatch:
     TWIN_WINDOW = 300.0        # an open and a protected copy within this long
 
     def __init__(self, trusted: Optional["TrustedNetworks"] = None) -> None:
+        self.watch_names: list = []   # watchnames.compile_names(), set by the daemon
         self.trusted = trusted
         self._deauth: dict[str, deque[float]] = {}
         self._ssids: dict[str, dict[str, tuple[str, float]]] = {}  # ssid -> bssid -> (security, when)
@@ -924,6 +925,12 @@ class WifiWatch:
                         tags.append(tag)
                         evidence.append(label + " SSID")
                         break
+        if self.watch_names and f.ssid:
+            from .watchnames import match as _watch_match
+            line = _watch_match(f.ssid, self.watch_names)
+            if line:
+                tags.append("watch-name")
+                evidence.append(f"name you watch for ({line})")
         oui = bssid[:8]
         if oui in OUI_TAGS:
             tag, label = OUI_TAGS[oui]

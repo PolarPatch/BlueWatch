@@ -311,7 +311,7 @@ class BlueWatchDaemon:
 
         pruner = asyncio.create_task(prune())
         try:
-            await meshlog.MeshLogManager(targets, db.add_mesh_message).run(lambda: self.running)
+            await meshlog.MeshLogManager(targets, db.add_mesh_message, self._store_lorawan_hit).run(lambda: self.running)
         finally:
             pruner.cancel()
 
@@ -378,6 +378,11 @@ class BlueWatchDaemon:
                     if time.monotonic() - last_trusted_sync >= 60:
                         last_trusted_sync = time.monotonic()
                         await self._sync_trusted_networks(trusted)
+                        try:
+                            from .watchnames import compile_names
+                            watch.watch_names = compile_names((await db.get_settings()).watch_names)
+                        except Exception as e:
+                            logger.debug(f"Wi-Fi: watch names: {e}")
                     hit, event = watch.feed(frame, ts)
                     if hit is not None:
                         pending[hit.mac] = hit
@@ -425,6 +430,21 @@ class BlueWatchDaemon:
                 trusted.dirty = False
         except Exception as e:
             logger.debug(f"Trusted networks sync failed: {e}")
+
+    async def _store_lorawan_hit(self, hit) -> None:
+        """A LoRaWAN operator heard by a LoRa sniffer (lorawan.py): one device
+        per operator, keyed by its NetID, radio "lora"."""
+        from . import lorawan
+        db_device, is_new = await db.upsert_device(
+            mac=hit.key, vendor=hit.state.get("operator"), friendly_name=hit.name, rssi=hit.rssi,
+            service_uuids=[lorawan.TAG], bt_type="lora", rf_state=hit.state,
+        )
+        if self._web_server is not None:
+            try:
+                await self._web_server.broadcast_sighting(_device_to_json(db_device))
+            except Exception as e:
+                logger.debug(f"Live-event broadcast failed: {e}")
+        await self._notifications.on_device_seen(db_device, is_new)
 
     async def _store_wifi_hits(self, hits: dict) -> None:
         for hit in hits.values():
@@ -558,7 +578,10 @@ class BlueWatchDaemon:
         while self.running:
             try:
                 settings = await db.get_settings()
-                await db.record_type_alerts(settings.type_alert_types, settings.watched_return_minutes)
+                types = tuple(settings.type_alert_types)
+                if settings.drone_alert_enabled and "drone" not in types:
+                    types += ("drone",)
+                await db.record_type_alerts(types, settings.watched_return_minutes)
                 ticks += 1
                 if ticks % 720 == 0:  # about hourly
                     await db.cleanup_type_alerts()

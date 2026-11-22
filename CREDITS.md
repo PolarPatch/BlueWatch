@@ -503,3 +503,15 @@ copied.
   HomePod from Apple's "Hey Siri" message
   ([furiousMAC/continuity](https://github.com/furiousMAC/continuity)); and
   Meta's `0x058E` being Quest headsets rather than glasses.
+
+## LoRaWAN operators, drone and name alerts (2026-11-22)
+
+- [LoRa Alliance NetID allocations](https://lora-alliance.org/lorawan-coverage/)
+  release R119 (July 2026): the operator and DevAddr block of every assigned
+  NetID, in `bluewatch/data/lorawan_netids.csv`.
+- [skizzophrenic/SquachWatch-CYD](https://github.com/skizzophrenic/SquachWatch-CYD)
+  v1.50 (ideas only, no code): naming the LoRaWAN operator from the DevAddr,
+  one detection per operator, and the "MY ALERTS" list of names to watch for.
+- [OffGridPete/Fieldwatch](https://github.com/OffGridPete/Fieldwatch) 1.2.0
+  (MIT, idea): the drone swarm warning. BlueWatch alerts on every drone
+  without a distance filter.

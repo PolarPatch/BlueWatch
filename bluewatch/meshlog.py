@@ -270,6 +270,8 @@ class SnifferSource:
         self.kind, self.where, self.port, self.queue = kind, where, port, queue
         self.mt = lorasniff.MeshtasticDecoder()
         self.mc = lorasniff.MeshCoreDecoder(hashtags)
+        from . import lorawan
+        self.lorawan = lorawan.OperatorWatch()
         self.net: Optional[str] = None
         self.freq: Optional[float] = None
         self.packets = 0
@@ -345,6 +347,15 @@ class SnifferSource:
         net = msg.get("net") or self.net
         rssi, snr = msg.get("rssi"), msg.get("snr")
         out = None
+        if net == "lorawan":
+            # LoRaWAN operators (lorawan.py): queued like a message, stored as a device.
+            out = self.lorawan.feed(data, rssi)
+            if out is not None:
+                try:
+                    self.queue.put_nowait(out)
+                except asyncio.QueueFull:
+                    pass
+            return
         if net != NETWORK_MESHCORE:
             out = self.mt.decode(data, rssi, snr)
         if out is None and net != NETWORK_MESHTASTIC:
@@ -388,9 +399,11 @@ class MeshLogManager:
     heard by a node and a sniffer is stored once."""
 
     def __init__(self, get_targets: Callable[[], Awaitable[dict]],
-                 store: Callable[[MeshMessage], Awaitable[None]]):
+                 store: Callable[[MeshMessage], Awaitable[None]],
+                 on_lorawan: Optional[Callable[[object], Awaitable[None]]] = None):
         self._get_targets = get_targets
         self._store = store
+        self._on_lorawan = on_lorawan
         self._queue: asyncio.Queue = asyncio.Queue(maxsize=1000)
         self._sources: dict[str, object] = {}
         self._targets: dict[str, str] = {}
@@ -468,6 +481,13 @@ class MeshLogManager:
     async def _drain(self) -> None:
         while True:
             msg = await self._queue.get()
+            if not isinstance(msg, MeshMessage):
+                if self._on_lorawan is not None:
+                    try:
+                        await self._on_lorawan(msg)
+                    except Exception as e:
+                        logger.warning(f"Mesh log: could not store LoRaWAN operator: {e}")
+                continue
             if self._duplicate(msg):
                 continue
             try:

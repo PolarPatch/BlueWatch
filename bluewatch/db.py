@@ -153,6 +153,14 @@ class Settings:
     # or lingers far longer than a passerby would, distinct from (and
     # rarer than) the generic type_alert_types immediate alert above.
     tracker_follow_alert_enabled: bool = True
+    # Any drone (Remote ID over Bluetooth or Wi-Fi, DJI DroneID, drone address
+    # blocks, RC links) alerts at once, whatever the signal, plus one alert
+    # when several new drones show up together (Fieldwatch 1.2.0 idea).
+    drone_alert_enabled: bool = True
+    # Names to watch for, one per line, on Bluetooth names and Wi-Fi network
+    # names. Plain text is a prefix; * and ? make a whole-name pattern. Case
+    # is ignored. (SquachWatch-CYD's "MY ALERTS" idea.)
+    watch_names: str = ""
     tracker_follow_min_sightings: int = 30
     tracker_follow_min_minutes: int = 20  # first_seen..last_seen span required
     tracker_follow_max_gap_minutes: int = 20  # a longer gap starts the span over
@@ -2428,6 +2436,8 @@ async def get_settings() -> Settings:
         ble_spam_threshold=int(settings_dict.get("ble_spam_threshold", "40")),
         ble_spam_window_seconds=int(settings_dict.get("ble_spam_window_seconds", "15")),
         tracker_follow_alert_enabled=settings_dict.get("tracker_follow_alert_enabled", "1") == "1",
+        drone_alert_enabled=settings_dict.get("drone_alert_enabled", "1") == "1",
+        watch_names=settings_dict.get("watch_names", "") or "",
         tracker_follow_min_sightings=int(settings_dict.get("tracker_follow_min_sightings", "30")),
         tracker_follow_min_minutes=int(settings_dict.get("tracker_follow_min_minutes", "20")),
         tracker_follow_max_gap_minutes=int(settings_dict.get("tracker_follow_max_gap_minutes", "20")),
@@ -2483,6 +2493,8 @@ async def update_settings(settings: Settings) -> None:
             ("ble_spam_threshold", str(settings.ble_spam_threshold)),
             ("ble_spam_window_seconds", str(settings.ble_spam_window_seconds)),
             ("tracker_follow_alert_enabled", "1" if settings.tracker_follow_alert_enabled else "0"),
+            ("drone_alert_enabled", "1" if settings.drone_alert_enabled else "0"),
+            ("watch_names", settings.watch_names or ""),
             ("tracker_follow_min_sightings", str(settings.tracker_follow_min_sightings)),
             ("tracker_follow_min_minutes", str(settings.tracker_follow_min_minutes)),
             ("tracker_follow_max_gap_minutes", str(settings.tracker_follow_max_gap_minutes)),
