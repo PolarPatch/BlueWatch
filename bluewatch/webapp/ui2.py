@@ -403,6 +403,11 @@ html[data-ui="2"][data-theme="contrast-dark"] .ui2-bar .brand-text { color: #4f8
 html[data-ui="2"][data-theme="contrast-dark"] .device-table .type-badge,
 html[data-ui="2"][data-theme="contrast-dark"] .device-table td.group-name span {
   background: none !important; border: 0 !important; box-shadow: none !important; color: #fff !important; padding: 0 !important; font-weight: 400 !important; }
+/* B/W: hovered row inverted, white bar with black text */
+html[data-ui="2"][data-theme="contrast-dark"] .device-table tbody tr:hover,
+html[data-ui="2"][data-theme="contrast-dark"] .device-table tbody tr:hover td { background: #fff !important; }
+html[data-ui="2"][data-theme="contrast-dark"] .device-table tbody tr:hover td,
+html[data-ui="2"][data-theme="contrast-dark"] .device-table tbody tr:hover td * { color: #000 !important; }
 """
 
 UI2_JS = r"""
