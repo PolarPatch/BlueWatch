@@ -60,8 +60,10 @@ def hero(title: str, kana: str = "", right: str = "", tools: str = "") -> str:
     t = _html.escape(title)
     return (
         '<section class="ui2-hero">'
-        '<div class="hero-title">'
-        + (f'<div class="config-kana">{_html.escape(kana)}</div>' if kana else "")
+        # The kana sits on its own line above the whole row, so the title,
+        # intro and control box below all start at the same height.
+        + (f'<div class="config-kana ui2-kana">{_html.escape(kana)}</div>' if kana else "")
+        + '<div class="hero-title">'
         + f'<h1 class="mark" data-t="{t}">{t}<i aria-hidden="true"></i></h1>'
         '</div>'
         f'<div class="ui2-hero-right">{right}</div>'
@@ -229,7 +231,10 @@ html[data-ui="2"] .ui2-toolbox .radar-head { margin: 0; justify-content: flex-st
 html[data-ui="2"] .ui2-toolbox .controls { margin: 0; }
 html[data-ui="2"] .page > .head:has(> div:only-child) { display: none; }  /* nothing left once title and controls moved up */
 html[data-ui="2"] .ui2-hero-tools:empty { display: none; }
-html[data-ui="2"] .ui2-hero { align-items: center; }
+html[data-ui="2"] .ui2-hero { align-items: flex-start; row-gap: .5rem; }
+html[data-ui="2"] .ui2-kana { flex: 0 0 100%; margin: 0; }
+html[data-ui="2"] .ui2-hero-right { align-self: center; }
+html[data-ui="2"] .ui2-hero-tools { padding-bottom: 0; align-self: flex-start; margin-top: .4rem; }  /* top edge level with the title letters */
 html[data-ui="2"] body.radar-fullscreen .ui2-hero, html[data-ui="2"] body.radar-fullscreen .ui2-bar { display: none !important; }
 /* pages whose own title + note moved into the hero */
 html[data-ui="2"] .page > .head > div:first-child { display: none; }
