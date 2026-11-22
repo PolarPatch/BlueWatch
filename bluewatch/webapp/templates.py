@@ -3795,15 +3795,6 @@ HTML_TEMPLATE = """
                     '<text class="medlbl" x="5" y="' + (Number(my) - 4) + '">MEDIAN ' + Math.round(st.median) + '</text>';
             }
             svg += '<path class="ln" d="' + d + '"/>';
-            // diamonds on the peaks that stand out above the median
-            const minRise = 3;
-            for (let i = 1; i < samples.length - 1; i++) {
-                const v = samples[i][1];
-                if (v > samples[i - 1][1] && v >= samples[i + 1][1] && st.median != null && v >= st.median + minRise) {
-                    const cx = Number(x(samples[i][0])), cy = Number(y(v)) - 6;
-                    svg += '<path class="pk" d="M' + cx + ' ' + (cy - 4) + ' L' + (cx + 4) + ' ' + cy + ' L' + cx + ' ' + (cy + 4) + ' L' + (cx - 4) + ' ' + cy + ' Z"/>';
-                }
-            }
             const vy = Math.max(12, Math.min(H - 12, Number(y(last[1]))));
             svg += '<rect class="valbox" x="' + (W - padR + 4) + '" y="' + (vy - 11) + '" width="' + (padR - 8) + '" height="22" rx="2"/>' +
                 '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(last[1]) + '</text>';
@@ -10165,15 +10156,6 @@ LIVE_TEMPLATE = """
                     '<text class="medlbl" x="5" y="' + (Number(my) - 4) + '">MEDIAN ' + Math.round(st.median) + '</text>';
             }
             svg += '<path class="ln" d="' + d + '"/>';
-            // diamonds on the peaks that stand out above the median
-            const minRise = 3;
-            for (let i = 1; i < samples.length - 1; i++) {
-                const v = samples[i][1];
-                if (v > samples[i - 1][1] && v >= samples[i + 1][1] && st.median != null && v >= st.median + minRise) {
-                    const cx = Number(x(samples[i][0])), cy = Number(y(v)) - 6;
-                    svg += '<path class="pk" d="M' + cx + ' ' + (cy - 4) + ' L' + (cx + 4) + ' ' + cy + ' L' + cx + ' ' + (cy + 4) + ' L' + (cx - 4) + ' ' + cy + ' Z"/>';
-                }
-            }
             const vy = Math.max(12, Math.min(H - 12, Number(y(last[1]))));
             svg += '<rect class="valbox" x="' + (W - padR + 4) + '" y="' + (vy - 11) + '" width="' + (padR - 8) + '" height="22" rx="2"/>' +
                 '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(last[1]) + '</text>';
