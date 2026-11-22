@@ -657,14 +657,20 @@ class BlueWatchDaemon:
         if os.environ.get("BLUEWATCH_RTL433", "1") == "0":
             logger.info("Sub-GHz (rtl_433) discovery disabled by BLUEWATCH_RTL433=0")
             return
-        scanner: Optional[Rtl433Scanner] = None
-        running_plan = None
+        from . import sdr
+        # One rtl_433 per SDR with an rtl_433 role, one hackrf_sweep per HackRF
+        # on "sweep" (sdr.py). Keyed by the SDR's key; "default" when no SDR
+        # can be listed (not Linux), which keeps the old single-dongle setup.
+        scanners: dict[str, tuple[tuple, Rtl433Scanner]] = {}
+        sweeps: dict[str, "sdr.SweepRunner"] = {}
+        retry_at: dict[str, float] = {}
         try:
             rfband.BAND.load_history(
                 await db.get_rf_band_history(datetime.now() - timedelta(hours=rfband.HISTORY_HOURS)), datetime.now())
         except Exception as e:
             logger.debug(f"Band monitor history not loaded: {e}")
         last_band_settings = 0.0
+        last_plan = 0.0
         while self.running:
             if time.monotonic() - last_band_settings >= 60:
                 last_band_settings = time.monotonic()
@@ -672,62 +678,124 @@ class BlueWatchDaemon:
                     settings = await db.get_settings()
                     rfband.BAND.threshold_db = settings.rf_jam_threshold_db
                     rfband.BAND.min_minutes = settings.rf_jam_minutes
+                    for runner in sweeps.values():
+                        runner.monitor.threshold_db = settings.rf_jam_threshold_db
+                        runner.monitor.min_seconds = settings.rf_jam_minutes * 60
                 except Exception as e:
                     logger.debug(f"Band monitor settings: {e}")
-            try:
-                enabled, frequencies = await db.get_rtl433_settings()
-                meters = await db.get_rtl433_meters()
-            except Exception as e:
-                logger.warning(f"Could not read rtl_433 settings: {e}")
-                enabled, frequencies, meters = True, None, "off"
-
-            if not enabled and scanner is not None:
-                await scanner.stop()
-                scanner = None
-                running_plan = None
-            elif enabled and (scanner is None or (frequencies, meters) != running_plan):
-                if scanner is not None:
-                    await scanner.stop()
+            if time.monotonic() - last_plan >= 30:
+                last_plan = time.monotonic()
+                try:
+                    enabled, frequencies = await db.get_rtl433_settings()
+                    meters = await db.get_rtl433_meters()
+                    roles = sdr.load_roles(await db.get_setting("sdr_roles"))
+                except Exception as e:
+                    logger.warning(f"Could not read rtl_433 settings: {e}")
+                    enabled, frequencies, meters, roles = True, None, "off", {}
                 freq_list = [f.strip() for f in frequencies.split(",") if f.strip()] if frequencies else None
-                scanner = Rtl433Scanner()
-                if await scanner.start(frequencies=freq_list, meters=meters):
-                    running_plan = (frequencies, meters)
+                devices = sdr.discover()
+                wanted_rtl: dict[str, tuple] = {}
+                wanted_sweep: dict[str, "sdr.SdrDevice"] = {}
+                if not devices:
+                    if enabled:
+                        wanted_rtl["default"] = (None, tuple(freq_list or ()), meters, True)
                 else:
-                    scanner = None  # no dongle/binary -- try again next check
+                    band_taken = False
+                    for dev, role in sdr.plan(devices, roles):
+                        sdr.STATUS[dev.key] = {**dev.as_dict(), "role": role, **{k: v for k, v in sdr.STATUS.get(dev.key, {}).items() if k in ("state", "error")}}
+                        if role == "rtl433" and enabled:
+                            wanted_rtl[dev.key] = (dev.rtl433_device_arg(), tuple(freq_list or ()), meters, not band_taken)
+                            band_taken = True
+                        elif role == "rtl433-868":
+                            wanted_rtl[dev.key] = (dev.rtl433_device_arg(), tuple(sdr.FREQS_868), "off", not band_taken)
+                            band_taken = True
+                        elif role == "sweep" and dev.kind == "hackrf":
+                            wanted_sweep[dev.key] = dev
+                        else:
+                            sdr.STATUS[dev.key]["state"] = "off"
+                    for key in [k for k in sdr.STATUS if k not in {d.key for d in devices}]:
+                        del sdr.STATUS[key]
+                for key in [k for k in scanners if scanners[k][0] != wanted_rtl.get(k)]:
+                    await scanners.pop(key)[1].stop()
+                for key in [k for k in sweeps if k not in wanted_sweep or not sweeps[k].alive]:
+                    await sweeps.pop(key).stop()
+                for key, conf in wanted_rtl.items():
+                    if key in scanners or time.monotonic() < retry_at.get(key, 0):
+                        continue
+                    dev_arg, freqs, mtr, band = conf
+                    scanner = Rtl433Scanner(device_arg=dev_arg, band_monitor=band, name="" if key == "default" else key)
+                    if await scanner.start(frequencies=list(freqs) or None, meters=mtr):
+                        scanners[key] = (conf, scanner)
+                        sdr.STATUS.setdefault(key, {}).update(state="running", error=None)
+                    else:
+                        retry_at[key] = time.monotonic() + 120
+                        sdr.STATUS.setdefault(key, {}).update(state="not started", error="rtl_433 could not open the radio")
+                for key, dev in wanted_sweep.items():
+                    if key in sweeps or time.monotonic() < retry_at.get(key, 0):
+                        continue
+                    runner = sdr.SweepRunner(dev)
+                    if await runner.start():
+                        sweeps[key] = runner
+                        sdr.STATUS.setdefault(key, {}).update(state="running", error=None)
+                    else:
+                        retry_at[key] = time.monotonic() + 300
+                        sdr.STATUS.setdefault(key, {}).update(state="not started", error=runner.error)
+                sdr.SWEEPS.clear()
+                sdr.SWEEPS.update(sweeps)
 
-            if scanner is not None:
+            for key, (_, scanner) in list(scanners.items()):
                 try:
                     for device in await scanner.scan():
-                        livesignal.LIVE.note(device.key, device.rssi, "rf")
-                        try:
-                            await db.log_rf_event(
-                                model=device.model,
-                                device_key=device.key,
-                                rssi=device.rssi,
-                                raw=device.raw,
-                            )
-                        except Exception as e:
-                            logger.debug(f"rf_log insert failed: {e}")
-                        rf_state = {k: v for k, v in device.raw.items() if k not in self._RTL433_METADATA_KEYS} or None
-                        db_device, is_new = await db.upsert_device(
-                            mac=device.key,
-                            friendly_name=device.label,
-                            rssi=int(device.rssi) if device.rssi is not None else None,
-                            bt_type="rf",
-                            rf_state=rf_state,
-                        )
-                        if self._web_server is not None:
-                            try:
-                                await self._web_server.broadcast_sighting(_device_to_json(db_device))
-                            except Exception as e:
-                                logger.debug(f"Live-event broadcast failed: {e}")
-                        await self._notifications.on_device_seen(db_device, is_new)
+                        await self._store_rtl433_device(device)
                 except Exception as e:
-                    logger.error(f"rtl_433 ingest error: {e}")
+                    logger.error(f"rtl_433 ingest error ({key}): {e}")
+            for key, runner in list(sweeps.items()):
+                await self._handle_sweep(key, runner)
             await self._store_band_monitor()
-            await asyncio.sleep(self._RTL433_INTERVAL if scanner else 30)
-        if scanner is not None:
+            await asyncio.sleep(self._RTL433_INTERVAL if (scanners or sweeps) else 30)
+        for _, scanner in scanners.values():
             await scanner.stop()
+        for runner in sweeps.values():
+            await runner.stop()
+
+    async def _store_rtl433_device(self, device) -> None:
+        livesignal.LIVE.note(device.key, device.rssi, "rf")
+        try:
+            await db.log_rf_event(model=device.model, device_key=device.key, rssi=device.rssi, raw=device.raw)
+        except Exception as e:
+            logger.debug(f"rf_log insert failed: {e}")
+        rf_state = {k: v for k, v in device.raw.items() if k not in self._RTL433_METADATA_KEYS} or None
+        db_device, is_new = await db.upsert_device(
+            mac=device.key,
+            friendly_name=device.label,
+            rssi=int(device.rssi) if device.rssi is not None else None,
+            bt_type="rf",
+            rf_state=rf_state,
+        )
+        if self._web_server is not None:
+            try:
+                await self._web_server.broadcast_sighting(_device_to_json(db_device))
+            except Exception as e:
+                logger.debug(f"Live-event broadcast failed: {e}")
+        await self._notifications.on_device_seen(db_device, is_new)
+
+    async def _handle_sweep(self, key: str, runner) -> None:
+        """HackRF sweep results: jamming per band, and wide 5.8 GHz carriers
+        that look like analog FPV drone video (stored as a drone, so the
+        drone warning opens)."""
+        for event in runner.monitor.take_events():
+            logger.warning(f"Sweep {key}: {event['label']} floor {event['delta']:+.1f} dB over usual")
+            await self._notifications.on_rf_jam({"freq": event["label"], "delta": event["delta"],
+                                                 "started": datetime.now() - timedelta(seconds=runner.monitor.min_seconds)})
+        for hit in runner.monitor.take_fpv()[-1:]:
+            ch = int(round(hit["center_mhz"] / 5)) * 5
+            db_device, is_new = await db.upsert_device(
+                mac=f"sdr:fpv:{ch}", friendly_name=f"Analog FPV video {ch} MHz", rssi=None,
+                service_uuids=["wifi-sig:fpv-video"], bt_type="sdr",
+                rf_state={"evidence": f"wide carrier ({hit['width_mhz']} MHz) on 5.8 GHz, HackRF sweep",
+                          "center_mhz": hit["center_mhz"], "width_mhz": hit["width_mhz"]},
+            )
+            await self._notifications.on_device_seen(db_device, is_new)
 
     async def _store_band_monitor(self) -> None:
         """Store finished band-monitor buckets and jamming periods, and

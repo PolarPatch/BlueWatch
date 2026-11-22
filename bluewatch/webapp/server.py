@@ -260,6 +260,8 @@ class WebServer:
         self.app.router.add_get("/api/watch-names", self.api_get_watch_names)
         self.app.router.add_post("/api/watch-names", self.api_set_watch_names)
         self.app.router.add_get("/api/lora-feed", self.api_lora_feed)
+        self.app.router.add_get("/api/sdr", self.api_sdr)
+        self.app.router.add_post("/api/sdr/roles", self.api_sdr_roles)
         self.app.router.add_post("/api/priority/alerts/dismiss-all", self.api_dismiss_all_alerts)
         self.app.router.add_post("/api/priority/alerts/{alert_id}/dismiss", self.api_dismiss_alert)
         self.app.router.add_get("/api/device/{mac}/dwell", self.api_device_dwell)
@@ -1436,6 +1438,31 @@ class WebServer:
         rows = await db.get_mesh_messages(None, None, None, 25)
         operators = await db.get_lorawan_operators(15)
         return json_response({"messages": rows, "lorawan": operators, "status": dict(meshlog.STATUS)})
+
+    async def api_sdr(self, request: web.Request) -> web.Response:
+        """Plugged-in SDRs, the job each one has, and the HackRF sweep's
+        band levels."""
+        from .. import sdr
+        devices = [dict(v) for v in sdr.STATUS.values()]
+        sweep = {k: r.monitor.snapshot() for k, r in sdr.SWEEPS.items()}
+        return json_response({"devices": devices, "sweep": sweep,
+                              "roles": [{"role": r, "label": sdr.ROLE_LABELS[r]} for r in sdr.ROLES]})
+
+    async def api_sdr_roles(self, request: web.Request) -> web.Response:
+        from .. import sdr
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        roles = sdr.load_roles(await db.get_setting("sdr_roles"))
+        for key, role in (data or {}).items():
+            if isinstance(key, str) and role in sdr.ROLES and len(key) < 80:
+                roles[key] = role
+        await db.set_setting("sdr_roles", json.dumps(roles))
+        for key, role in roles.items():
+            if key in sdr.STATUS:
+                sdr.STATUS[key]["role"] = role
+        return json_response({"ok": True, "roles": roles, "note": "Applied within 30 seconds."})
 
     async def api_dismiss_alert(self, request: web.Request) -> web.Response:
         try:

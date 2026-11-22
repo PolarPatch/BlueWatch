@@ -4743,3 +4743,11 @@ async def get_lorawan_operators(limit: int = 30) -> list[dict]:
         except ValueError:
             r["rf_state"] = {}
     return rows
+
+
+async def get_setting(key: str) -> Optional[str]:
+    """One raw value from the settings table, or None."""
+    async with _connect() as db:
+        async with db.execute("SELECT value FROM settings WHERE key = ?", (key,)) as cursor:
+            row = await cursor.fetchone()
+    return row[0] if row else None

@@ -4370,7 +4370,7 @@ SETTINGS_TEMPLATE = """
             <a href="#fastpair" data-tab="fastpair" onclick="switchTab('fastpair')">Fast Pair</a>
             <a href="#esp32" data-tab="esp32" onclick="switchTab('esp32')">ESP32 Scanner</a>
             <a href="#ears" data-tab="ears" onclick="switchTab('ears')">Ears</a>
-            <a href="#rtl433" data-tab="rtl433" onclick="switchTab('rtl433')">RTL-SDR</a>
+            <a href="#rtl433" data-tab="rtl433" onclick="switchTab('rtl433')">Radios (SDR)</a>
             <a href="#display" data-tab="display" onclick="switchTab('display')">Display</a>
             <a href="#export" data-tab="export" onclick="switchTab('export')">Export</a>
             <a href="#about" data-tab="about" onclick="switchTab('about')">About</a>
@@ -4869,7 +4869,17 @@ SETTINGS_TEMPLATE = """
         <div class="config-tab" id="tab-rtl433">
             <div class="page-header">
                 <div class="page-title">System Configuration</div>
-                <h1 class="page-heading">RTL-SDR</h1>
+                <h1 class="page-heading">Radios (SDR)</h1>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">Radios and their jobs</div>
+                <div class="panel-body">
+                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem;">Every RTL-SDR and HackRF plugged into this host, and what each one does. Several can run at once, each with its own job. Receive only: BlueWatch starts only receiving tools for these radios (rtl_433, hackrf_sweep) and never the HackRF's transmit tool. A HackRF needs the <code>hackrf</code> package (and <code>soapysdr-module-hackrf</code> for the rtl_433 jobs).</p>
+                    <div id="sdr-list" style="font-size: 0.8rem;">Looking for radios…</div>
+                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.5rem;">Changes apply within 30 seconds. <b>rtl_433</b> uses the frequencies below; <b>rtl_433 on 868 MHz</b> parks a second radio there so neither has to hop; <b>Wideband sweep</b> (HackRF) watches 433, 868, 1090 MHz, GPS, 2.4 and 5.8 GHz for jamming, and wide 5.8 GHz carriers that look like analog FPV drone video (these open the drone warning).</p>
+                    <div id="sdr-sweep" style="margin-top: 0.75rem;"></div>
+                </div>
             </div>
 
             <div class="panel">
@@ -5838,6 +5848,41 @@ SETTINGS_TEMPLATE = """
                 document.getElementById('rtl433-meters').value = data.meters || 'off';
             } catch (error) { /* leave fields as-is */ }
         }
+
+        // ---- Radios (SDR): list, role per radio, sweep levels ----
+        function sdrEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+        async function loadSdr() {
+            var box = document.getElementById('sdr-list'), sw = document.getElementById('sdr-sweep');
+            if (!box) return;
+            try {
+                var d = await (await fetch('/api/sdr')).json();
+                if (!d.devices.length) {
+                    box.innerHTML = '<div style="color: var(--text-muted);">No RTL-SDR or HackRF found on USB. With a single RTL-SDR in a container, rtl_433 still runs with the settings below.</div>';
+                } else {
+                    box.innerHTML = '<table class="device-table" style="width:100%"><thead><tr><th>Radio</th><th>Serial</th><th>Job</th><th>State</th></tr></thead><tbody>' +
+                        d.devices.map(function (x) {
+                            var opts = d.roles.filter(function (r) { return r.role !== 'sweep' || x.kind === 'hackrf'; })
+                                .map(function (r) { return '<option value="' + r.role + '"' + (r.role === x.role ? ' selected' : '') + '>' + sdrEsc(r.label) + '</option>'; }).join('');
+                            return '<tr><td>' + sdrEsc(x.label) + '</td><td style="font-family: var(--font-mono, monospace)">' + sdrEsc(x.serial || ('#' + x.index)) +
+                                '</td><td><select class="form-input sdr-role" data-key="' + sdrEsc(x.key) + '">' + opts + '</select></td><td>' +
+                                sdrEsc(x.state || '–') + (x.error ? '<div style="font-size:.65rem;color:var(--text-muted)">' + sdrEsc(x.error) + '</div>' : '') + '</td></tr>';
+                        }).join('') + '</tbody></table>';
+                }
+                var keys = Object.keys(d.sweep || {});
+                sw.innerHTML = keys.map(function (k) {
+                    return '<div class="panel-header" style="padding-left:0">Sweep · ' + sdrEsc(k) + '</div><table class="device-table" style="width:100%"><thead><tr><th>Band</th><th>Floor</th><th>Usual</th><th>Peak</th><th></th></tr></thead><tbody>' +
+                        d.sweep[k].map(function (b) { return '<tr><td>' + sdrEsc(b.label) + '</td><td>' + (b.floor == null ? '–' : b.floor + ' dB') + '</td><td>' +
+                            (b.usual == null ? 'learning' : b.usual + ' dB') + '</td><td>' + (b.peak == null ? '–' : b.peak + ' dB') + '</td><td>' + (b.jammed ? '⚠ raised' : '') + '</td></tr>'; }).join('') + '</tbody></table>';
+                }).join('');
+            } catch (e) { box.textContent = 'Could not read the radio list.'; }
+        }
+        document.addEventListener('change', async function (e) {
+            var sel = e.target.closest && e.target.closest('.sdr-role'); if (!sel) return;
+            var body = {}; body[sel.getAttribute('data-key')] = sel.value;
+            await fetch('/api/sdr/roles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            setTimeout(loadSdr, 500);
+        });
+        loadSdr(); setInterval(loadSdr, 10000);
 
         async function saveRtl433Settings() {
             const enabled = document.getElementById('rtl433-enabled').checked;

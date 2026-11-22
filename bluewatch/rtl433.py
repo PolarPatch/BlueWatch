@@ -144,8 +144,14 @@ class Rtl433Scanner:
     """Runs `rtl_433 -F json`, hopping between RTL433_FREQUENCIES, and
     yields decoded devices. One instance per daemon; receive-only."""
 
-    def __init__(self) -> None:
+    def __init__(self, device_arg: Optional[str] = None, band_monitor: bool = True, name: str = "") -> None:
         self._proc: Optional[asyncio.subprocess.Process] = None
+        # rtl_433 -d: an RTL-SDR index or :serial, or a SoapySDR query
+        # ("driver=hackrf"); None = rtl_433's own default (first RTL-SDR).
+        self.device_arg = device_arg
+        # Only one scanner feeds the shared band monitor (rfband.BAND).
+        self.band_monitor = band_monitor
+        self.name = name
 
     async def start(self, frequencies: Optional[list[str]] = None, meters: Optional[str] = None) -> bool:
         if not _binary_available():
@@ -156,8 +162,12 @@ class Rtl433Scanner:
         # rtl_433 reports no signal strength at all (issue #8).
         # -F log -v -M noise puts rtl_433's own retune and noise-floor lines
         # on stdout next to the JSON, for the band monitor (rfband.py).
+        from .sdr import rx_command
         args = ["rtl_433", "-F", "json", "-F", "log", "-v", "-M", "level",
                 "-M", f"noise:{rfband.NOISE_INTERVAL_SECONDS}", "-s", sample_rate]
+        if self.device_arg:
+            args += ["-d", self.device_arg]
+        args = rx_command(args)
         for freq in freqs:
             args += ["-f", freq]
         if len(freqs) > 1:
@@ -181,8 +191,9 @@ class Rtl433Scanner:
             logger.info(f"rtl_433 exited immediately (no RTL-SDR plugged in?): {stderr.strip()[-300:]}")
             self._proc = None
             return False
-        logger.info(f"Sub-GHz (rtl_433) discovery started on {', '.join(freqs)}")
-        rfband.BAND.set_plan(freqs)
+        logger.info(f"Sub-GHz (rtl_433{' ' + self.name if self.name else ''}) discovery started on {', '.join(freqs)}")
+        if self.band_monitor:
+            rfband.BAND.set_plan(freqs)
         asyncio.create_task(self._drain_stderr())
         return True
 
@@ -214,7 +225,8 @@ class Rtl433Scanner:
                 break  # process ended
             now = datetime.now()
             if not line.lstrip().startswith(b"{"):
-                rfband.BAND.log_line(line.decode(errors="replace"), now)
+                if self.band_monitor:
+                    rfband.BAND.log_line(line.decode(errors="replace"), now)
                 continue
             try:
                 data = json.loads(line)
@@ -222,7 +234,7 @@ class Rtl433Scanner:
                 continue
             if not isinstance(data, dict):
                 continue
-            if data.get("model"):
+            if data.get("model") and self.band_monitor:
                 rfband.BAND.decode(data.get("freq"), now)
             key = _device_key(data)
             if not key:
@@ -238,7 +250,8 @@ class Rtl433Scanner:
         return out
 
     async def stop(self) -> None:
-        rfband.BAND.stopped()
+        if self.band_monitor:
+            rfband.BAND.stopped()
         if self._proc and self._proc.returncode is None:
             self._proc.terminate()
             try:
