@@ -276,3 +276,28 @@ class MeshCoreDecoder:
                                sender_name=_clean(sender) or None, rssi=rssi, snr=snr,
                                hops=hops if route in (0, 1) else None)
         return None
+
+
+# --- LoRa APRS -----------------------------------------------------------------
+
+NETWORK_APRS = "aprs"
+
+
+def decode_lora_aprs(raw: bytes, rssi=None, snr=None) -> Optional[MeshMessage]:
+    """A LoRa APRS frame: the "<\\xff\\x01" prefix and then a plain TNC2 line,
+    "CALL-SSID>DEST,PATH:payload". Amateur radio is sent in the clear."""
+    if not raw.startswith(b"<\xff\x01") or len(raw) < 10:
+        return None
+    line = raw[3:].decode("latin-1", "replace").strip()
+    head, sep, payload = line.partition(":")
+    if not sep or ">" not in head:
+        return None
+    call = head.split(">", 1)[0].strip()
+    if not call or len(call) > 12 or not all(c.isalnum() or c == "-" for c in call):
+        return None
+    path = head.split(">", 1)[1]
+    text = _clean(payload)
+    if not text:
+        return None
+    return MeshMessage(network=NETWORK_APRS, channel=path.split(",")[0][:20] or "APRS", channel_idx=0,
+                       text=text, sender_id=call, sender_name=call, rssi=rssi, snr=snr)

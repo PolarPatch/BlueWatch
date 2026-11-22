@@ -1053,7 +1053,7 @@ UI2_JS = r"""
     '<div class="ui2-side-foot"><span id="ui2-lora-status"></span><a href="/mesh">Mesh page &rarr;</a></div>';
   names.insertAdjacentElement('afterend', lora);
   var chat = lora.querySelector('#ui2-chat'), status = lora.querySelector('#ui2-lora-status');
-  var NET = { meshtastic: ['Meshtastic', 'var(--k2)'], meshcore: ['MeshCore', 'var(--k6)'], lorawan: ['LoRaWAN', 'var(--k3)'] };
+  var NET = { meshtastic: ['Meshtastic', 'var(--k2)'], meshcore: ['MeshCore', 'var(--k6)'], lorawan: ['LoRaWAN', 'var(--k3)'], aprs: ['LoRa APRS', 'var(--k4)'] };
   function loadLora() {
     fetch('/api/lora-feed').then(function (r) { return r.json(); }).then(function (d) {
       var items = [];

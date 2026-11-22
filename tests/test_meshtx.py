@@ -47,3 +47,11 @@ class MeshTxTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LoraAprsTest(unittest.TestCase):
+    def test_decode(self):
+        m = lorasniff.decode_lora_aprs(b"<\xff\x01LA1ABC-7>APLRT1,WIDE1-1:!6939.12N/01857.20E>LoRa test", -110, 5.5)
+        self.assertEqual((m.network, m.sender_name, m.channel), ("aprs", "LA1ABC-7", "APLRT1"))
+        self.assertIn("LoRa test", m.text)
+        self.assertIsNone(lorasniff.decode_lora_aprs(b"\x00\x01\x02garbage"))

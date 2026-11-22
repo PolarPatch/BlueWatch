@@ -372,6 +372,15 @@ class SnifferSource:
         net = msg.get("net") or self.net
         rssi, snr = msg.get("rssi"), msg.get("snr")
         out = None
+        if net == "aprs":
+            from .lorasniff import decode_lora_aprs
+            out = decode_lora_aprs(data, rssi, snr)
+            if out is not None:
+                try:
+                    self.queue.put_nowait(out)
+                except asyncio.QueueFull:
+                    pass
+            return
         if net == "lorawan":
             # LoRaWAN operators (lorawan.py): queued like a message, stored as a device.
             out = self.lorawan.feed(data, rssi)
