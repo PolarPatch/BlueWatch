@@ -465,3 +465,14 @@ copied.
   near-consecutive addresses.
 - AntiHunter (idea only): "Watched Target Approaching", from its baseline's
   "significant RSSI change".
+- AntiHunter Sentinel (facts and ideas, no code) for Wi-Fi ears:
+  - Header fingerprints that name the tool behind deauth frames: Marauder,
+    aireplay-ng, mdk4, ESP deauther and bettercap.
+  - Authentication and WPA3 SAE floods, probe request floods.
+  - Forged beacons: a static timestamp, Bruce's fixed Karma BSSID, an
+    absurd channel-switch countdown, and Quiet-element abuse.
+  - Thresholds and implementation are BlueWatch's own.
+- [opendroneid/opendroneid-core-c](https://github.com/opendroneid/opendroneid-core-c)
+  (Apache-2.0, layout only): Remote ID over Wi-Fi NAN action frames
+  (cluster address, service ID `88:69:19:9D:92:09`, Service Descriptor
+  attribute).

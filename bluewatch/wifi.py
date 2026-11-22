@@ -29,12 +29,17 @@ SUBTYPE_PROBE_REQ = 4
 SUBTYPE_PROBE_RESP = 5
 SUBTYPE_BEACON = 8
 SUBTYPE_DISASSOC = 10
+SUBTYPE_AUTH = 11
 SUBTYPE_DEAUTH = 12
+SUBTYPE_ACTION = 13
 # Not an 802.11 subtype: a data frame carrying an EAPOL-Key message.
 SUBTYPE_EAPOL = 0x100
 
 IE_SSID = 0
 IE_DS_PARAMS = 3
+IE_CSA = 37
+IE_QUIET = 40
+IE_EXT_CSA = 60
 IE_RSN = 48
 IE_INTERWORKING = 107
 IE_PWNAGOTCHI = 222
@@ -144,6 +149,13 @@ class Frame:
     ies: list[tuple[int, bytes]] = field(default_factory=list)
     eapol_msg: Optional[int] = None  # 1-4 for an EAPOL-Key handshake message
     pmkid: bool = False              # message 1 carries a PMKID
+    duration: int = 0                # header Duration/ID field
+    seq_ctrl: int = 0                # header Sequence Control field (raw)
+    reason: Optional[int] = None     # deauth/disassoc reason code
+    auth_alg: Optional[int] = None   # authentication algorithm (3 = SAE/WPA3)
+    tsf: bytes = b""                 # beacon/probe response timestamp
+    beacon_interval: Optional[int] = None
+    nan_rid: Optional[bytes] = None  # Remote ID message pack from a NAN action frame
 
 
 @dataclass
@@ -160,7 +172,8 @@ class Hit:
 @dataclass
 class Event:
     """An attack that is not a device: shown as an alert."""
-    kind: str  # "deauth_flood", "evil_twin", "trusted_network", "beacon_flood", "karma", "eapol_harvest"
+    kind: str  # "deauth_flood", "deauth_tool", "auth_flood", "probe_flood", "forged_beacon",
+               # "evil_twin", "trusted_network", "beacon_flood", "karma", "eapol_harvest"
     key: str
     title: str
     message: str
@@ -288,18 +301,32 @@ def parse_frame(frame: bytes, rssi: Optional[int] = None, freq: Optional[int] = 
     if (fc >> 2) & 0x3 != 0:  # management frames only
         return None
     subtype = (fc >> 4) & 0xF
-    if subtype not in (SUBTYPE_PROBE_REQ, SUBTYPE_PROBE_RESP, SUBTYPE_BEACON, SUBTYPE_DISASSOC, SUBTYPE_DEAUTH):
+    if subtype not in (SUBTYPE_PROBE_REQ, SUBTYPE_PROBE_RESP, SUBTYPE_BEACON, SUBTYPE_DISASSOC, SUBTYPE_DEAUTH,
+                       SUBTYPE_AUTH, SUBTYPE_ACTION):
         return None
     f = Frame(subtype=subtype, addr1=_mac(frame[4:10]), addr2=_mac(frame[10:16]),
-              addr3=_mac(frame[16:22]), rssi=rssi, channel=freq_to_channel(freq))
+              addr3=_mac(frame[16:22]), rssi=rssi, channel=freq_to_channel(freq),
+              duration=struct.unpack_from("<H", frame, 2)[0], seq_ctrl=struct.unpack_from("<H", frame, 22)[0])
     if subtype in (SUBTYPE_DEAUTH, SUBTYPE_DISASSOC):
+        if len(frame) >= 26:
+            f.reason = struct.unpack_from("<H", frame, 24)[0]
         return f
+    if subtype == SUBTYPE_AUTH:
+        if len(frame) < 30:
+            return None
+        f.auth_alg = struct.unpack_from("<H", frame, 24)[0]
+        return f
+    if subtype == SUBTYPE_ACTION:
+        f.nan_rid = nan_remote_id_pack(frame)
+        return f if f.nan_rid else None
     if subtype == SUBTYPE_PROBE_REQ:
         f.ies = _walk_ies(frame[24:])
     else:
         if len(frame) < 36:
             return None
         capability = struct.unpack_from("<H", frame, 34)[0]
+        f.tsf = bytes(frame[24:32])
+        f.beacon_interval = struct.unpack_from("<H", frame, 32)[0]
         f.ies = _walk_ies(frame[36:])
         has_wpa = any(i == IE_RSN or (i == IE_VENDOR and d[:4] == b"\x00\x50\xf2\x01") for i, d in f.ies)
         f.security = "protected" if has_wpa else ("wep" if capability & 0x0010 else "open")
@@ -334,6 +361,54 @@ def _clean(text, limit: int = 32) -> Optional[str]:
     return text or None
 
 
+NAN_DEST = bytes.fromhex("516f9a010000")
+# First 6 bytes of SHA-256("org.opendroneid.remoteid"): the NAN service ID
+# ASTM F3411 uses. Layout checked against opendroneid-core-c (Apache-2.0)
+# odid_wifi_receive_message_pack_nan_action_frame().
+NAN_RID_SERVICE_ID = bytes.fromhex("8869199d9209")
+
+
+def nan_remote_id_pack(frame: bytes) -> Optional[bytes]:
+    """Remote ID over Wi-Fi NAN: a public action frame to the NAN cluster
+    address carrying a Service Descriptor attribute for the Remote ID
+    service. Returns message counter + message pack, else None."""
+    if len(frame) < 24 + 6 + 3 or frame[4:10] != NAN_DEST:
+        return None
+    body = frame[24:]
+    if body[0] != 0x04 or body[1] != 0x09 or body[2:5] != WFA_OUI or body[5] != 0x13:
+        return None
+    pos = 6
+    while pos + 3 <= len(body):
+        attr_id, length = body[pos], struct.unpack_from("<H", body, pos + 1)[0]
+        data = body[pos + 3:pos + 3 + length]
+        pos += 3 + length
+        if attr_id != 0x03 or len(data) < 10 or data[:6] != NAN_RID_SERVICE_ID:
+            continue
+        info_len = data[9]
+        info = data[10:10 + info_len]
+        return bytes(info) if len(info) >= 2 else None
+    return None
+
+
+def _rid_messages(counter: int, body: bytes) -> Optional[dict]:
+    messages = []
+    if body and body[0] >> 4 == 0xF and len(body) >= 3:  # message pack
+        size, count = body[1], body[2]
+        for n in range(count):
+            start = 3 + n * size
+            if size < 1 or start + size > len(body):
+                break
+            messages.append(body[start:start + size])
+    elif body:
+        messages.append(body[:25])
+    if not messages:
+        return None
+    messages.sort(key=lambda m: {1: 0, 0: 1}.get(m[0] >> 4, 2))
+    return {DRONE_REMOTE_ID_SERVICE_DATA_UUID: bytes([DRONE_REMOTE_ID_AD_APP_CODE, counter]) + messages[0],
+            "_uas_ids": [m[2:22].split(b"\x00", 1)[0].decode("ascii", "replace").strip()
+                         for m in messages if m[0] >> 4 == 0 and len(m) >= 22]}
+
+
 def remote_id_service_data(f: Frame) -> Optional[dict]:
     """A Remote ID beacon's messages, shaped like the Bluetooth service data
     classifier.decode_drone_remote_id() reads. A Location message wins, so
@@ -341,23 +416,9 @@ def remote_id_service_data(f: Frame) -> Optional[dict]:
     for ie_id, data in f.ies:
         if ie_id != IE_VENDOR or data[:3] != REMOTE_ID_OUI or len(data) < 5 or data[3] != REMOTE_ID_VENDOR_TYPE:
             continue
-        counter, body = data[4], data[5:]
-        messages = []
-        if body and body[0] >> 4 == 0xF and len(body) >= 3:  # message pack
-            size, count = body[1], body[2]
-            for n in range(count):
-                start = 3 + n * size
-                if size < 1 or start + size > len(body):
-                    break
-                messages.append(body[start:start + size])
-        elif body:
-            messages.append(body[:25])
-        if not messages:
-            return None
-        messages.sort(key=lambda m: {1: 0, 0: 1}.get(m[0] >> 4, 2))
-        return {DRONE_REMOTE_ID_SERVICE_DATA_UUID: bytes([DRONE_REMOTE_ID_AD_APP_CODE, counter]) + messages[0],
-                "_uas_ids": [m[2:22].split(b"\x00", 1)[0].decode("ascii", "replace").strip()
-                             for m in messages if m[0] >> 4 == 0 and len(m) >= 22]}
+        return _rid_messages(data[4], data[5:])
+    if f.nan_rid:
+        return _rid_messages(f.nan_rid[0], f.nan_rid[1:])
     return None
 
 
@@ -450,6 +511,17 @@ class WifiWatch:
     EAPOL_APS = 5                # one client sent message 1 by this many access points
                                  # (a phone roaming a mesh meets two or three)
     EAPOL_UNANSWERED = 4         # or one access point sending message 1 this often, no reply
+    # More from AntiHunter's Sentinel (ideas only; thresholds ours).
+    AUTH_WINDOW = 5.0
+    AUTH_SOURCES = 16            # distinct (spoofed) senders authenticating to one AP
+    AUTH_FRAMES = 60             # or this many authentication frames to one AP
+    PROBE_WINDOW = 10.0
+    PROBE_PER_SENDER = 100       # one transmitter; a phone's scan is a burst of 10-20
+    CSA_MIN_COUNT = 50           # channel-switch countdown no real AP announces this far out
+    QUIET_MIN_TU = 1000          # quiet period this long silences a whole cell
+    TOOL_ALT = 6                 # deauth/disassoc alternations (mdk4, ESP deauther)
+    TOOL_REASON7 = 12            # aireplay-ng's reason 7 + duration 314
+    TOOL_SAWTOOTH = 8            # bettercap: sequence numbers counting up from 0
     EVENT_COOLDOWN = 900.0     # seconds before the same event fires again
     TWIN_WINDOW = 300.0        # an open and a protected copy within this long
 
@@ -465,6 +537,9 @@ class WifiWatch:
         self._karma: dict[str, dict[str, float]] = {}  # transmitter -> ssid -> when
         self._m1_by_client: dict[str, dict[str, float]] = {}  # client -> ap -> when
         self._m1_pairs: dict[tuple[str, str], deque[float]] = {}
+        self._auth: dict[str, deque[tuple[float, str, int]]] = {}  # ap -> (when, sender, algorithm)
+        self._probes: dict[str, deque[float]] = {}
+        self._tool: dict[str, dict] = {}  # deauth sender -> fingerprint counters
         self.eapol = 0
         self.frames = 0
         self.beacons = 0
@@ -485,11 +560,19 @@ class WifiWatch:
             return None, self._eapol_event(f, now)
         if f.subtype in (SUBTYPE_DEAUTH, SUBTYPE_DISASSOC):
             self.deauths += 1
-            return None, self._deauth_event(f, now)
+            tool = self._deauth_tool_event(f, now)
+            flood = self._deauth_event(f, now)  # always counted, even when a tool was named
+            return None, tool or flood
+        if f.subtype == SUBTYPE_AUTH:
+            return None, self._auth_flood_event(f, now)
         if f.subtype == SUBTYPE_PROBE_REQ:
-            return None, None  # phones asking for networks: never stored
+            return None, self._probe_flood_event(f, now)  # phones asking for networks: never stored
+        if f.subtype == SUBTYPE_ACTION:
+            return self._hit(f), None  # Remote ID over NAN
         self.beacons += 1
         event = self._karma_event(f, now) if f.subtype == SUBTYPE_PROBE_RESP else self._beacon_flood_event(f, now)
+        if event is None:
+            event = self._forged_beacon_event(f, now)
         if event is None:
             event = self._twin_event(f, now)
         if event is None and self.trusted is not None:
@@ -522,6 +605,121 @@ class WifiWatch:
                      f"{len(times)} deauth/disassoc frames in {self.DEAUTH_WINDOW:.0f}s claiming to come from "
                      f"{f.addr2} (channel {f.channel or '?'}), aimed at {target}. Used to knock devices off "
                      "Wi-Fi, often to capture their reconnect.")
+
+    def _deauth_tool_event(self, f: Frame, now: float) -> Optional[Event]:
+        """Name the tool behind deauth frames from how it fills the header.
+        Signatures from lukeswitz/AntiHunter's classifyDeauthTool and
+        behavioural counters (AGPL, facts only):
+        - Marauder: reason 2 with sequence control 0xFFF0, one frame is enough.
+        - aireplay-ng: reason 7 with duration 314 (0x013A), repeated.
+        - mdk4 / ESP deauther: deauth and disassoc frames alternating; mdk4
+          uses a different reason code for each.
+        - bettercap: sequence numbers counting up from 0 again and again."""
+        tool = None
+        if f.subtype == SUBTYPE_DEAUTH and f.reason == 2 and f.seq_ctrl == 0xFFF0:
+            tool = "ESP32 Marauder"
+        st = self._tool.setdefault(f.addr2, {"alt": 0, "r7": 0, "saw": 0, "last_sub": None, "last_seq": None,
+                                              "deauth_reason": None, "disassoc_reason": None, "at": now})
+        if now - st["at"] > self.DEAUTH_WINDOW * 3:
+            st.update(alt=0, r7=0, saw=0, last_sub=None, last_seq=None)
+        st["at"] = now
+        if st["last_sub"] is not None and f.subtype != st["last_sub"]:
+            st["alt"] += 1
+        st["last_sub"] = f.subtype
+        st["deauth_reason" if f.subtype == SUBTYPE_DEAUTH else "disassoc_reason"] = f.reason
+        if f.reason == 7 and f.duration == 0x013A:
+            st["r7"] += 1
+        seq = f.seq_ctrl >> 4
+        if st["last_seq"] is not None and seq == st["last_seq"] + 1 and seq <= 0x3F:
+            st["saw"] += 1
+        elif st["last_seq"] is not None and seq != st["last_seq"]:
+            st["saw"] = 0
+        st["last_seq"] = seq
+        if len(self._tool) > 2000:
+            self._tool = {m: v for m, v in self._tool.items() if now - v["at"] <= self.DEAUTH_WINDOW * 3}
+        if tool is None:
+            if st["alt"] >= self.TOOL_ALT:
+                both = st["deauth_reason"] is not None and st["disassoc_reason"] is not None
+                tool = "mdk4" if both and st["deauth_reason"] != st["disassoc_reason"] else "ESP deauther"
+            elif st["r7"] >= self.TOOL_REASON7:
+                tool = "aireplay-ng"
+            elif st["saw"] >= self.TOOL_SAWTOOTH:
+                tool = "bettercap"
+        if tool is None or not self._fire("tool:" + f.addr2, now):
+            return None
+        return Event("deauth_tool", f.addr2, f"⚠ Wi-Fi attack tool: {tool}",
+                     f"Deauthentication frames claiming to come from {f.addr2} (channel {f.channel or '?'}) carry "
+                     f"the header fingerprint of {tool}. Someone nearby is knocking devices off Wi-Fi with it.")
+
+    def _auth_flood_event(self, f: Frame, now: float) -> Optional[Event]:
+        """Authentication flood: many made-up senders authenticating to one
+        access point in seconds (mdk4 mode a), or a WPA3 SAE commit flood
+        that ties the access point up with expensive crypto."""
+        ap = f.addr1
+        q = self._auth.setdefault(ap, deque())
+        q.append((now, f.addr2, f.auth_alg or 0))
+        while q and now - q[0][0] > self.AUTH_WINDOW:
+            q.popleft()
+        if len(self._auth) > 2000:
+            self._auth = {a: v for a, v in self._auth.items() if v and now - v[-1][0] <= self.AUTH_WINDOW}
+        senders = {s for _, s, _ in q}
+        if (len(senders) < self.AUTH_SOURCES and len(q) < self.AUTH_FRAMES) or not self._fire("auth:" + ap, now):
+            return None
+        sae = sum(1 for _, _, alg in q if alg == 3) * 2 >= len(q)
+        what = "WPA3 SAE commit flood" if sae else "authentication flood"
+        return Event("auth_flood", ap, f"⚠ Wi-Fi {what}",
+                     f"{len(q)} authentication frames from {len(senders)} senders to {ap} within "
+                     f"{self.AUTH_WINDOW:.0f}s (channel {f.channel or '?'}). "
+                     + ("Each SAE commit costs the access point heavy crypto; a flood of them is a denial of service."
+                        if sae else "Made-up clients filling the access point's table is a denial-of-service attack."))
+
+    def _probe_flood_event(self, f: Frame, now: float) -> Optional[Event]:
+        """One transmitter sending probe requests far faster than any phone
+        scans (Marauder/ESP32 "probe flood")."""
+        q = self._probes.setdefault(f.addr2, deque())
+        q.append(now)
+        while q and now - q[0] > self.PROBE_WINDOW:
+            q.popleft()
+        if len(self._probes) > 5000:
+            self._probes = {m: v for m, v in self._probes.items() if v and now - v[-1] <= self.PROBE_WINDOW}
+        if len(q) < self.PROBE_PER_SENDER or not self._fire("probe:" + f.addr2, now):
+            return None
+        return Event("probe_flood", f.addr2, "⚠ Wi-Fi probe request flood",
+                     f"{f.addr2} sent {len(q)} probe requests within {self.PROBE_WINDOW:.0f}s (channel "
+                     f"{f.channel or '?'}). A phone scanning sends a burst of 10-20; this rate is an attack tool "
+                     "flooding access points.")
+
+    # Forged-beacon constants seen in attack firmware (AntiHunter detect.cpp).
+    FORGED_TSF = bytes.fromhex("8351f78f0f000000")
+    BRUCE_KARMA_BSSID = "12:34:56:78:9A:BC"
+
+    def _forged_beacon_event(self, f: Frame, now: float) -> Optional[Event]:
+        """Beacons a real access point never sends: a fixed timestamp or BSSID
+        hard-coded in attack firmware, a channel switch announced absurdly far
+        ahead or with count 255 (pushes clients to the attacker's channel),
+        or a Quiet element that silences the cell."""
+        reason = None
+        if f.addr3 == self.BRUCE_KARMA_BSSID:
+            reason = "the fixed BSSID of the Bruce firmware's Karma attack"
+        elif f.tsf == self.FORGED_TSF:
+            reason = "a hard-coded timestamp used by beacon-forging firmware"
+        else:
+            for ie_id, data in f.ies:
+                if ie_id == IE_CSA and len(data) >= 3 and (data[2] == 0xFF or data[2] >= self.CSA_MIN_COUNT):
+                    reason = f"a channel switch to channel {data[1]} with countdown {data[2]}"
+                elif ie_id == IE_EXT_CSA and len(data) >= 4 and (data[3] == 0xFF or data[3] >= self.CSA_MIN_COUNT):
+                    reason = f"a channel switch to channel {data[2]} with countdown {data[3]}"
+                elif ie_id == IE_QUIET and len(data) >= 4:
+                    quiet = struct.unpack_from("<H", data, 2)[0]
+                    if quiet >= self.QUIET_MIN_TU:
+                        reason = f"a Quiet element of {quiet} TU that silences every client"
+                if reason:
+                    break
+        if reason is None or not self._fire("forged:" + f.addr3, now):
+            return None
+        return Event("forged_beacon", f.addr3, "⚠ Forged Wi-Fi beacon",
+                     f"\"{f.ssid or '(hidden)'}\" from {f.addr3} (channel {f.channel or '?'}) carries {reason}. "
+                     "Real access points do not send this; attack firmware does.")
 
     def _beacon_flood_event(self, f: Frame, now: float) -> Optional[Event]:
         """Dozens of access points nobody heard before, all at once: a beacon
@@ -644,7 +842,7 @@ class WifiWatch:
             uas_ids = [u for u in rid.pop("_uas_ids") if u]
             service_data = rid
             tags.append("remote-id")
-            evidence.append("Remote ID beacon")
+            evidence.append("Remote ID (Wi-Fi NAN)" if f.subtype == SUBTYPE_ACTION else "Remote ID beacon")
             name = _clean(uas_ids[0]) if uas_ids else (name or "Drone")
 
         french = french_remote_id(f)
