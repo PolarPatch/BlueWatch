@@ -226,6 +226,8 @@ html[data-ui="2"] .ui2-toolbox::before, html[data-ui="2"] .ui2-toolbox::after { 
 html[data-ui="2"] .ui2-toolbox::before { top: 0; left: 0; border-top: 2px solid var(--ui-accent); border-left: 2px solid var(--ui-accent); }
 html[data-ui="2"] .ui2-toolbox::after { bottom: 0; right: 0; border-bottom: 2px solid var(--ui-accent); border-right: 2px solid var(--ui-accent); }
 html[data-ui="2"] .ui2-toolbox .radar-head { margin: 0; justify-content: flex-start; }
+html[data-ui="2"] .ui2-toolbox .controls { margin: 0; }
+html[data-ui="2"] .page > .head:has(> div:only-child) { display: none; }  /* nothing left once title and controls moved up */
 html[data-ui="2"] .ui2-hero-tools:empty { display: none; }
 html[data-ui="2"] .ui2-hero { align-items: center; }
 html[data-ui="2"] body.radar-fullscreen .ui2-hero, html[data-ui="2"] body.radar-fullscreen .ui2-bar { display: none !important; }

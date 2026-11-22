@@ -46,7 +46,10 @@ _RADAR_HEAD = re.search(r'\n    <div class="radar-head">.*?\n    </div>\n', RADA
 RADAR_PAGE = ui2.apply(RADAR_TEMPLATE.replace(_RADAR_HEAD, "\n"), "radar", "RADAR", "レーダー",
                        "Everything on the air around you, placed by signal strength. Closer to the middle is louder.",
                        tools='<div class="ui2-toolbox">' + _RADAR_HEAD.strip() + '</div>')
-CROWD_PAGE = ui2.apply(CROWD_TEMPLATE, "crowd", "CROWD", "クラウド", _note(CROWD_TEMPLATE))
+# Crowd: title left, intro in the middle, bucket slider and 24 h / 7 days in a box on the right.
+_CROWD_CTRL = re.search(r'\n        <div class="controls">.*?\n        </div>\n', CROWD_TEMPLATE, re.S).group(0)
+CROWD_PAGE = ui2.apply(CROWD_TEMPLATE.replace(_CROWD_CTRL, "\n"), "crowd", "CROWD", "クラウド", _note(CROWD_TEMPLATE),
+                       tools='<div class="ui2-toolbox">' + _CROWD_CTRL.strip() + '</div>')
 MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))
 RF_PAGE = ui2.apply(RF_TEMPLATE, "rf", "RF LOG", "アールエフ", _note(RF_TEMPLATE))
 
