@@ -997,14 +997,14 @@ UI2_JS = r"""
   var names = document.createElement('div');
   names.className = 'panel'; names.id = 'ui2-names-panel';
   names.innerHTML = '<div class="panel-header">Names to watch for</div><div class="ui2-side-body" id="ui2-names"></div>' +
-    '<div class="new-cat"><button type="button" class="new-cat-link" id="ui2-name-add">+ New name</button>' +
+    '<div class="new-cat"><button type="button" class="new-cat-link" id="ui2-name-add" title="Or drag a device here from the list">+ New name</button>' +
     '<input type="text" class="search-input" id="ui2-name-input" placeholder="Name, veh* or My?Car, Enter to save" hidden maxlength="60"></div>';
   cats.insertAdjacentElement('afterend', names);
   var list = names.querySelector('#ui2-names'), input = names.querySelector('#ui2-name-input'), addBtn = names.querySelector('#ui2-name-add'), text = '';
   function drawNames(d) {
     text = d.text || '';
     if (!d.names || !d.names.length) {
-      list.innerHTML = '<div class="ui2-side-empty">No names yet. Add a Bluetooth name or Wi-Fi network name to get an alert when it shows up.</div>'; return; }
+      list.innerHTML = '<div class="ui2-side-empty">No names yet. Add a Bluetooth or Wi-Fi name, or drag a device here from the list, to get an alert when it shows up.</div>'; return; }
     list.innerHTML = d.names.map(function (n) {
       var last = n.hits[0], here = last && (Date.now() - new Date(last.last_seen).getTime()) < 120e3;
       return '<div class="ui2-name-row"><div class="ui2-name-top"><b title="' + esc(n.line) + '">' + esc(n.line) + '</b><i class="' + (here ? 'on' : '') + '">' +
@@ -1026,6 +1026,23 @@ UI2_JS = r"""
     if (del) { var line = del.getAttribute('data-del'); saveNames(text.split('\n').filter(function (l) { return l.trim() !== line; }).join('\n')); return; }
     var hit = e.target.closest('[data-mac]');
     if (hit && typeof window.showDevice === 'function') window.showDevice(hit.getAttribute('data-mac'));
+  });
+  // Drag a device from the list onto this panel to watch for its name.
+  names.addEventListener('dragover', function (e) {
+    if (typeof draggedDeviceMac === 'undefined' || !draggedDeviceMac) return;
+    e.preventDefault(); names.classList.add('category-drop-target'); });
+  names.addEventListener('dragleave', function () { names.classList.remove('category-drop-target'); });
+  names.addEventListener('drop', function (e) {
+    names.classList.remove('category-drop-target');
+    if (typeof draggedDeviceMac === 'undefined' || !draggedDeviceMac) return;
+    e.preventDefault();
+    var mac = draggedDeviceMac;
+    fetch('/api/device/' + encodeURIComponent(mac)).then(function (r) { return r.json(); }).then(function (d) {
+      var dev = (d && d.device) || {}, nm = (dev.friendly_name || '').trim();
+      if (!nm) { list.insertAdjacentHTML('afterbegin', '<div class="ui2-side-empty">That device sends no name, so there is nothing to watch for.</div>'); return; }
+      if (text.split('\n').some(function (l) { return l.trim().toLowerCase() === nm.toLowerCase(); })) return;
+      saveNames((text ? text + '\n' : '') + nm);
+    }).catch(function () {});
   });
   loadNames(); setInterval(loadNames, 30000);
 
