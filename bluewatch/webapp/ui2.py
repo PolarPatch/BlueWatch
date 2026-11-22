@@ -393,6 +393,9 @@ html[data-ui="2"] .live-paths .h { font-size: .55rem !important; }
 html[data-ui="2"] .ui2-live-meta { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; align-items: center; margin: .5rem 0 .2rem; font-size: .66rem; color: var(--text-muted); }
 html[data-ui="2"] .ui2-live-meta > div { margin: 0 !important; }
 html[data-ui="2"] #live-signal-avg { display: none !important; }
+/* the "-64 dBm" line under Live signal repeats the Live panel: hidden */
+html[data-ui="2"] #live-signal-section > div:has(#live-signal-rssi) { display: none !important; }
+html[data-ui="2"] .dd-head:has(.dd-pin:empty) { display: none; }
 
 /* high contrast extras */
 html[data-ui="2"][data-theme^="contrast"] body { font-size: 1.06em; }
@@ -469,7 +472,7 @@ UI2_JS = r"""
     var hrs = function (m) { return m >= 60 ? Math.round(m / 60) + ' h' : Math.round(m) + ' min'; };
     var tiles = [];  // Time nearby / Sessions / Average / Longest were cut (operator, 2026-11-22)
     box.innerHTML =
-      '<div class="dd-head"><span>Its day &middot; last ' + N + ' days' + (data.addresses > 1 ? ' &middot; ' + data.addresses + ' linked addresses' : '') + '</span><span class="dd-pin"></span></div>' +
+      '<div class="dd-head"><span></span><span class="dd-pin"></span></div>' +
       '<div class="dd-grid"><div><div class="dd-ring"><svg viewBox="0 0 320 320" role="img" aria-label="When this device is around, by hour and weekday"></svg>' +
       '<div class="dd-center"><div><div class="dd-big"></div><div class="dd-lbl"></div></div></div></div>' +
       '</div>' +
