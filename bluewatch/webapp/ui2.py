@@ -394,6 +394,7 @@ html[data-ui="2"] #live-signal-section > div:has(#live-signal-rssi) { display: n
 html[data-ui="2"] .dd-head:has(.dd-pin:empty) { display: none; }
 
 html[data-ui="2"] #live-signal-chart { display: none !important; }
+html[data-ui="2"] .ui2-hist24 { background: var(--bg-tertiary); padding: .5rem; }
 html[data-ui="2"] .ui2-chart-wait { color: var(--text-muted); font-size: .72rem; text-align: center; padding: 2.2rem 0; }
 html[data-ui="2"] .ui2-firstlast { font-size: .66rem; color: var(--text-muted); margin-top: .3rem; }
 
@@ -565,14 +566,20 @@ UI2_JS = r"""
     var holder = document.createElement('div'); holder.hidden = true;   // presence and avg stay in the DOM for the page JS
     var track = document.getElementById('live-signal-presence-track'); if (track) holder.appendChild(track.parentElement);
     sec.appendChild(holder);
-    var chart = document.createElement('div'); chart.className = 'rssi-chart ui2-hist24';
+    var chart = document.createElement('div'); chart.className = 'ui2-hist24';
     chart.innerHTML = '<div class="ui2-chart-wait">Loading…</div>';
     sec.insertBefore(chart, document.getElementById('live-signal-chart'));
     var foot = document.createElement('div'); foot.className = 'ui2-firstlast'; foot.appendChild(footer); sec.insertBefore(foot, chart.nextSibling);
     fetch('/api/device/' + encodeURIComponent(box.getAttribute('data-mac')) + '/rssi?days=1').then(function (r) { return r.json(); }).then(function (d) {
       var rows = d.rssi_history || [];
       if (rows.length < 2) { chart.innerHTML = '<div class="ui2-chart-wait">Not enough data in the last 24 h</div>'; return; }
-      calmChart(chart, bucket(rows, 'rssi', 140), '24 h ago', 'now');
+      // 15-minute slots across the last 24 h, so the line sits at the right
+      // time and gaps show when the device was away.
+      var end = Date.now(), startT = end - 864e5, slots = [], sums = [];
+      for (var i = 0; i < 96; i++) { slots.push(0); sums.push(0); }
+      rows.forEach(function (r) { var k = Math.floor((new Date(r.timestamp).getTime() - startT) / 9e5);
+        if (k >= 0 && k < 96 && r.rssi != null) { slots[k]++; sums[k] += r.rssi; } });
+      calmChart(chart, slots.map(function (n, i) { return n ? Math.round(sums[i] / n) : null; }), '24 h ago', 'now');
     }).catch(function () { chart.innerHTML = '<div class="ui2-chart-wait">Error</div>'; });
   }
   new MutationObserver(function () { document.querySelectorAll('.dd-day[data-mac]:not([data-done])').forEach(load); tidyLive(); })
