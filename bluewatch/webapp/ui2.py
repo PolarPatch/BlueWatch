@@ -340,6 +340,26 @@ html[data-ui="2"] .dd-legend i { display: inline-block; width: 8px; height: 8px;
 @media (max-width: 760px) { html[data-ui="2"] .dd-grid { grid-template-columns: 1fr; } html[data-ui="2"] .dd-ring { max-width: 260px; margin: 0 auto; width: 100%; }
   html[data-ui="2"] .dd-cards { grid-template-columns: 1fr; } }
 
+html[data-ui="2"] .dd-grid { grid-template-columns: minmax(230px, 300px) 1fr; }
+html[data-ui="2"] .dd-cards { grid-template-columns: 1fr 1fr; }
+html[data-ui="2"] .dd-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem; margin-bottom: .8rem; }
+html[data-ui="2"] .dd-tile { position: relative; display: grid; background: var(--ui-card-2); padding: .5rem .6rem; }
+html[data-ui="2"] .dd-tile::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
+html[data-ui="2"] .dd-tile span { font-size: .52rem; text-transform: uppercase; letter-spacing: .1em; color: var(--kc); white-space: nowrap; }
+html[data-ui="2"] .dd-tile b { font: 600 1.05rem var(--font-mono, monospace); color: var(--kc); white-space: nowrap; }
+html[data-ui="2"] .dd-tile i { font-style: normal; font-size: .58rem; color: var(--text-muted); }
+html[data-ui="2"] .dd-wdrow { display: grid; grid-template-columns: 2.1rem 1fr 2.2rem; gap: .4rem; align-items: center; font-size: .62rem; padding: .06rem 0; }
+html[data-ui="2"] .dd-wdrow > span:first-child { color: var(--text-secondary); }
+html[data-ui="2"] .dd-wdrow > span:last-child { text-align: right; font-family: var(--font-mono, monospace); color: var(--text-muted); }
+html[data-ui="2"] .dd-wdrow .tr { height: 6px; background: var(--ui-track); }
+html[data-ui="2"] .dd-wdrow .tr i { display: block; height: 100%; }
+html[data-ui="2"] .dd-strip-cap { font-size: .55rem; text-transform: uppercase; letter-spacing: .1em; color: var(--text-muted); margin: .5rem 0 .25rem; }
+html[data-ui="2"] .dd-strip { display: block; width: 100%; height: 36px; }
+html[data-ui="2"] .dd-legend i.multi { background: linear-gradient(90deg, var(--k1) 0 14%, var(--k2) 14% 28%, var(--k5) 28% 43%, var(--k3) 43% 57%, var(--k4) 57% 71%, var(--k6) 71% 86%, var(--ui-accent) 86%); }
+/* Time nearby, Hourly, Daily and Timeline now live in the ring above */
+html[data-ui="2"] #device-modal .detail-grid ~ .heatmap-cols:not(.signal-cols) { display: none; }
+@media (max-width: 760px) { html[data-ui="2"] .dd-tiles { grid-template-columns: 1fr 1fr; } html[data-ui="2"] .dd-cards { grid-template-columns: 1fr; } }
+
 /* high contrast extras */
 html[data-ui="2"][data-theme^="contrast"] body { font-size: 1.06em; }
 html[data-ui="2"][data-theme^="contrast"] .nav-link.active { text-decoration: underline; text-underline-offset: 5px; }
@@ -397,41 +417,66 @@ UI2_JS = r"""
     calmChart(container, bucket(rows, 'rssi', 140), f(rows[0].timestamp), f(rows[rows.length - 1].timestamp));
   };
 
-  // The device's day ring (sketch E).
-  function ring(box, data) {
-    var C = 150, R0 = 84, R1 = 138, pinned = null, NOW = data.hour;
+  // The device's day ring (sketch E), with the old Time nearby, Hourly,
+  // Daily and Timeline charts folded in: one ring of the hours it is around,
+  // seven thin inner rings for Monday..Sunday, Time nearby as tiles and the
+  // last 30 days as a strip.
+  var WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  var WD_COL = ['var(--k1)', 'var(--k2)', 'var(--k5)', 'var(--k3)', 'var(--k4)', 'var(--k6)', 'var(--ui-accent)'];
+  function ring(box, data, dwell) {
+    var C = 160, R0 = 108, R1 = 146, pinned = null, NOW = data.hour, N = data.days;
+    // weekday of each day in the window (0 = Monday)
+    var first = new Date(data.first_day + 'T12:00:00'), wd = [], perWd = [0, 0, 0, 0, 0, 0, 0];
+    for (var i = 0; i < N; i++) { var dd = new Date(first.getTime() + i * 864e5), w = (dd.getDay() + 6) % 7; wd.push(w); perWd[w]++; }
+    data.hours.forEach(function (o) { o.wd = [0, 0, 0, 0, 0, 0, 0]; o.present.forEach(function (p, i) { if (p) o.wd[wd[i]]++; }); });
+    var perDay = []; for (var di = 0; di < N; di++) { var c = 0; data.hours.forEach(function (o) { if (o.present[di]) c++; }); perDay.push(c); }
     function pt(a, r) { return [C + r * Math.cos(a), C + r * Math.sin(a)]; }
     function ang(h) { return (h / 24) * 2 * Math.PI - Math.PI / 2; }
     function seg(h, r0, r1, extra) { var a0 = ang(h) + .022, a1 = ang(h + 1) - .022, p0 = pt(a0, r0), p1 = pt(a1, r0), p2 = pt(a1, r1), p3 = pt(a0, r1);
       return '<path ' + extra + ' d="M' + p0 + ' A' + r0 + ' ' + r0 + ' 0 0 1 ' + p1 + ' L' + p2 + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p3 + ' Z"/>'; }
+    var hrs = function (m) { return m >= 60 ? Math.round(m / 60) + ' h' : Math.round(m) + ' min'; };
+    var tiles = dwell ? [['Time nearby', hrs(dwell.total_minutes || 0), 'last 30 days'], ['Sessions', dwell.session_count || 0, 'visits'],
+                         ['Average', hrs(dwell.avg_session_minutes || 0), 'per session'], ['Longest', hrs(dwell.longest_session_minutes || 0), 'one session']] : [];
     box.innerHTML =
-      '<div class="dd-head"><span>Its day &middot; last ' + data.days + ' days' + (data.addresses > 1 ? ' &middot; ' + data.addresses + ' linked addresses' : '') + '</span><span class="dd-pin"></span></div>' +
-      '<div class="dd-grid"><div class="dd-ring"><svg viewBox="0 0 300 300" role="img" aria-label="When this device is around, by hour"></svg>' +
+      '<div class="dd-head"><span>Its day &middot; last ' + N + ' days' + (data.addresses > 1 ? ' &middot; ' + data.addresses + ' linked addresses' : '') + '</span><span class="dd-pin"></span></div>' +
+      '<div class="dd-grid"><div><div class="dd-ring"><svg viewBox="0 0 320 320" role="img" aria-label="When this device is around, by hour and weekday"></svg>' +
       '<div class="dd-center"><div><div class="dd-big"></div><div class="dd-lbl"></div></div></div></div>' +
-      '<div><div class="dd-time"></div><div class="dd-cards">' +
+      '<div class="dd-strip-cap">Hours around per day &middot; last ' + N + ' days</div><svg class="dd-strip" viewBox="0 0 300 36" preserveAspectRatio="none"></svg></div>' +
+      '<div>' + (tiles.length ? '<div class="dd-tiles">' + tiles.map(function (t, i) {
+        return '<div class="dd-tile" style="--kc:var(--k' + (i + 1) + ')"><span>' + t[0] + '</span><b>' + t[1] + '</b><i>' + t[2] + '</i></div>'; }).join('') + '</div>' : '') +
+      '<div class="dd-time"></div><div class="dd-cards">' +
       '<div class="dd-card" style="--kc:var(--k1)"><div class="cap">Signal</div><div class="dd-kv"><span>Median</span><span class="s-med"></span></div>' +
       '<div class="dd-range"><div class="tr"></div><div class="sp"></div><div class="md"></div><div class="ax"><span>-100</span><span>-40</span></div></div>' +
       '<div class="dd-kv"><span>Distance</span><span class="s-dist"></span></div></div>' +
       '<div class="dd-card" style="--kc:var(--k2)"><div class="cap">Activity</div><div class="dd-kv"><span>Present</span><span class="a-days"></span></div>' +
       '<div class="dd-kv"><span>Per day</span><span class="a-sig"></span></div><div class="dd-kv"><span>Today</span><span class="a-today"></span></div></div>' +
+      '<div class="dd-card" style="--kc:var(--k3)"><div class="cap">By weekday</div><div class="dd-wd"></div></div>' +
       '<div class="dd-card" style="--kc:var(--k4)"><div class="cap">Day by day</div><div class="dd-mini"></div><svg class="dd-spark" viewBox="0 0 300 28" preserveAspectRatio="none"></svg></div>' +
       '</div></div></div>' +
-      '<div class="dd-legend"><span><i style="background:var(--ui-accent)"></i>present, height = how often</span><span><i style="background:var(--k3); width:3px"></i>now</span><span><i style="background:var(--ok, #3fb950)"></i>here today</span><span>hover an hour &middot; click to lock</span></div>';
-    var svg = box.querySelector('svg'), q = function (s) { return box.querySelector(s); };
+      '<div class="dd-legend"><span><i style="background:var(--ui-accent)"></i>present, height = how often</span><span><i class="multi"></i>inner rings: Mon &rarr; Sun</span>' +
+      '<span><i style="background:var(--k3); width:3px"></i>now</span><span><i style="background:#3fb950"></i>here today</span><span>hover an hour &middot; click to lock</span></div>';
+    var svg = box.querySelector('.dd-ring svg'), q = function (s) { return box.querySelector(s); };
+    // 30-day strip (the old Timeline): hours around per day
+    (function () { var st = q('.dd-strip'), w = 300 / N, mx = Math.max.apply(null, perDay.concat([1])), out = '';
+      perDay.forEach(function (v, i) { var hgt = v / mx * 32; out += '<rect x="' + (i * w + .8) + '" y="' + (36 - hgt) + '" width="' + (w - 1.6) + '" height="' + Math.max(hgt, .6) + '" fill="' + (i === N - 1 ? css('--k3') : css('--ui-accent')) + '" opacity="' + (v ? .85 : .25) + '"/>'; });
+      st.innerHTML = out; })();
     function draw(active) {
-      var acc = css('--ui-accent'), track = css('--ui-track'), faint = css('--text-muted'), k3 = css('--k3'), ok = '#3fb950', out = '';
+      var acc = css('--ui-accent'), track = css('--ui-track'), faint = css('--text-muted'), k3 = css('--k3'), out = '';
       data.hours.forEach(function (o) {
-        var p = o.days / data.days, rr = R0 + (R1 - R0) * Math.max(.1, p), on = active == null || active === o.h;
+        var p = o.days / N, rr = R0 + (R1 - R0) * Math.max(.1, p), on = active == null || active === o.h;
         out += seg(o.h, R0, R1, 'fill="' + track + '" opacity=".6"');
         if (o.days) out += seg(o.h, R0, rr, 'fill="' + acc + '" opacity="' + (on ? .3 + p * .7 : .18) + '"');
-        if (active === o.h) out += seg(o.h, R0, R1 + 4, 'fill="none" stroke="' + acc + '" stroke-width="1.5"');
-        if (o.present[data.days - 1] && o.h <= NOW) { var a0 = ang(o.h) + .022, a1 = ang(o.h + 1) - .022, p0 = pt(a0, R0 - 8), p1 = pt(a1, R0 - 8);
-          out += '<path d="M' + p0 + ' A' + (R0 - 8) + ' ' + (R0 - 8) + ' 0 0 1 ' + p1 + '" stroke="' + ok + '" stroke-width="2.5" fill="none"/>'; }
+        WD.forEach(function (_, w) { var r0 = 96 - w * 8, f = perWd[w] ? o.wd[w] / perWd[w] : 0;
+          out += seg(o.h, r0, r0 + 5, 'fill="' + track + '" opacity=".45"');
+          if (f > 0) out += seg(o.h, r0, r0 + 5, 'fill="' + WD_COL[w] + '" opacity="' + ((on ? .25 : .12) + f * (on ? .75 : .25)) + '"'); });
+        if (o.present[N - 1] && o.h <= NOW) { var a0 = ang(o.h) + .022, a1 = ang(o.h + 1) - .022, p0 = pt(a0, R0 - 5), p1 = pt(a1, R0 - 5);
+          out += '<path d="M' + p0 + ' A' + (R0 - 5) + ' ' + (R0 - 5) + ' 0 0 1 ' + p1 + '" stroke="#3fb950" stroke-width="2" fill="none"/>'; }
+        if (active === o.h) out += seg(o.h, 40, R1 + 4, 'fill="none" stroke="' + acc + '" stroke-width="1.5"');
       });
-      for (var h = 0; h < 24; h += 6) { var t = pt(ang(h), R1 + 13); out += '<text x="' + t[0] + '" y="' + (t[1] + 4) + '" text-anchor="middle" font-size="10" fill="' + faint + '" font-family="ui-monospace,monospace">' + hh(h) + '</text>'; }
-      var na = ang(NOW + data.minute / 60), n0 = pt(na, R0 - 15), n1 = pt(na, R1 + 3);
+      for (var h = 0; h < 24; h += 3) { var t = pt(ang(h), R1 + 12); out += '<text x="' + t[0] + '" y="' + (t[1] + 4) + '" text-anchor="middle" font-size="10" fill="' + faint + '" font-family="ui-monospace,monospace">' + hh(h) + '</text>'; }
+      var na = ang(NOW + data.minute / 60), n0 = pt(na, 40), n1 = pt(na, R1 + 3);
       out += '<line x1="' + n0[0] + '" y1="' + n0[1] + '" x2="' + n1[0] + '" y2="' + n1[1] + '" stroke="' + k3 + '" stroke-width="2.5"/>';
-      data.hours.forEach(function (o) { out += seg(o.h, R0 - 20, R1 + 18, 'fill="transparent" class="dd-hit" data-h="' + o.h + '" tabindex="0" role="button" aria-label="' + hh(o.h) + ':00" style="cursor:pointer;outline:none"'); });
+      data.hours.forEach(function (o) { out += seg(o.h, 38, R1 + 16, 'fill="transparent" class="dd-hit" data-h="' + o.h + '" tabindex="0" role="button" aria-label="' + hh(o.h) + ':00" style="cursor:pointer;outline:none"'); });
       svg.innerHTML = out;
       svg.querySelectorAll('.dd-hit').forEach(function (el) { var hr = +el.getAttribute('data-h');
         el.addEventListener('mouseenter', function () { if (pinned == null) show(hr); });
@@ -440,8 +485,8 @@ UI2_JS = r"""
     }
     function show(h) {
       var o = data.hours[h == null ? NOW : h], set = function (s, v) { q(s).textContent = v; };
-      set('.dd-big', h == null ? hh(NOW) + ':' + hh(data.minute) : Math.round(o.days / data.days * 100) + '%');
-      set('.dd-lbl', h == null ? 'now' : hh(o.h) + '–' + hh((o.h + 1) % 24) + ' · ' + o.days + ' of ' + data.days + ' days');
+      set('.dd-big', h == null ? hh(NOW) + ':' + hh(data.minute) : Math.round(o.days / N * 100) + '%');
+      set('.dd-lbl', h == null ? 'now' : hh(o.h) + '–' + hh((o.h + 1) % 24) + ' · ' + o.days + '/' + N + ' days');
       set('.dd-time', hh(o.h) + ':00–' + hh((o.h + 1) % 24) + ':00' + (h == null ? '  (now)' : ''));
       set('.dd-pin', pinned != null ? 'locked · click again to release' : '');
       set('.s-med', o.median == null ? '–' : o.median + ' dBm');
@@ -450,12 +495,16 @@ UI2_JS = r"""
       if (o.median != null) { q('.md').style.left = pos(o.median); q('.md').hidden = false; } else q('.md').hidden = true;
       set('.s-dist', o.median == null ? '–' : (o.median > -65 ? 'near' : o.median > -78 ? 'house' : 'far'));
       q('.s-dist').title = o.median == null ? '' : (o.median > -65 ? 'same room' : o.median > -78 ? 'in the house' : 'outside or far away');
-      set('.a-days', o.days + '/' + data.days + ' d');
+      set('.a-days', o.days + '/' + N + ' d');
       set('.a-sig', o.days ? o.per_day : '–');
-      set('.a-today', o.present[data.days - 1] ? 'here' : (o.h > NOW ? 'not yet' : 'away'));
+      set('.a-today', o.present[N - 1] ? 'here' : (o.h > NOW ? 'not yet' : 'away'));
+      var wdBox = q('.dd-wd'); wdBox.textContent = '';
+      WD.forEach(function (name, w) { var f = perWd[w] ? o.wd[w] / perWd[w] : 0, row = document.createElement('div'); row.className = 'dd-wdrow';
+        row.innerHTML = '<span>' + name + '</span><span class="tr"><i style="width:' + Math.round(f * 100) + '%;background:' + WD_COL[w] + '"></i></span><span>' + o.wd[w] + '/' + perWd[w] + '</span>';
+        wdBox.appendChild(row); });
       var mini = q('.dd-mini'); mini.textContent = '';
       o.present.forEach(function (on) { var i = document.createElement('i'); if (on) i.className = 'on'; mini.appendChild(i); });
-      var sp = q('.dd-spark'), w = 300 / data.days, path = '', started = false;
+      var sp = q('.dd-spark'), w = 300 / N, path = '', started = false;
       o.rssi.forEach(function (v, i) { if (v == null) { started = false; return; } var yy = 28 - ((Math.max(-100, Math.min(-40, v)) + 100) / 60) * 26 - 1;
         path += (started ? 'L' : 'M') + (i * w + w / 2).toFixed(1) + ' ' + yy.toFixed(1) + ' '; started = true; });
       sp.innerHTML = path ? '<path d="' + path + '" fill="none" stroke="' + css('--k4') + '" stroke-width="1.4" vector-effect="non-scaling-stroke"/>' : '';
@@ -468,8 +517,12 @@ UI2_JS = r"""
   function load(box) {
     var mac = box.getAttribute('data-mac'); if (!mac || box.getAttribute('data-done')) return;
     box.setAttribute('data-done', '1');
-    fetch('/api/device/' + encodeURIComponent(mac) + '/day').then(function (r) { return r.json(); }).then(function (d) {
-      if (d && d.hours && d.hours.some(function (o) { return o.days; })) ring(box, d); }).catch(function () {});
+    var enc = encodeURIComponent(mac);
+    Promise.all([
+      fetch('/api/device/' + enc + '/day').then(function (r) { return r.json(); }),
+      fetch('/api/device/' + enc + '/dwell?days=30').then(function (r) { return r.json(); }).catch(function () { return null; }),
+    ]).then(function (res) { var d = res[0];
+      if (d && d.hours && d.hours.some(function (o) { return o.days; })) ring(box, d, res[1]); }).catch(function () {});
   }
   new MutationObserver(function () { document.querySelectorAll('.dd-day[data-mac]:not([data-done])').forEach(load); })
     .observe(document.body, { childList: true, subtree: true });

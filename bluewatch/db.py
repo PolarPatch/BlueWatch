@@ -1406,7 +1406,8 @@ async def get_device_day_profile(mac: str, days: int = 30, now: Optional[datetim
         o["days"] = sum(o["present"])
         o["median"] = vals[len(vals) // 2] if vals else None
         o["per_day"] = round(o["sightings"] / o["days"]) if o["days"] else 0
-    return {"days": days, "hour": now.hour, "minute": now.minute, "addresses": len(macs), "hours": hours}
+    return {"days": days, "first_day": first_day.isoformat(), "hour": now.hour, "minute": now.minute,
+            "addresses": len(macs), "hours": hours}
 
 
 async def get_live_stats(active_within_seconds: int, most_seen_limit: int = 5) -> dict:
