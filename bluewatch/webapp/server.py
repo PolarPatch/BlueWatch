@@ -1409,26 +1409,17 @@ class WebServer:
         itself, for the dashboard's drone warning pop-up."""
         now = datetime.now()
         out = []
-        for a in await db.get_open_type_alerts():
-            if (a["type"] or "") != "drone":
-                continue
-            device = await db.get_device(a["mac"])
+        for a in await db.get_open_drone_alerts():
             try:
                 present = (now - datetime.fromisoformat(a["last_seen"])).total_seconds() <= 60
             except (TypeError, ValueError):
                 present = False
-            state = {}
-            if device is not None:
-                for src in (device.rf_state, device.drone_state):
-                    if isinstance(src, dict):
-                        state.update({k: v for k, v in src.items() if isinstance(v, (str, int, float, bool))})
             out.append({
                 "alert_id": a["id"], "mac": a["mac"],
-                "name": (device.friendly_name if device else None) or a["friendly_name"] or a["vendor"] or "Drone",
-                "vendor": a["vendor"], "radio": device.bt_type if device else None,
-                "rssi": await db.get_last_rssi(a["mac"]) if device else None,
+                "name": a["friendly_name"] or a["vendor"] or "Drone",
+                "vendor": a["vendor"], "radio": a["bt_type"], "rssi": a["rssi"],
                 "first_seen": a["first_seen"], "last_seen": a["last_seen"], "present": present,
-                "state": state,
+                "state": a["state"],
             })
         if request.path == "/api/drone-alerts":
             # Drones at other sites (sites.py), tagged with the site's name.
@@ -1501,11 +1492,13 @@ class WebServer:
                 await asyncio.to_thread(tls.make_self_signed)
         except ValueError as e:
             return json_response({"error": str(e)}, status=400)
-        await db.set_setting("https_mode", mode)
-        await db.set_setting("https_port", str(port))
-        err = await self.apply_tls()
+        # Try first, save only what worked: a failed change keeps the HTTPS
+        # site that was running and the settings it runs with.
+        err = await self.apply_tls(mode, port)
         if err:
             return json_response({"error": err}, status=400)
+        await db.set_setting("https_mode", mode)
+        await db.set_setting("https_port", str(port))
         return await self.api_get_tls(request)
 
     async def api_tls_cert(self, request: web.Request) -> web.Response:
@@ -1620,12 +1613,10 @@ class WebServer:
         return json_response({"ok": True, "full": len(db.EXCLUDE.full), "blocks": len(db.EXCLUDE.prefixes), "removed": removed})
 
     async def api_sdr(self, request: web.Request) -> web.Response:
-        """Plugged-in SDRs, the job each one has, and the HackRF sweep's
-        band levels."""
+        """Plugged-in SDRs and the job each one has."""
         from .. import sdr
         devices = [dict(v) for v in sdr.STATUS.values()]
-        sweep = {k: r.monitor.snapshot() for k, r in sdr.SWEEPS.items()}
-        return json_response({"devices": devices, "sweep": sweep,
+        return json_response({"devices": devices,
                               "roles": [{"role": r, "label": sdr.ROLE_LABELS[r]} for r in sdr.ROLES]})
 
     async def api_sdr_roles(self, request: web.Request) -> web.Response:
@@ -3072,32 +3063,49 @@ class WebServer:
         await self.apply_tls()
         return self._runner
 
-    async def apply_tls(self) -> Optional[str]:
-        """Start, restart or stop the HTTPS site to match the settings.
-        Returns an error text, or None."""
+    async def apply_tls(self, mode: Optional[str] = None, port: Optional[int] = None) -> Optional[str]:
+        """Start, restart or stop the HTTPS site: to `mode`/`port`, or to the
+        saved settings when not given. Returns an error text, or None. The
+        new certificate is loaded before anything is stopped, and if the new
+        site does not start, the old one is started again."""
         from .. import tls
-        mode = await db.get_setting("https_mode") or "off"
-        try:
-            port = int(await db.get_setting("https_port") or tls.DEFAULT_PORT)
-        except ValueError:
-            port = tls.DEFAULT_PORT
-        old = getattr(self, "_tls_site", None)
+        if mode is None:
+            mode = await db.get_setting("https_mode") or "off"
+        if port is None:
+            try:
+                port = int(await db.get_setting("https_port") or tls.DEFAULT_PORT)
+            except ValueError:
+                port = tls.DEFAULT_PORT
+        ctx = None
+        if mode != "off":
+            try:
+                ctx = await asyncio.to_thread(tls.context_for, mode)
+            except Exception as e:
+                return f"The certificate does not load: {e}"
+            if ctx is None:
+                return "No certificate yet: paste a certificate and key first."
+        old, old_conf = getattr(self, "_tls_site", None), getattr(self, "_tls_conf", None)
         if old is not None:
             await old.stop()
             self._tls_site = None
         if mode == "off":
+            self._tls_conf = None
             return None
         try:
-            ctx = await asyncio.to_thread(tls.context_for, mode)
-            if ctx is None:
-                return "No certificate yet"
             site = web.TCPSite(self._runner, self.host, port, ssl_context=ctx)
             await site.start()
-            self._tls_site = site
+            self._tls_site, self._tls_conf = site, (port, ctx)
             logger.info(f"HTTPS dashboard available on port {port} ({mode})")
             return None
         except Exception as e:
-            logger.warning(f"HTTPS not started: {e}")
+            logger.warning(f"HTTPS not started on port {port}: {e}")
+            if old_conf is not None:
+                try:
+                    back = web.TCPSite(self._runner, self.host, old_conf[0], ssl_context=old_conf[1])
+                    await back.start()
+                    self._tls_site, self._tls_conf = back, old_conf
+                except Exception as e2:
+                    logger.warning(f"HTTPS: could not restart the previous site: {e2}")
             return str(e)
 
     async def stop(self) -> None:

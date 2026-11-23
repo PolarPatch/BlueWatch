@@ -461,10 +461,9 @@ gets a job:
 |---|---|
 | rtl_433 | Decodes 433/868 MHz sensors on the frequencies set below it (the classic setup) |
 | rtl_433 on 868 MHz | Parks a second radio on 868 MHz (meters, alarms) so neither has to hop |
-| Wideband sweep (HackRF) | `hackrf_sweep` over 433, 868, 1090 MHz, GPS L1, 2.4 and 5.8 GHz: noise floor per band with a jamming alert, and wide 5.8 GHz carriers that look like analog FPV drone video (these open the drone warning) |
 
 Receive only: every SDR process is built by one function that only accepts
-receive tools (`rtl_433`, `hackrf_sweep`, `hackrf_info`), so the HackRF's
+receive tools (`rtl_433`, `hackrf_info`), so the HackRF's
 transmit tool is never started. A HackRF needs `sudo apt install hackrf
 soapysdr-module-hackrf`.
 

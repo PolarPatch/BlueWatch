@@ -705,11 +705,10 @@ class BlueWatchDaemon:
             logger.info("Sub-GHz (rtl_433) discovery disabled by BLUEWATCH_RTL433=0")
             return
         from . import sdr
-        # One rtl_433 per SDR with an rtl_433 role, one hackrf_sweep per HackRF
-        # on "sweep" (sdr.py). Keyed by the SDR's key; "default" when no SDR
-        # can be listed (not Linux), which keeps the old single-dongle setup.
+        # One rtl_433 per SDR with an rtl_433 role (sdr.py). Keyed by the
+        # SDR's key; "default" when no SDR can be listed (not Linux), which
+        # keeps the old single-dongle setup.
         scanners: dict[str, tuple[tuple, Rtl433Scanner]] = {}
-        sweeps: dict[str, "sdr.SweepRunner"] = {}
         retry_at: dict[str, float] = {}
         try:
             rfband.BAND.load_history(
@@ -725,9 +724,6 @@ class BlueWatchDaemon:
                     settings = await db.get_settings()
                     rfband.BAND.threshold_db = settings.rf_jam_threshold_db
                     rfband.BAND.min_minutes = settings.rf_jam_minutes
-                    for runner in sweeps.values():
-                        runner.monitor.threshold_db = settings.rf_jam_threshold_db
-                        runner.monitor.min_seconds = settings.rf_jam_minutes * 60
                 except Exception as e:
                     logger.debug(f"Band monitor settings: {e}")
             if time.monotonic() - last_plan >= 30 or (sdr.HOLD_UNTIL > time.monotonic() and scanners):
@@ -742,7 +738,6 @@ class BlueWatchDaemon:
                 freq_list = [f.strip() for f in frequencies.split(",") if f.strip()] if frequencies else None
                 devices = sdr.discover()
                 wanted_rtl: dict[str, tuple] = {}
-                wanted_sweep: dict[str, "sdr.SdrDevice"] = {}
                 if not devices:
                     if enabled:
                         wanted_rtl["default"] = (None, tuple(freq_list or ()), meters, True)
@@ -756,8 +751,6 @@ class BlueWatchDaemon:
                         elif role == "rtl433-868":
                             wanted_rtl[dev.key] = (dev.rtl433_device_arg(), tuple(sdr.FREQS_868), "off", not band_taken)
                             band_taken = True
-                        elif role == "sweep" and dev.kind == "hackrf":
-                            wanted_sweep[dev.key] = dev
                         else:
                             sdr.STATUS[dev.key]["state"] = "off"
                     for key in [k for k in sdr.STATUS if k not in {d.key for d in devices}]:
@@ -767,8 +760,6 @@ class BlueWatchDaemon:
                 for key in [k for k in scanners if scanners[k][0] != wanted_rtl.get(k)]:
                     await scanners.pop(key)[1].stop()
                 sdr.RTL_OPEN = len(scanners)
-                for key in [k for k in sweeps if k not in wanted_sweep or not sweeps[k].alive]:
-                    await sweeps.pop(key).stop()
                 for key, conf in wanted_rtl.items():
                     if key in scanners or time.monotonic() < retry_at.get(key, 0):
                         continue
@@ -781,18 +772,6 @@ class BlueWatchDaemon:
                     else:
                         retry_at[key] = time.monotonic() + 120
                         sdr.STATUS.setdefault(key, {}).update(state="not started", error="rtl_433 could not open the radio")
-                for key, dev in wanted_sweep.items():
-                    if key in sweeps or time.monotonic() < retry_at.get(key, 0):
-                        continue
-                    runner = sdr.SweepRunner(dev)
-                    if await runner.start():
-                        sweeps[key] = runner
-                        sdr.STATUS.setdefault(key, {}).update(state="running", error=None)
-                    else:
-                        retry_at[key] = time.monotonic() + 300
-                        sdr.STATUS.setdefault(key, {}).update(state="not started", error=runner.error)
-                sdr.SWEEPS.clear()
-                sdr.SWEEPS.update(sweeps)
 
             for key, (_, scanner) in list(scanners.items()):
                 try:
@@ -800,14 +779,10 @@ class BlueWatchDaemon:
                         await self._store_rtl433_device(device)
                 except Exception as e:
                     logger.error(f"rtl_433 ingest error ({key}): {e}")
-            for key, runner in list(sweeps.items()):
-                await self._handle_sweep(key, runner)
             await self._store_band_monitor()
-            await asyncio.sleep(self._RTL433_INTERVAL if (scanners or sweeps) else 30)
+            await asyncio.sleep(self._RTL433_INTERVAL if scanners else 30)
         for _, scanner in scanners.values():
             await scanner.stop()
-        for runner in sweeps.values():
-            await runner.stop()
 
     async def _store_rtl433_device(self, device) -> None:
         livesignal.LIVE.note(device.key, device.rssi, "rf")
@@ -829,24 +804,6 @@ class BlueWatchDaemon:
             except Exception as e:
                 logger.debug(f"Live-event broadcast failed: {e}")
         await self._notifications.on_device_seen(db_device, is_new)
-
-    async def _handle_sweep(self, key: str, runner) -> None:
-        """HackRF sweep results: jamming per band, and wide 5.8 GHz carriers
-        that look like analog FPV drone video (stored as a drone, so the
-        drone warning opens)."""
-        for event in runner.monitor.take_events():
-            logger.warning(f"Sweep {key}: {event['label']} floor {event['delta']:+.1f} dB over usual")
-            await self._notifications.on_rf_jam({"freq": event["label"], "delta": event["delta"],
-                                                 "started": datetime.now() - timedelta(seconds=runner.monitor.min_seconds)})
-        for hit in runner.monitor.take_fpv()[-1:]:
-            ch = int(round(hit["center_mhz"] / 5)) * 5
-            db_device, is_new = await db.upsert_device(
-                mac=f"sdr:fpv:{ch}", friendly_name=f"Analog FPV video {ch} MHz", rssi=None,
-                service_uuids=["wifi-sig:fpv-video"], bt_type="sdr",
-                rf_state={"evidence": f"wide carrier ({hit['width_mhz']} MHz) on 5.8 GHz, HackRF sweep",
-                          "center_mhz": hit["center_mhz"], "width_mhz": hit["width_mhz"]},
-            )
-            await self._notifications.on_device_seen(db_device, is_new)
 
     async def _store_band_monitor(self) -> None:
         """Store finished band-monitor buckets and jamming periods, and

@@ -3969,6 +3969,35 @@ async def record_type_alerts(type_alert_types, regap_minutes: int = 5, active_se
     return created
 
 
+async def get_open_drone_alerts(limit: int = 20) -> list[dict]:
+    """Open drone alerts with the device's own fields and last RSSI, in one
+    query. Drones are picked in SQL, so no number of other open alerts can
+    push a drone out of the list (the warning pop-up polls this every 4 s)."""
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT a.id, a.mac, a.first_seen, a.last_seen, d.friendly_name, d.vendor, d.bt_type, "
+            "d.rf_state, d.drone_state, "
+            "(SELECT s.rssi FROM sightings s WHERE s.mac = a.mac ORDER BY s.timestamp DESC LIMIT 1) AS rssi "
+            "FROM type_alerts a LEFT JOIN devices d ON d.mac = a.mac "
+            "WHERE a.dismissed_at IS NULL AND COALESCE(d.device_type, d.auto_type, a.device_type) = 'drone' "
+            "ORDER BY a.last_seen DESC LIMIT ?",
+            (limit,),
+        ) as cursor:
+            rows = [dict(r) for r in await cursor.fetchall()]
+    for r in rows:
+        state = {}
+        for key in ("rf_state", "drone_state"):
+            try:
+                src = json.loads(r.pop(key) or "null")
+            except (TypeError, ValueError):
+                src = None
+            if isinstance(src, dict):
+                state.update({k: v for k, v in src.items() if isinstance(v, (str, int, float, bool))})
+        r["state"] = state
+    return rows
+
+
 async def get_open_type_alerts(limit: int = 50) -> list[dict]:
     async with _connect() as db:
         db.row_factory = aiosqlite.Row

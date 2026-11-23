@@ -2223,7 +2223,7 @@ _WIFI_TAG_TYPES = {
     "bodycam-oui": TYPE_CAMERA, "shotspotter-oui": TYPE_CAMERA, "camera-oui": TYPE_CAMERA,
     "osmo-ssid": TYPE_CAMERA, "glasses-oui": TYPE_GLASSES, "drone-oui": TYPE_DRONE,
     "radio-ssid": TYPE_RADIO,
-    "hidden-cam-ssid": TYPE_CAMERA, "drone-ssid": TYPE_DRONE, "fpv-video": TYPE_DRONE, "optic-ssid": TYPE_CAMERA, "rc-ssid": TYPE_DRONE,
+    "hidden-cam-ssid": TYPE_CAMERA, "drone-ssid": TYPE_DRONE, "optic-ssid": TYPE_CAMERA, "rc-ssid": TYPE_DRONE,
     "dashcam-ssid": TYPE_VEHICLE, "dashcam-oui": TYPE_VEHICLE, "fleetcam-oui": TYPE_VEHICLE,
     "fleet-router-oui": TYPE_VEHICLE, "car-ssid": TYPE_VEHICLE, "eld-ssid": TYPE_VEHICLE,
     "speaker-ssid": TYPE_SPEAKER, "speaker-oui": TYPE_SPEAKER,

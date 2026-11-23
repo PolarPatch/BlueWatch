@@ -1,5 +1,5 @@
 """Fixes from the 2026-11-23 review: shared RTL-SDR serials, the lighter
-sweep, learned quiet hours, the mesh message board, never-store leaks and
+learned quiet hours, the mesh message board, never-store leaks and
 repeated malformed adverts."""
 
 import tempfile
@@ -50,32 +50,6 @@ class SharedSerialTests(unittest.TestCase):
         self.assertEqual(sdr.eeprom_command(1, "00000002"), ["rtl_eeprom", "-d", "1", "-s", "00000002"])
         with self.assertRaises(ValueError):
             sdr.eeprom_command(0, "00; rm -rf /")
-
-
-class SweepTests(unittest.TestCase):
-    def _row(self, lo_hz, dbs, width=250000):
-        return f"2026-11-23, 10:00:00, {lo_hz}, {lo_hz + len(dbs) * width}, {width}, 20, " + ", ".join(str(x) for x in dbs)
-
-    def test_floor_and_fpv_from_folded_bins(self):
-        m = sdr.SweepMonitor()
-        t0 = 1000.0
-        m._last_close = t0
-        for sweep in range(3):
-            for lo in range(5640, 5960, 5):
-                dbs = [-90.0] * 20
-                if 5730 <= lo < 5745:
-                    dbs = [-60.0] * 20          # a 15 MHz carrier
-                m.feed(self._row(lo * 1_000_000, dbs), now=t0 + sweep)
-        m.feed(self._row(5640 * 1_000_000, [-90.0] * 20), now=t0 + 6)
-        band = m.bands["5800"]
-        self.assertEqual(band.floor, -90.0)
-        self.assertEqual(band.peak, -60.0)
-        self.assertTrue(m.fpv and 5735 <= m.fpv[-1]["center_mhz"] <= 5740)
-
-    def test_row_outside_every_band_is_ignored(self):
-        m = sdr.SweepMonitor()
-        m.feed(self._row(3_000_000_000, [-50.0] * 20), now=1.0)
-        self.assertTrue(all(not acc for acc in m._acc.values()))
 
 
 class QuietHoursTests(unittest.TestCase):
@@ -165,6 +139,24 @@ class MalformedTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual((await cur.fetchone())[0], 0, table)
             finally:
                 db.EXCLUDE.load("")
+
+
+class DroneAlertTests(unittest.IsolatedAsyncioTestCase):
+    async def test_drone_is_found_behind_many_other_alerts(self):
+        from bluewatch import db
+        with tempfile.TemporaryDirectory() as directory, patch.object(db, "DB_PATH", Path(directory) / "d.db"):
+            await db.init_db()
+            await db.upsert_device("E0:00:00:00:00:01", friendly_name="Skydio 2", rssi=-70)
+            await db.record_type_alerts(["drone"], 5)
+            for i in range(60):
+                mac = f"E1:00:00:00:00:{i:02X}"
+                await db.upsert_device(mac, friendly_name="HC-05")
+            await db.record_type_alerts(["skimmer"], 5)
+            self.assertNotIn("drone", [a["type"] for a in await db.get_open_type_alerts()])
+            drones = await db.get_open_drone_alerts()
+            self.assertEqual([d["mac"] for d in drones], ["E0:00:00:00:00:01"])
+            self.assertEqual(drones[0]["rssi"], -70)
+            self.assertIsInstance(drones[0]["state"], dict)
 
 
 if __name__ == "__main__":

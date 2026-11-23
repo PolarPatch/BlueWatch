@@ -4935,10 +4935,9 @@ SETTINGS_TEMPLATE = """
             <div class="panel">
                 <div class="panel-header">Radios and their jobs</div>
                 <div class="panel-body">
-                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem;">Every RTL-SDR and HackRF plugged into this host, and what each one does. Several can run at once, each with its own job. Receive only: BlueWatch starts only receiving tools for these radios (rtl_433, hackrf_sweep) and never the HackRF's transmit tool. A HackRF needs the <code>hackrf</code> package (and <code>soapysdr-module-hackrf</code> for the rtl_433 jobs).</p>
+                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.75rem;">Every RTL-SDR and HackRF plugged into this host, and what each one does. Several can run at once, each with its own job. Receive only: BlueWatch starts only receiving tools for these radios (rtl_433) and never the HackRF's transmit tool. A HackRF needs the <code>hackrf</code> and <code>soapysdr-module-hackrf</code> packages.</p>
                     <div id="sdr-list" style="font-size: 0.8rem;">Looking for radios…</div>
-                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.5rem;">Changes apply within 30 seconds. <b>rtl_433</b> uses the frequencies below; <b>rtl_433 on 868 MHz</b> parks a second radio there so neither has to hop; <b>Wideband sweep</b> (HackRF) watches 433, 868, 1090 MHz, GPS, 2.4 and 5.8 GHz for jamming, and wide 5.8 GHz carriers that look like analog FPV drone video (these open the drone warning).</p>
-                    <div id="sdr-sweep" style="margin-top: 0.75rem;"></div>
+                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.5rem;">Changes apply within 30 seconds. <b>rtl_433</b> uses the frequencies below; <b>rtl_433 on 868 MHz</b> parks a second radio (or the HackRF) there so neither has to hop.</p>
                 </div>
             </div>
 
@@ -6097,7 +6096,7 @@ SETTINGS_TEMPLATE = """
         // ---- Radios (SDR): list, role per radio, sweep levels ----
         function sdrEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
         async function loadSdr() {
-            var box = document.getElementById('sdr-list'), sw = document.getElementById('sdr-sweep');
+            var box = document.getElementById('sdr-list');
             if (!box) return;
             try {
                 var d = await (await fetch('/api/sdr')).json();
@@ -6106,7 +6105,7 @@ SETTINGS_TEMPLATE = """
                 } else {
                     box.innerHTML = '<table class="device-table" style="width:100%"><thead><tr><th>Radio</th><th>Serial</th><th>Job</th><th>State</th></tr></thead><tbody>' +
                         d.devices.map(function (x) {
-                            var opts = d.roles.filter(function (r) { return r.role !== 'sweep' || x.kind === 'hackrf'; })
+                            var opts = d.roles
                                 .map(function (r) { return '<option value="' + r.role + '"' + (r.role === x.role ? ' selected' : '') + '>' + sdrEsc(r.label) + '</option>'; }).join('');
                             return '<tr><td>' + sdrEsc(x.label) + (x.port ? '<div style="font-size:.65rem;color:var(--text-muted)">USB port ' + sdrEsc(x.port) + '</div>' : '') +
                                 '</td><td style="font-family: var(--font-mono, monospace)">' + sdrEsc(x.serial || ('#' + x.index)) +
@@ -6116,12 +6115,6 @@ SETTINGS_TEMPLATE = """
                                 sdrEsc(x.state || '–') + (x.error ? '<div style="font-size:.65rem;color:var(--text-muted)">' + sdrEsc(x.error) + '</div>' : '') + '</td></tr>';
                         }).join('') + '</tbody></table>';
                 }
-                var keys = Object.keys(d.sweep || {});
-                sw.innerHTML = keys.map(function (k) {
-                    return '<div class="panel-header" style="padding-left:0">Sweep · ' + sdrEsc(k) + '</div><table class="device-table" style="width:100%"><thead><tr><th>Band</th><th>Floor</th><th>Usual</th><th>Peak</th><th></th></tr></thead><tbody>' +
-                        d.sweep[k].map(function (b) { return '<tr><td>' + sdrEsc(b.label) + '</td><td>' + (b.floor == null ? '–' : b.floor + ' dB') + '</td><td>' +
-                            (b.usual == null ? 'learning' : b.usual + ' dB') + '</td><td>' + (b.peak == null ? '–' : b.peak + ' dB') + '</td><td>' + (b.jammed ? '⚠ raised' : '') + '</td></tr>'; }).join('') + '</tbody></table>';
-                }).join('');
             } catch (e) { box.textContent = 'Could not read the radio list.'; }
         }
         document.addEventListener('click', async function (e) {
