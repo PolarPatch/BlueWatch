@@ -365,6 +365,7 @@ class WebServer:
         self.app.router.add_get("/api/mesh/config", self.api_get_mesh_config)
         self.app.router.add_post("/api/mesh/config", self.api_set_mesh_config)
         self.app.router.add_post("/api/mesh/send", self.api_mesh_send)
+        self.app.router.add_post("/api/mesh/advert", self.api_mesh_advert)
         self.app.router.add_get("/api/esp32-scanner-settings", self.api_get_esp32_scanner_settings)
         self.app.router.add_post("/api/esp32-scanner-settings", self.api_set_esp32_scanner_settings)
         self.app.router.add_get("/api/ears/v1/hello", self.api_ear_hello)
@@ -2077,7 +2078,38 @@ class WebServer:
                 except (KeyError, TypeError, ValueError):
                     return json_response({"error": f"Fill in frequency, bandwidth, SF and CR for {net}"}, status=400)
         await db.set_mesh_config(cfg)
+        # The MeshCore node takes the same name (a setting on the node; the
+        # mesh hears it with the node's next advert).
+        node = meshlog.MANAGER.meshcore_node() if meshlog.MANAGER is not None else None
+        if node is not None and cfg.get("node_name") and node.node_name != cfg["node_name"]:
+            try:
+                await node.set_name(cfg["node_name"])
+                meshlog.MANAGER.refresh_status(meshlog.NETWORK_MESHCORE)
+            except Exception as e:
+                logger.warning(f"Mesh: could not rename the MeshCore node: {e}")
         return await self.api_get_mesh_config(request)
+
+    async def api_mesh_advert(self, request: web.Request) -> web.Response:
+        """One advert from the operator's MeshCore node (its name and key),
+        under the same airtime budget as replies."""
+        from .. import meshtx
+        node = meshlog.MANAGER.meshcore_node() if meshlog.MANAGER is not None else None
+        if node is None:
+            return json_response({"error": "No MeshCore node connected"}, status=503)
+        cfg = await db.get_mesh_config()
+        radio = meshtx.radio_settings(cfg).get(meshlog.NETWORK_MESHCORE)
+        ms = meshtx.airtime_ms(140, radio) if radio else 1000
+        if not hasattr(self, "_tx_budget"):
+            self._tx_budget = meshtx.TxBudget(10.0)
+        why = self._tx_budget.check(ms)
+        if why:
+            return json_response({"error": why}, status=429)
+        try:
+            via = await node.advert(flood=True)
+        except Exception as e:
+            return json_response({"error": str(e)}, status=502)
+        self._tx_budget.spend(ms)
+        return json_response({"ok": True, "via": via, "name": node.node_name})
 
     async def api_mesh_send(self, request: web.Request) -> web.Response:
         """The only transmit in BlueWatch: a short reply on a public mesh

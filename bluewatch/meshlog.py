@@ -243,6 +243,27 @@ class MeshCoreSource:
         await self.mc.commands.send_chan_msg(idx, text)
         return f"MeshCore node ({self.where}), channel {self.public.get(idx)}"
 
+    @property
+    def node_name(self) -> Optional[str]:
+        return ((self.mc.self_info or {}).get("name") if self.mc is not None else None) or None
+
+    async def set_name(self, name: str) -> None:
+        """The node's own name (a setting on the node, nothing is sent; the
+        mesh learns it from the node's next advert)."""
+        from meshcore import EventType
+        ev = await self.mc.commands.set_name(name)
+        if ev is None or ev.type == EventType.ERROR:
+            raise RuntimeError("the node did not take the name")
+        await self.mc.commands.send_appstart()   # refreshes self_info
+
+    async def advert(self, flood: bool = True) -> str:
+        """One advert from the node: its name and key, so others list it."""
+        from meshcore import EventType
+        ev = await self.mc.commands.send_advert(flood=flood)
+        if ev is None or ev.type == EventType.ERROR:
+            raise RuntimeError("the node did not send the advert")
+        return f"MeshCore node ({self.where})"
+
     async def _on_channel_msg(self, event) -> None:
         p = event.payload or {}
         try:
@@ -556,8 +577,15 @@ class MeshLogManager:
         if isinstance(src, SnifferSource):
             self.status[key] = src.describe()
         else:
-            names = ", ".join(src.public.values()) or "none found"
-            self.status[key] = f"connected, public channels: {names}"
+            self.refresh_status(key)
+
+    def refresh_status(self, key: str) -> None:
+        src = self._sources.get(key)
+        if src is None or isinstance(src, SnifferSource):
+            return
+        names = ", ".join(src.public.values()) or "none found"
+        me = getattr(src, "node_name", None)
+        self.status[key] = f"connected{' as ' + me if me else ''}, public channels: {names}"
 
     def _seen(self, msg: MeshMessage) -> Optional[tuple]:
         """The board entry for a message already stored, else None."""
@@ -593,6 +621,10 @@ class MeshLogManager:
                 if await src.configure(commands):
                     n += 1
         return n
+
+    def meshcore_node(self) -> Optional["MeshCoreSource"]:
+        node = self._sources.get(NETWORK_MESHCORE)
+        return node if isinstance(node, MeshCoreSource) and node.alive else None
 
     async def send(self, network: str, channel: str, text: str, cfg: dict) -> str:
         """Send a reply, first through the operator's own LoRa board or node,

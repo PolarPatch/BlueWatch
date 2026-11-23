@@ -87,6 +87,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     @media (max-width: 1000px) { .chats { grid-template-columns: 1fr; } }
     .chat { display: flex; flex-direction: column; min-width: 0; }
     .chat-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem .2rem; font-size: .8rem; }
+    .chat-tools { display: flex; align-items: center; gap: .4rem; }
+    .mention { color: var(--accent-cyan); font-weight: 600; }
+    .msg.to-us { box-shadow: inset 2px 0 0 var(--accent-cyan); }
     .chat-chan { background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); font-size: .72rem; padding: .2rem .4rem; }
     .chat-log { height: 26rem; overflow-y: auto; display: flex; flex-direction: column; }
     .chat-log .msg { grid-template-columns: 4.2rem 1fr auto; }
@@ -170,7 +173,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <div class="chat-msg" id="msg-meshtastic"></div>
         </section>
         <section class="chat" data-chat="meshcore">
-            <div class="chat-head"><b>MeshCore</b><select class="chat-chan" id="chan-meshcore" title="Channel"></select></div>
+            <div class="chat-head"><b>MeshCore</b><span class="chat-tools"><button class="btn" type="button" id="advert" title="The node sends one advert with its name and key, so other nodes list it">Send advert</button><select class="chat-chan" id="chan-meshcore" title="Channel"></select></span></div>
             <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
             <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
             <div class="chat-msg" id="msg-meshcore"></div>
@@ -270,7 +273,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         if (m.sender_id && m.sender_name) who.title = m.sender_id;
         body.appendChild(who);
         body.appendChild(el('span', 'chan', /^#/.test(m.channel || '') ? m.channel : '#' + (m.channel || m.channel_idx)));
-        body.appendChild(el('div', 'text', m.text));
+        body.appendChild(mentionText(m.text, r));
         r.appendChild(body);
         var sig = [];
         if (m.rssi !== null && m.rssi !== undefined) sig.push(Math.round(m.rssi) + ' dBm');
@@ -279,6 +282,26 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         if (m.repeats) sig.push('heard ' + m.repeats + '\u00d7 more' + (/ \(sent\)$/.test(m.sender_name || '') ? ' (repeated)' : ''));
         r.appendChild(el('span', 'sig', sig.join('  ')));
         return r;
+    }
+    // "@[Name]" (how MeshCore apps address a node) as a highlighted name;
+    // a message to this node gets a line on the left.
+    function myNames() {
+        var out = [];
+        if (meshCfg.node_name) out.push(meshCfg.node_name.toLowerCase());
+        if (window.meshcoreName) out.push(window.meshcoreName.toLowerCase());
+        return out;
+    }
+    function mentionText(text, row) {
+        var box = el('div', 'text'), re = /@\[([^\]]{1,40})\]/g, last = 0, m, mine = myNames();
+        while ((m = re.exec(text || '')) !== null) {
+            if (m.index > last) box.appendChild(document.createTextNode(text.slice(last, m.index)));
+            var tag = el('span', 'mention', '@' + m[1]);
+            if (mine.indexOf(m[1].toLowerCase()) >= 0) { tag.title = 'to this node'; row.classList.add('to-us'); }
+            box.appendChild(tag);
+            last = re.lastIndex;
+        }
+        if (last < (text || '').length) box.appendChild(document.createTextNode(text.slice(last)));
+        return box;
     }
     function statusLine(id, text) {
         var box = document.getElementById(id);
@@ -301,6 +324,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 document.getElementById('count-' + n).textContent = c.messages;
                 document.getElementById('sub-' + n).textContent = 'messages last 24 h, from ' + c.senders + (c.senders === 1 ? ' sender' : ' senders');
                 statusLine('status-' + n, (data.status || {})[n] || 'off');
+                if (n === 'meshcore') { var mm = /^connected as (.+?), public channels/.exec((data.status || {}).meshcore || ''); window.meshcoreName = mm ? mm[1] : ''; }
             });
             var sn = Object.keys(data.status || {}).filter(function(k) { return k.indexOf('sniffer ') === 0; });
             var box = document.getElementById('sniffer-status');
@@ -379,6 +403,13 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         document.querySelectorAll('.chat-send input').forEach(function(i) {
             i.placeholder = 'Reply as ' + (meshCfg.node_name || 'BlueWatch') + ' (Config > Mesh)'; });
     }).catch(function() {});
+    document.getElementById('advert').addEventListener('click', function() {
+        var b = this, msg = document.getElementById('msg-meshcore');
+        b.disabled = true; msg.textContent = 'Sending advert…';
+        fetch('/api/mesh/advert', {method: 'POST'}).then(function(r) { return r.json(); }).then(function(res) {
+            msg.textContent = res.ok ? 'Advert sent' + (res.name ? ' as ' + res.name : '') + '.' : (res.error || 'Not sent');
+        }).catch(function() { msg.textContent = 'Not sent.'; }).finally(function() { b.disabled = false; });
+    });
     document.querySelectorAll('.chat-send').forEach(function(f) {
         f.addEventListener('submit', function(e) {
             e.preventDefault();
