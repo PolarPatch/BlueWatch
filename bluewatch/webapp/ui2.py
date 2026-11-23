@@ -699,12 +699,12 @@ UI2_JS = r"""
   if (!document.getElementById('dayring')) return;
   var table = document.querySelector('#devices-container .device-table'), tbody = document.getElementById('device-list');
   if (!table || !tbody) return;
-  var DEFAULT = ['class', 'confidence', 'group', 'identifier', 'mac', 'vendor', 'rssi', 'sightings', 'last_seen'];
+  var DEFAULT = ['class', 'group', 'identifier', 'mac', 'vendor', 'rssi', 'sightings', 'last_seen'];
   var NAME = ['identifier', 'mac', 'vendor'];  // one wide cell in the compact view
   var KEY = 'bluewatch_columns', order = DEFAULT.slice();
   try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    // An order saved before the Confidence column: put it after Class.
-    if (Array.isArray(saved) && saved.indexOf('confidence') < 0) saved.splice(saved.indexOf('class') + 1, 0, 'confidence');
+    // The Confidence column is gone (now a dot in Class): drop it from a saved order.
+    if (Array.isArray(saved)) saved = saved.filter(function (k) { return k !== 'confidence'; });
     if (Array.isArray(saved) && saved.length === DEFAULT.length && DEFAULT.every(function (k) { return saved.indexOf(k) >= 0; })) order = saved; } catch (e) {}
   var headRow = table.querySelector('thead tr');
   function compactOrder() { var out = [], named = false;
@@ -717,7 +717,7 @@ UI2_JS = r"""
     Array.prototype.forEach.call(tbody.rows, function (tr) {
       var c = tr.cells, map = {};
       if (c.length === DEFAULT.length + 1) DEFAULT.forEach(function (k, i) { map[k] = c[i + 1]; });
-      else if (c.length === 8) ['class', 'confidence', 'group', 'name', 'rssi', 'sightings', 'last_seen'].forEach(function (k, i) { map[k] = c[i + 1]; });
+      else if (c.length === 7) ['class', 'group', 'name', 'rssi', 'sightings', 'last_seen'].forEach(function (k, i) { map[k] = c[i + 1]; });
       else return;
       var cells = eff.map(function (k) { return map[k]; });
       cells.forEach(function (td) { if (td) tr.appendChild(td); });

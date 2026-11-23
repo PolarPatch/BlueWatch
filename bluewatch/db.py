@@ -1028,8 +1028,6 @@ def _build_device_query_filters(
 
 _DEVICE_SORT_MAP = {
     "class": "COALESCE(d.device_type, d.auto_type, 'unknown')",
-    "confidence": "CASE WHEN d.device_type IS NOT NULL THEN 4 WHEN d.auto_confidence = 'high' THEN 3 "
-                  "WHEN d.auto_confidence = 'medium' THEN 2 WHEN d.auto_confidence = 'low' THEN 1 ELSE 0 END",
     "mac": "d.mac",
     "vendor": "COALESCE(d.vendor, '')",
     "identifier": "COALESCE(d.friendly_name, '')",

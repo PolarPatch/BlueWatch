@@ -655,7 +655,7 @@ BlueWatch classifies devices using multiple signals (in priority order):
 2. **Device name patterns** - "iPhone", "Galaxy", "AirPods", etc.
 3. **Vendor OUI lookup** - Apple, Samsung, Bose, etc.
 
-Every automatic class gets a **confidence grade**, shown on Device Details (with what decided it) and in the Confidence column of All devices:
+Every automatic class gets a **confidence grade**, shown on Device Details (with what decided it) and as a small square next to the class in the device list (green high, amber medium, red low):
 
 | Grade | Means | Examples |
 |---|---|---|
