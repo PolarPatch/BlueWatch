@@ -1465,8 +1465,8 @@ class WebServer:
 
     async def api_get_tls(self, request: web.Request) -> web.Response:
         from .. import tls
-        mode = await db.get_setting("https_mode") or "off"
-        port = int(await db.get_setting("https_port") or tls.DEFAULT_PORT)
+        mode = await db.get_raw_setting("https_mode") or "off"
+        port = int(await db.get_raw_setting("https_port") or tls.DEFAULT_PORT)
         return json_response({"mode": mode, "port": port, "running": getattr(self, "_tls_site", None) is not None,
                               "certificate": tls.describe(mode), "secure": request.secure})
 
@@ -1512,8 +1512,8 @@ class WebServer:
     async def api_get_perimeter(self, request: web.Request) -> web.Response:
         from .. import perimeter
         w = perimeter.WATCH
-        return json_response({"main_zone": await db.get_setting("perimeter_main_zone") or "House",
-                              "quiet": await db.get_setting("perimeter_quiet") or "auto", "quiet_now": w.quiet,
+        return json_response({"main_zone": await db.get_raw_setting("perimeter_main_zone") or "House",
+                              "quiet": await db.get_raw_setting("perimeter_quiet") or "auto", "quiet_now": w.quiet,
                               "active": w.active,
                               "zones": list(w.snapshot().values()),
                               "ears": [{"id": k, "zone": z, "ring": r} for k, (z, r) in w.zones.items()]})
@@ -1542,13 +1542,13 @@ class WebServer:
         """This BlueWatch as a site: counts, open alerts and drones, for the
         main BlueWatch (site token required)."""
         from .. import sites, __version__
-        if not sites.token_ok(request.headers.get("Authorization"), await db.get_setting("site_token_hash")):
+        if not sites.token_ok(request.headers.get("Authorization"), await db.get_raw_setting("site_token_hash")):
             return json_response({"error": "Unauthorized"}, status=401)
         stats = await db.get_global_stats(include_ignored=True)
         alerts = await db.get_open_type_alerts(20)
         drones = (await self.api_drone_alerts(request)).text
         return json_response({
-            "name": await db.get_setting("site_name") or "BlueWatch", "version": __version__,
+            "name": await db.get_raw_setting("site_name") or "BlueWatch", "version": __version__,
             "total_devices": stats["total_devices"], "active_today": stats["active_today"],
             "alerts": [{"type": a["type"], "name": a["friendly_name"] or a["vendor"] or a["mac"], "mac": a["mac"],
                         "last_seen": a["last_seen"]} for a in alerts],
@@ -1557,10 +1557,10 @@ class WebServer:
 
     async def api_get_sites(self, request: web.Request) -> web.Response:
         from .. import sites
-        listed = sites.load_sites(await db.get_setting("sites"))
+        listed = sites.load_sites(await db.get_raw_setting("sites"))
         return json_response({
-            "site_name": await db.get_setting("site_name") or "",
-            "token_set": bool(await db.get_setting("site_token_hash")),
+            "site_name": await db.get_raw_setting("site_name") or "",
+            "token_set": bool(await db.get_raw_setting("site_token_hash")),
             "sites": [{**{k: v for k, v in s.items() if k != "token"}, **{k: v for k, v in sites.STATUS.get(s["id"], {}).items()
                        if k in ("state", "error", "summary", "checked", "last_ok")}} for s in listed],
         })
@@ -1581,7 +1581,7 @@ class WebServer:
             await db.set_setting("site_token_hash", sites.token_hash(token))
             out["token"] = token
         if isinstance(data.get("sites"), list):
-            old = {s["id"]: s for s in sites.load_sites(await db.get_setting("sites"))}
+            old = {s["id"]: s for s in sites.load_sites(await db.get_raw_setting("sites"))}
             new = []
             for s in data["sites"][:20]:
                 if not isinstance(s, dict) or not str(s.get("url") or "").startswith(("http://", "https://")):
@@ -1597,7 +1597,7 @@ class WebServer:
         return json_response(res)
 
     async def api_get_exclude(self, request: web.Request) -> web.Response:
-        return json_response({"text": await db.get_setting("exclude_list") or ""})
+        return json_response({"text": await db.get_raw_setting("exclude_list") or ""})
 
     async def api_set_exclude(self, request: web.Request) -> web.Response:
         """Never store these addresses or address blocks. With purge, the
@@ -1625,7 +1625,7 @@ class WebServer:
             data = await request.json()
         except Exception:
             return json_response({"error": "Invalid JSON"}, status=400)
-        roles = sdr.load_roles(await db.get_setting("sdr_roles"))
+        roles = sdr.load_roles(await db.get_raw_setting("sdr_roles"))
         for key, role in (data or {}).items():
             if isinstance(key, str) and role in sdr.ROLES and len(key) < 80:
                 roles[key] = role
@@ -3070,10 +3070,10 @@ class WebServer:
         site does not start, the old one is started again."""
         from .. import tls
         if mode is None:
-            mode = await db.get_setting("https_mode") or "off"
+            mode = await db.get_raw_setting("https_mode") or "off"
         if port is None:
             try:
-                port = int(await db.get_setting("https_port") or tls.DEFAULT_PORT)
+                port = int(await db.get_raw_setting("https_port") or tls.DEFAULT_PORT)
             except ValueError:
                 port = tls.DEFAULT_PORT
         ctx = None

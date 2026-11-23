@@ -3283,7 +3283,7 @@ async def get_mesh_config() -> dict:
     """Config > Mesh: region, Meshtastic preset and channel, this node's
     name, its Meshtastic node number (made once), and the TCP tx key."""
     from . import meshtx
-    raw = await get_setting("mesh_config")
+    raw = await get_raw_setting("mesh_config")
     try:
         cfg = json.loads(raw) if raw else {}
     except ValueError:
@@ -4940,14 +4940,6 @@ async def get_lorawan_operators(limit: int = 30) -> list[dict]:
         except ValueError:
             r["rf_state"] = {}
     return rows
-
-
-async def get_setting(key: str) -> Optional[str]:
-    """One raw value from the settings table, or None."""
-    async with _connect() as db:
-        async with db.execute("SELECT value FROM settings WHERE key = ?", (key,)) as cursor:
-            row = await cursor.fetchone()
-    return row[0] if row else None
 
 
 async def get_hourly_profile(days: int = 14) -> list[float]:

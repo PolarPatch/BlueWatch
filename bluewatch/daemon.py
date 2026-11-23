@@ -297,7 +297,7 @@ class BlueWatchDaemon:
         from . import sites
 
         async def get_sites():
-            return sites.load_sites(await db.get_setting("sites"))
+            return sites.load_sites(await db.get_raw_setting("sites"))
 
         await sites.poll_loop(get_sites, lambda: self.running)
 
@@ -522,13 +522,13 @@ class BlueWatchDaemon:
                 if time.monotonic() - last_zones > 60:
                     last_zones = time.monotonic()
                     from . import perimeter
-                    quiet = await db.get_setting("perimeter_quiet") or "auto"
+                    quiet = await db.get_raw_setting("perimeter_quiet") or "auto"
                     if quiet == "auto":
                         if time.monotonic() - learned_at > 6 * 3600 or not learned:
                             learned = perimeter.learn_quiet(await db.get_hourly_profile())
                             learned_at = time.monotonic()
                         quiet = learned
-                    perimeter.WATCH.set_zones(await db.list_ears(), await db.get_setting("perimeter_main_zone"), quiet)
+                    perimeter.WATCH.set_zones(await db.list_ears(), await db.get_raw_setting("perimeter_main_zone"), quiet)
                 if time.monotonic() - last_prune > 6 * 3600:
                     last_prune = time.monotonic()
                     await db.prune_ear_heard()
@@ -622,7 +622,7 @@ class BlueWatchDaemon:
         while self.running:
             try:
                 if ticks % 12 == 0:
-                    db.EXCLUDE.load(await db.get_setting("exclude_list"))
+                    db.EXCLUDE.load(await db.get_raw_setting("exclude_list"))
                 settings = await db.get_settings()
                 types = tuple(settings.type_alert_types)
                 if settings.drone_alert_enabled and "drone" not in types:
@@ -731,7 +731,7 @@ class BlueWatchDaemon:
                 try:
                     enabled, frequencies = await db.get_rtl433_settings()
                     meters = await db.get_rtl433_meters()
-                    roles = sdr.load_roles(await db.get_setting("sdr_roles"))
+                    roles = sdr.load_roles(await db.get_raw_setting("sdr_roles"))
                 except Exception as e:
                     logger.warning(f"Could not read rtl_433 settings: {e}")
                     enabled, frequencies, meters, roles = True, None, "off", {}
