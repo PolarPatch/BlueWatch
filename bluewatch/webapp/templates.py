@@ -7317,6 +7317,15 @@ LIVE_TEMPLATE = """
             color: white;
         }
 
+        /* Class: a thin line in the class colour, then the name; no box. */
+        .device-table .cls { display: inline-flex; align-items: center; border-left: 2px solid var(--cc, #6b7280); padding: 0.05rem 0 0.05rem 0.55rem; font-size: 0.8rem; white-space: nowrap; }
+        .device-table .cls .cls-name { color: var(--text-primary); }
+        .device-table .cls .watched-star { margin-right: 0.3rem; }
+        /* Category: quiet text with its path. */
+        .device-table .grp { color: var(--text-secondary); font-size: 0.78rem; cursor: pointer; }
+        .device-table .grp:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+        .device-table .grp-none { color: var(--text-muted); }
+
         .type-badge {
             display: inline-flex;
             align-items: center;
@@ -9583,12 +9592,11 @@ LIVE_TEMPLATE = """
 
                 // Build group pill HTML -- clickable, jumps into that
                 // category's list view (same as clicking it in the sidebar).
-                let groupHtml = '—';
-                if (d.group_name && d.group_color) {
-                    const textColor = getContrastColor(d.group_color);
-                    groupHtml = '<span onclick="event.stopPropagation(); selectCategory(' + d.group_id + ');" style="cursor: pointer; background: ' + d.group_color + '; color: ' + textColor + '; padding: 0.15rem 0.5rem; border-radius: 3px; font-size: 0.7rem; font-weight: 500;" title="View this category">' + obfuscateName(d.group_name) + '</span>';
-                } else if (d.group_name) {
-                    groupHtml = '<span onclick="event.stopPropagation(); selectCategory(' + d.group_id + ');" style="cursor: pointer; background: var(--bg-tertiary); color: var(--text-secondary); padding: 0.15rem 0.5rem; border-radius: 3px; font-size: 0.7rem;" title="View this category">' + obfuscateName(d.group_name) + '</span>';
+                // Category as quiet text with its path ("Naboer › IoT"),
+                // clickable into that category's list.
+                let groupHtml = '<span class="grp-none">—</span>';
+                if (d.group_name) {
+                    groupHtml = '<span class="grp" onclick="event.stopPropagation(); selectCategory(' + d.group_id + ');" title="View this category">' + obfuscateName(d.group_path || d.group_name) + '</span>';
                 }
 
                 if (compactView) {
@@ -9604,7 +9612,7 @@ LIVE_TEMPLATE = """
                     }
                     return '<tr class="' + rowClass + '" draggable="true" ondragstart="onDeviceDragStart(event, \\'' + d.mac + '\\')" onclick="handleRowClick(event, \\'' + d.mac + '\\', ' + index + ')" ondblclick="showDevice(\\'' + d.mac + '\\')" style="height: auto;">' +
                         '<td class="select-col"><input type="checkbox" class="row-select-checkbox" ' + checkedAttr + ' onclick="toggleRowCheckbox(event, \\'' + d.mac + '\\', ' + index + ')"></td>' +
-                        '<td style="padding: 0.4rem 0.5rem;"><span class="type-badge ' + typeClass + '" style="font-size: 0.65rem; padding: 0.15rem 0.4rem;">' + confidenceDot(d.confidence) + watchedStar + d.type_icon + '</span></td>' +
+                        '<td style="padding: 0.4rem 0.5rem;"><span class="cls" style="--cc:' + typeColor(d.device_type) + '">' + watchedStar + '<span class="cls-name">' + escapeHtml(d.type_label || '') + '</span>' + confidenceDot(d.confidence) + '</span></td>' +
                         '<td style="padding: 0.4rem 0.5rem; font-size: 0.7rem;">' + groupHtml + '</td>' +
                         '<td colspan="3" style="padding: 0.4rem 0.5rem; font-size: 0.75rem;">' + displayName + '</td>' +
                         '<td style="padding: 0.4rem 0.5rem; font-size: 0.7rem;">' + (d.last_rssi != null ? d.last_rssi + ' dBm' : '—') + '</td>' +
@@ -9615,7 +9623,7 @@ LIVE_TEMPLATE = """
 
                 return '<tr class="' + rowClass + '" draggable="true" ondragstart="onDeviceDragStart(event, \\'' + d.mac + '\\')" onclick="handleRowClick(event, \\'' + d.mac + '\\', ' + index + ')" ondblclick="showDevice(\\'' + d.mac + '\\')">' +
                     '<td class="select-col"><input type="checkbox" class="row-select-checkbox" ' + checkedAttr + ' onclick="toggleRowCheckbox(event, \\'' + d.mac + '\\', ' + index + ')"></td>' +
-                    '<td><span class="type-badge ' + typeClass + '">' + confidenceDot(d.confidence) + watchedStar + d.type_icon + ' ' + d.type_label + '</span></td>' +
+                    '<td><span class="cls" style="--cc:' + typeColor(d.device_type) + '">' + watchedStar + '<span class="cls-name">' + escapeHtml(d.type_label || '') + '</span>' + confidenceDot(d.confidence) + '</span></td>' +
                     '<td class="group-name">' + groupHtml + '</td>' +
                     '<td class="device-name">' + (d.friendly_name ? obfuscateName(d.friendly_name) : '—') +
                     (d.live_chip ? ' <span class="live-chip" style="font-size:0.7rem; padding:0 0.35rem; border-radius:4px; border:1px solid ' + (d.live_chip.alert ? 'var(--accent-red, #f85149)' : 'var(--border-color, #30363d)') + '; color: ' + (d.live_chip.alert ? 'var(--accent-red, #f85149)' : 'var(--text-secondary, #8b949e)') + ';">' + escapeHtml(d.live_chip.text) + '</span>' : '') +
@@ -9640,8 +9648,15 @@ LIVE_TEMPLATE = """
         function confidenceDot(c) {
             if (!CONF_COLORS[c]) return '';
             const label = { high: 'High', medium: 'Medium', low: 'Low' }[c];
-            return '<span class="conf-dot" title="Confidence: ' + label + ' (details on the device)" style="display:inline-block; width:7px; height:7px; margin-right:5px; vertical-align:middle; background:' + CONF_COLORS[c] + ';"></span>';
+            return '<span class="conf-dot" title="Confidence: ' + label + ' (details on the device)" style="display:inline-block; width:6px; height:6px; margin-left:7px; vertical-align:middle; background:' + CONF_COLORS[c] + ';"></span>';
         }
+
+        // One colour per class, for the thin line before the class name.
+        const TYPE_COLORS = { phone: '#60a5fa', tablet: '#60a5fa', laptop: '#2dd4bf', computer: '#2dd4bf', audio: '#c084fc', speaker: '#c084fc',
+            watch: '#4ade80', wearable: '#4ade80', health: '#fb7185', smart: '#fbbf24', tv: '#f472b6', vehicle: '#facc15', tracker: '#22d3ee',
+            flipper: '#ff7a45', drone: '#ef4444', camera: '#f87171', attack: '#ef4444', skimmer: '#f97316', glasses: '#a78bfa', mesh: '#34d399',
+            radio: '#fb923c', network: '#94a3b8', printer: '#a3a3a3', beacon: '#38bdf8', lock: '#eab308', meter: '#84cc16', gaming: '#818cf8' };
+        function typeColor(type) { return TYPE_COLORS[type] || '#6b7280'; }
 
         function getTypeClass(type) {
             const classes = { phone: 'type-phone', laptop: 'type-laptop', computer: 'type-laptop', tablet: 'type-phone', smart: 'type-smart', audio: 'type-audio', speaker: 'type-audio', watch: 'type-watch', wearable: 'type-watch', tv: 'type-tv', vehicle: 'type-vehicle' };

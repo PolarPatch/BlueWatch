@@ -431,6 +431,8 @@ html[data-ui="2"][data-theme^="contrast"] .nav-link.active { text-decoration: un
 /* B/W and W/B: the logo keeps its blue; Class and Group in the device list are plain text, no boxes */
 html[data-ui="2"][data-theme^="contrast"] .ui2-bar .brand-icon,
 html[data-ui="2"][data-theme^="contrast"] .ui2-bar .brand-text { color: #4f8cff !important; }
+html[data-ui="2"][data-theme^="contrast"] .device-table .cls { border-left-color: currentColor; }
+html[data-ui="2"][data-theme^="contrast"] .device-table .grp { color: var(--text-primary); }
 html[data-ui="2"][data-theme^="contrast"] .device-table .type-badge,
 html[data-ui="2"][data-theme^="contrast"] .device-table td.group-name span {
   background: none !important; border: 0 !important; box-shadow: none !important; color: var(--text-primary) !important; padding: 0 !important; font-weight: 400 !important; }

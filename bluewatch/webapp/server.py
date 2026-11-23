@@ -112,7 +112,32 @@ def hash_password(password: str) -> str:
     return f"{salt}:{hash_obj.hexdigest()}"
 
 
-def _device_to_json(d, group=None) -> dict:
+def _group_path(group, lookup: dict) -> Optional[str]:
+    """ "Naboer › IoT" for a category under another one. A child named after
+    its parent ("IoT Naboer", "Home - Cellphones") drops the repeated word."""
+    if group is None:
+        return None
+    parts, g, seen = [], group, set()
+    while g is not None and g.id not in seen and len(parts) < 4:
+        seen.add(g.id)
+        parts.append(g.name)
+        g = lookup.get(g.parent_id) if g.parent_id else None
+    parts.reverse()
+    out = [parts[0]]
+    for parent, name in zip(parts, parts[1:]):
+        short = name
+        for sep in (" - ", " – ", " / ", ": ", " "):
+            if short.lower().startswith((parent + sep).lower()):
+                short = short[len(parent) + len(sep):]
+                break
+            if short.lower().endswith((sep + parent).lower()):
+                short = short[: -len(sep + parent)]
+                break
+        out.append(short.strip() or name)
+    return " › ".join(out)
+
+
+def _device_to_json(d, group=None, group_path=None) -> dict:
     """Same JSON shape api_devices() has always returned per device --
     factored out so the live-sighting SSE push (broadcast the instant a
     device is upserted, see WebServer.broadcast_sighting) and the
@@ -149,6 +174,7 @@ def _device_to_json(d, group=None) -> dict:
         "uuid_names": get_uuid_names(d.service_uuids),
         "group_id": d.group_id,
         "group_name": group.name if group else None,
+        "group_path": group_path or (group.name if group else None),
         "group_color": group.color if group else None,
         "notify_arrive": d.notify_arrive,
         "notify_arrive_expires_at": (d.notify_arrive_expires_at.isoformat()) if d.notify_arrive_expires_at else None,
@@ -574,7 +600,8 @@ class WebServer:
             )
 
         device_list = [
-            _device_to_json(d, group_lookup.get(d.group_id) if d.group_id else None)
+            _device_to_json(d, group_lookup.get(d.group_id) if d.group_id else None,
+                            _group_path(group_lookup.get(d.group_id), group_lookup) if d.group_id else None)
             for d in devices
         ]
 
