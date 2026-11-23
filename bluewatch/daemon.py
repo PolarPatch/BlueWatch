@@ -620,7 +620,8 @@ class BlueWatchDaemon:
                 types = tuple(settings.type_alert_types)
                 if settings.drone_alert_enabled and "drone" not in types:
                     types += ("drone",)
-                await db.record_type_alerts(types, settings.watched_return_minutes)
+                await db.record_type_alerts(types, settings.watched_return_minutes,
+                                            min_confidence=settings.min_alert_confidence)
                 ticks += 1
                 if ticks % 720 == 0:  # about hourly
                     await db.cleanup_type_alerts()

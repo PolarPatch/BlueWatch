@@ -1646,7 +1646,7 @@ def classify_by_vendor_company_id(manufacturer_data: Optional[dict]) -> Optional
 # Patterns are matched case-insensitively
 # Bump this when the classification rules change: on the next start every
 # stored automatic type is recomputed in the background (manual types are kept).
-CLASSIFIER_VERSION = 12
+CLASSIFIER_VERSION = 13
 
 VENDOR_PATTERNS = [
     # Surveillance and security cameras, matched by the registered vendor name.
@@ -2240,6 +2240,72 @@ def classify_wifi(service_uuids: Optional[list[str]]) -> Optional[str]:
     return types[0] if types else None
 
 
+# Signature confidence: how sure the type is.
+# HIGH   = an ID registered to the maker, or an exact protocol match
+# MEDIUM = a product name, a registrant with a wide product range, or a
+#          shared/generic UUID
+# LOW    = a word in the name, a generic module or company ID, a guess
+HIGH, MEDIUM, LOW = "high", "medium", "low"
+CONFIDENCE_RANK = {LOW: 1, MEDIUM: 2, HIGH: 3}
+
+_WIFI_HIGH_TAGS = frozenset({"pwnagotchi", "remote-id-fr", "dji-droneid", "flock-oui", "axon-oui",
+                             "bodycam-oui", "shotspotter-oui"})
+_WIFI_LOW_TAGS = frozenset({"hidden-cam-ssid", "car-ssid"})
+
+
+def _wifi_grade(service_uuids) -> str:
+    tags = {s[9:] for s in (service_uuids or []) if isinstance(s, str) and s.startswith("wifi-sig:")}
+    want = classify_wifi(service_uuids)
+    tags = {t for t in tags if _WIFI_TAG_TYPES.get(t) == want}
+    if tags & _WIFI_HIGH_TAGS:
+        return HIGH
+    if tags and tags <= _WIFI_LOW_TAGS:
+        return LOW
+    return MEDIUM
+
+
+def _mdns_grade(device_type: str) -> str:
+    return HIGH if device_type in (TYPE_PRINTER, TYPE_SMART_HOME, TYPE_MESH) else MEDIUM
+
+
+def _surveillance_grade(ev: dict) -> str:
+    return HIGH if ev.get("level") == SURVEILLANCE_HIGH else MEDIUM
+
+
+def _mfg_grade(manufacturer_data: dict, device_type: str) -> str:
+    """Decoded payloads (Apple Continuity, DJI, Swift Pair, Aruba, the
+    Ray-Ban tag) are exact; a company ID alone is a maker's product range."""
+    if COMPANY_ID_FLIPPER in manufacturer_data:
+        return HIGH
+    if COMPANY_ID_APPLE in manufacturer_data:
+        return MEDIUM if device_type == TYPE_BEACON else HIGH
+    if COMPANY_ID_META_PLATFORMS_TECH in manufacturer_data and device_type == TYPE_GLASSES:
+        return HIGH
+    if any(k in manufacturer_data for k in (COMPANY_ID_DJI, COMPANY_ID_MICROSOFT, COMPANY_ID_ARUBA)):
+        return HIGH
+    return MEDIUM
+
+
+def _uuid_match(service_uuids) -> Optional[str]:
+    """The SERVICE_UUID_PATTERNS entry that classify_by_uuids() matched."""
+    for uuid in [str(u).lower().replace("-", "") for u in (service_uuids or [])]:
+        for pattern, _ in SERVICE_UUID_PATTERNS:
+            if pattern in uuid:
+                return pattern
+    return None
+
+
+def _uuid_grade(service_uuids) -> str:
+    """A generic Bluetooth SIG service (Heart Rate, 0x18xx) or Nordic UART
+    is shared by many products; a member's own 16-bit or 128-bit UUID is not."""
+    p = _uuid_match(service_uuids) or ""
+    if p.startswith("6e40"):
+        return LOW
+    if p.startswith("000018") or p.startswith("00002a"):
+        return MEDIUM
+    return HIGH
+
+
 def classify_device(
     vendor: Optional[str],
     name: Optional[str] = None,
@@ -2250,7 +2316,25 @@ def classify_device(
     service_data: Optional[dict] = None,
     mac: Optional[str] = None,
 ) -> str:
+    """The device type; see classify_device_detail()."""
+    return classify_device_detail(vendor, name, service_uuids, device_class, manufacturer_data,
+                                  appearance, service_data, mac)[0]
+
+
+def classify_device_detail(
+    vendor: Optional[str],
+    name: Optional[str] = None,
+    service_uuids: Optional[list[str]] = None,
+    device_class: Optional[int] = None,
+    manufacturer_data: Optional[dict] = None,
+    appearance: Optional[int] = None,
+    service_data: Optional[dict] = None,
+    mac: Optional[str] = None,
+) -> tuple[str, Optional[str], str]:
     """
+    (type, confidence, reason): the confidence grade is HIGH, MEDIUM or LOW
+    (None for unknown), the reason a few words on what decided it.
+
     Classify a device based on its vendor, name, service UUIDs, device
     class, GAP Appearance, Fast Pair service_data, and raw manufacturer
     data. Returns a device type constant.
@@ -2271,17 +2355,17 @@ def classify_device(
     # services/model decide (strong signals only here, see classify_mdns).
     mdns_type = classify_mdns(name, service_uuids)
     if mdns_type:
-        return mdns_type
+        return mdns_type, _mdns_grade(mdns_type), "the device's own LAN announcement"
     # A LoRaWAN operator heard by a LoRa sniffer (lorawan.py).
     if service_uuids and "lorawan-operator" in service_uuids:
-        return TYPE_NETWORK
+        return TYPE_NETWORK, HIGH, 'LoRaWAN operator by its registered network address'
     wifi_type = classify_wifi(service_uuids)
     if wifi_type:
-        return wifi_type
+        return wifi_type, _wifi_grade(service_uuids), 'Wi-Fi signature'
     # A BLE advert with a broken AD structure (see esp32_scanner.py): only
     # fuzzers and crash tools send these.
     if service_uuids and "ble-sig:malformed" in service_uuids:
-        return TYPE_ATTACK
+        return TYPE_ATTACK, HIGH, 'malformed Bluetooth advert (fuzzer or crash tool)'
 
     # A resolved Fast Pair Model ID names the exact product (e.g. "Sonos
     # Ace"), so it's a stronger signal than any generic UUID/company-ID
@@ -2289,7 +2373,7 @@ def classify_device(
     if service_data:
         fastpair_type = identify_fastpair_type(service_data)
         if fastpair_type:
-            return fastpair_type
+            return fastpair_type, HIGH, 'Google Fast Pair model ID'
 
     # Samsung's VD-family manufacturer data (TVs/AV/monitors/fridges)
     # names the exact device class -- specific enough to check this early,
@@ -2297,38 +2381,38 @@ def classify_device(
     if manufacturer_data or service_data:
         samsung_type = identify_samsung_type(manufacturer_data, service_data)
         if samsung_type:
-            return samsung_type
+            return samsung_type, HIGH, 'Samsung device-type field'
 
     # ASTM F3411/OpenDroneID Remote ID (service_data UUID 0xFFFA) is an
     # unambiguous, purpose-built broadcast -- same tier as the two checks
     # above, no risk of a false positive against anything else.
     if service_data and is_drone_remote_id(service_data):
-        return TYPE_DRONE
+        return TYPE_DRONE, HIGH, 'drone Remote ID broadcast'
 
     # DULT (service_data UUID 0xFCB2) -- see decode_dult_state()'s docstring.
     # Same tier as Remote ID above: a purpose-built broadcast, no realistic
     # false-positive risk once actual payload bytes are required.
     if service_data and is_dult_tracker(service_data):
-        return TYPE_TRACKER
+        return TYPE_TRACKER, HIGH, 'DULT tracker broadcast'
 
     # Google Find Hub tags: Eddystone UUID FEAA with frame 0x40/0x41 and a
     # 20- or 32-byte rotating id (Fieldwatch catalog 111). Checked before
     # the generic FEAA -> beacon mapping below.
     if service_data and _advdecode.is_find_hub(_advdecode.service_bytes(service_data, 0xFEAA)):
-        return TYPE_TRACKER
+        return TYPE_TRACKER, HIGH, 'Google Find Hub tag broadcast'
 
     # Tesla's key-fob/phone-key name pattern is checked first -- it would
     # otherwise get shadowed by the generic iBeacon manufacturer-data
     # classification below, since Tesla's BLE key broadcasts in iBeacon
     # format.
     if name and _TESLA_KEY_RE.match(name):
-        return TYPE_VEHICLE
+        return TYPE_VEHICLE, MEDIUM, 'Tesla key name format'
 
     # BLE TPMS tire sensors that self-identify by name alone (Tesla's
     # tsTPMS, FOBO's aftermarket line) -- see VEHICLE_TPMS_NAME_PREFIXES'
     # comment above for why these aren't matched by company ID instead.
     if name and name.startswith(VEHICLE_TPMS_NAME_PREFIXES):
-        return TYPE_VEHICLE
+        return TYPE_VEHICLE, MEDIUM, 'tyre-sensor name'
 
     # Insta360's GO 3S action camera supports Apple's third-party Find My
     # network program (it's small and easy to lose), so it genuinely
@@ -2337,7 +2421,7 @@ def classify_device(
     # camera that happens to have Find My support, not a tracker, so this
     # is checked first (source: decoded from a live Scan Unit GATT read).
     if name and "insta360" in name.lower():
-        return TYPE_CAMERA
+        return TYPE_CAMERA, MEDIUM, 'Insta360 name'
 
     # iOS strips manufacturer data from adverts it surfaces to apps, so a
     # Tesla key fob seen via an iOS-based scanner may only have this
@@ -2346,7 +2430,7 @@ def classify_device(
     if name and re.match(r'^S[0-9A-Fa-f]{17}$', name) and service_uuids:
         normalized_uuids = [u.lower().replace("-", "") for u in service_uuids]
         if any("00001122" in u for u in normalized_uuids):
-            return TYPE_VEHICLE
+            return TYPE_VEHICLE, MEDIUM, 'Tesla key name and service'
 
     # Swapfiets e-bike lock: company ID + service UUID + exact name,
     # combined since none of those three is specific enough alone
@@ -2355,17 +2439,17 @@ def classify_device(
             and manufacturer_data and COMPANY_ID_SWAPFIETS in manufacturer_data):
         normalized_uuids = [u.lower().replace("-", "") for u in service_uuids]
         if any("00001580" in u for u in normalized_uuids):
-            return TYPE_VEHICLE
+            return TYPE_VEHICLE, HIGH, 'Swapfiets name, company ID and service'
 
     # Aruba access points, combined signals not specific enough alone
     # (source: blesploit device-library).
     if name and _ARUBA_NAME_RE.match(name):
-        return TYPE_NETWORK
+        return TYPE_NETWORK, MEDIUM, 'Aruba access-point name format'
 
     # Polar watches: company ID alone (0x006B) is reused elsewhere, so
     # require the name too, matching blesploit's own combined condition.
     if name and "polar" in name.lower() and manufacturer_data and COMPANY_ID_POLAR in manufacturer_data:
-        return TYPE_WATCH
+        return TYPE_WATCH, HIGH, 'Polar name and company ID'
 
     # Polar's own product names ("Polar H10 1A2B3C4D", "Polar Vantage V2
     # ...") are specific enough on their own; the space keeps Polaroid out.
@@ -2373,12 +2457,12 @@ def classify_device(
     # OffGridPete/Fieldwatch Catalog 96.
     if name and name.startswith("Polar "):
         if re.match(r"Polar (H\d|OH1|Verity)", name):
-            return TYPE_WEARABLE
-        return TYPE_WATCH
+            return TYPE_WEARABLE, MEDIUM, 'Polar product name'
+        return TYPE_WATCH, MEDIUM, 'Polar product name'
 
     # Huawei: same reasoning -- company ID + name, not either alone.
     if name and "huawei" in name.lower() and manufacturer_data and COMPANY_ID_HUAWEI in manufacturer_data:
-        return TYPE_PHONE
+        return TYPE_PHONE, MEDIUM, 'Huawei name and company ID'
 
     # Smart glasses from multi-product companies -- company ID alone
     # would misclassify their other unrelated BLE products (Sony
@@ -2393,31 +2477,31 @@ def classify_device(
     if manufacturer_data and name:
         name_l = name.lower()
         if "smarteyeglass" in name_l and COMPANY_ID_SONY in manufacturer_data:
-            return TYPE_GLASSES
+            return TYPE_GLASSES, HIGH, "product name and maker's company ID"
         if "moverio" in name_l and 0x0040 in manufacturer_data:
-            return TYPE_GLASSES
+            return TYPE_GLASSES, HIGH, "product name and maker's company ID"
         if "rayneo" in name_l and 0x0BC6 in manufacturer_data:
-            return TYPE_GLASSES
+            return TYPE_GLASSES, HIGH, "product name and maker's company ID"
 
     # Ray-Ban Meta Display glasses can advertise without Meta's company ID
     # in the same packet, so the name alone is enough here (a specific
     # product string, not a generic word). Source: OffGridPete/Fieldwatch
     # Catalog 92 (v1.1.20, MIT licensed).
     if name and name.lower().startswith("meta rb display"):
-        return TYPE_GLASSES
+        return TYPE_GLASSES, MEDIUM, 'Ray-Ban Meta Display name'
 
     # Meta Quest headsets send Meta's company IDs too, so the name is
     # checked before the glasses rule (Fieldwatch catalog 101).
     if name and _QUEST_NAME_RE.match(name):
-        return TYPE_GAMING
+        return TYPE_GAMING, MEDIUM, 'Meta Quest name'
 
     # Two-way radios and their Bluetooth accessories, by published name
     # (Fieldwatch catalog 101-113) or by the KISS TNC / PTT-button service.
     if name and _TWO_WAY_RADIO_RE.match(name.strip()):
-        return TYPE_RADIO
+        return TYPE_RADIO, MEDIUM, 'radio product name'
     all_uuids = list(service_uuids or []) + list((service_data or {}).keys())
     if any(str(u).lower().replace("-", "") in TWO_WAY_RADIO_SERVICE_UUIDS for u in all_uuids):
-        return TYPE_RADIO
+        return TYPE_RADIO, HIGH, 'radio accessory service'
 
     # Flipper Devices: a Zero by its own service UUIDs; Flipper's company
     # ID or UUID 0x308A without them is the BUSY Bar desk sign. The address
@@ -2425,16 +2509,16 @@ def classify_device(
     # FLIPPER_ZERO_SHORT_UUIDS and FLIPPER_MAC_OUI above.
     short_uuids = {_short_uuid(str(u)) for u in all_uuids}
     if short_uuids & FLIPPER_ZERO_SHORT_UUIDS:
-        return TYPE_FLIPPER
+        return TYPE_FLIPPER, HIGH, 'Flipper Zero service'
     if BUSY_BAR_SHORT_UUID in short_uuids or (manufacturer_data and COMPANY_ID_FLIPPER in manufacturer_data):
-        return TYPE_SMART_HOME
+        return TYPE_SMART_HOME, HIGH, 'Flipper Devices company ID or BUSY Bar service'
     if mac:
         mac_norm = mac.upper().replace("-", ":")
         # Axon body cameras' Bluetooth address prefix (Kismet's bodycam rule).
         if mac_norm.startswith("12:20:13"):
-            return TYPE_CAMERA
+            return TYPE_CAMERA, MEDIUM, 'Axon body-camera address prefix'
         if mac_norm.startswith(FLIPPER_MAC_OUI) or mac_norm.startswith(FLIPPER_MAC_OUI_LEGACY):
-            return TYPE_FLIPPER
+            return TYPE_FLIPPER, MEDIUM, 'Flipper Devices address block'
 
     # Flock/Axon/Raven: camera when the clues reach medium, or when the
     # address sits in Flock's or Axon's own registered OUI block. A lone
@@ -2442,26 +2526,26 @@ def classify_device(
     # on Device Details but does not set the type. See surveillance_evidence().
     surveillance = surveillance_evidence(mac, name, manufacturer_data, service_uuids, service_data)
     if surveillance and (surveillance["level"] != SURVEILLANCE_LOW or surveillance["registered_oui"]):
-        return TYPE_CAMERA
+        return TYPE_CAMERA, _surveillance_grade(surveillance), 'surveillance-camera clues'
 
     # Manufacturer-data fingerprints (AirTag/Find My, Flipper Zero, Meta
     # glasses) are the most specific signal available -- check first.
     if manufacturer_data:
         mfg_type = classify_by_manufacturer_data(manufacturer_data)
         if mfg_type:
-            return mfg_type
+            return mfg_type, _mfg_grade(manufacturer_data, mfg_type), 'manufacturer data'
 
     # Try UUID-based classification first (most accurate)
     if service_uuids:
         uuid_type = classify_by_uuids(service_uuids)
         if uuid_type:
-            return uuid_type
+            return uuid_type, _uuid_grade(service_uuids), 'service UUID'
     # Most trackers and many sensors send their UUID only as the key of
     # their service data (AD 0x16), not in the UUID list (SquachWatch-CYD).
     if service_data:
         uuid_type = classify_by_uuids([str(k) for k in service_data.keys()])
         if uuid_type:
-            return uuid_type
+            return uuid_type, _uuid_grade([str(k) for k in service_data.keys()]), 'service-data UUID'
 
     # GAP Appearance -- a standardized, vendor-independent category code.
     # Checked before name-pattern heuristics since it's a structured field
@@ -2469,13 +2553,13 @@ def classify_device(
     # manufacturer-data/UUID fingerprints since those are more specific.
     appearance_type = classify_by_appearance(appearance)
     if appearance_type:
-        return appearance_type
+        return appearance_type, MEDIUM, "the device's declared appearance"
 
     # Bluetooth SIG service and member UUIDs (sigtypes.py): the company or
     # service the UUID is registered to, checked one by one in the registry.
     sig_type = _sigtypes.uuid_type(list(service_uuids or []) + [str(k) for k in (service_data or {})])
     if sig_type:
-        return sig_type
+        return sig_type, MEDIUM, 'UUID registered to a Bluetooth SIG member'
 
     # Check name if provided (some devices advertise their type)
     if name:
@@ -2487,7 +2571,7 @@ def classify_device(
         # skimmer detector), flagged distinctly rather than folded into
         # a generic type since it's worth the operator's attention.
         if name in ("HC-03", "HC-05", "HC-06"):
-            return TYPE_SKIMMER
+            return TYPE_SKIMMER, LOW, 'generic serial-module name'
 
         # Cheap BLE (not Classic) serial-bridge modules -- the BLE-side
         # equivalent of HC-03/05/06 above, same "worth a second look"
@@ -2499,18 +2583,18 @@ def classify_device(
         # hobby project) to be worth the false-positive rate. Source:
         # OffGridPete/Fieldwatch (MIT licensed).
         if name in ("HM-10", "HMSoft", "CC41-A", "AT-09", "BT05", "MLT-BT05") or re.match(r'^JDY-(08|10|16|31)$', name):
-            return TYPE_SKIMMER
+            return TYPE_SKIMMER, LOW, 'generic serial-module name'
 
         # Off-grid mesh radio firmware (source: jbohack/nyanBOX detectors)
         if name.startswith("MeshCore-") or "meshtastic" in name_lower:
-            return TYPE_MESH
+            return TYPE_MESH, MEDIUM, 'mesh firmware name'
 
         # UniFi Protect cameras broadcast a real BLE setup-mode name
         # ("UVC G3/G4/G6 Instant") -- a genuinely BLE-observable signal,
         # unlike most wired/PoE surveillance cameras (source:
         # OffGridPete/Fieldwatch, MIT licensed).
         if name.startswith("UVC G") and "Instant" in name:
-            return TYPE_CAMERA
+            return TYPE_CAMERA, MEDIUM, 'UniFi camera setup name'
 
         # Drone/controller BLE setup-mode names for makers with no
         # company-ID/UUID fingerprint (Skydio, Autel, HOVERAir) or where
@@ -2526,19 +2610,19 @@ def classify_device(
         if (name.startswith("Skydio") or name.startswith("Autel")
                 or name.startswith("Hover") or name.startswith("HOVERAir")
                 or name.startswith("ANAFI") or name.startswith("Bebop")):
-            return TYPE_DRONE
+            return TYPE_DRONE, MEDIUM, 'drone or controller name'
 
         # More hobby/consumer drone makers by name prefix, plus Parrot's
         # Skycontroller remote. Name-only, so a renamed drone is missed.
         # Source: OffGridPete/Fieldwatch Catalog 90 (v1.1.18, MIT licensed).
         if name_lower.startswith(DRONE_NAME_PREFIXES) or "skycontroller" in name_lower:
-            return TYPE_DRONE
+            return TYPE_DRONE, MEDIUM, 'drone or controller name'
 
         # DJI Power portable power station by name, for adverts without the
         # DJI model-ID field (see DJI_POWER_MODEL_IDS). Source: Fieldwatch
         # Catalog 91 (v1.1.19, MIT licensed).
         if name_lower.startswith("power2000"):
-            return TYPE_SMART_HOME
+            return TYPE_SMART_HOME, MEDIUM, 'DJI Power name'
 
         # Plejd (Swedish smart-home switches/dimmers/relays) -- every
         # device in a Plejd BLE mesh advertises this exact generic name
@@ -2554,11 +2638,11 @@ def classify_device(
         # both out of scope here. This only ever gets as specific as
         # "a Plejd smart-home device."
         if name == "P mesh":
-            return TYPE_SMART_HOME
+            return TYPE_SMART_HOME, MEDIUM, 'Plejd mesh name'
 
         # Lime e-scooter (source: blesploit device-library)
         if re.match(r'^lime-[0-9]+$', name):
-            return TYPE_VEHICLE
+            return TYPE_VEHICLE, MEDIUM, 'Lime scooter name'
 
         # Find My-style item finders with no dedicated company-ID/UUID
         # fingerprint (unlike Tile/SmartTag/Meta glasses, which have
@@ -2567,52 +2651,52 @@ def classify_device(
         # OffGridPete/Fieldwatch (MIT licensed).
         if (name.startswith("Chipolo") or name.startswith("Pebblebee")
                 or name_lower == "moto tag"):
-            return TYPE_TRACKER
+            return TYPE_TRACKER, MEDIUM, 'tracker product name'
 
         # Smart locks with no captured company ID/UUID in Fieldwatch's
         # catalog -- name-only, but specific enough to be low-risk.
         # Source: OffGridPete/Fieldwatch (MIT licensed).
         if name.startswith("LOCKLY") or name.startswith("Lockly") or name.startswith("Kwikset"):
-            return TYPE_LOCK
+            return TYPE_LOCK, MEDIUM, 'lock product name'
 
         # Helium LoRaWAN hotspot (source: OffGridPete/Fieldwatch, MIT
         # licensed) -- off-grid mesh-adjacent infrastructure, same type
         # as Meshtastic/MeshCore above.
         if name.startswith("Helium"):
-            return TYPE_MESH
+            return TYPE_MESH, MEDIUM, 'Helium hotspot name'
 
         # Wearable AI voice recorders/pendants -- privacy-relevant in
         # the same way BLE cameras/mics are (a device that may be
         # recording audio nearby), name-only but specific product
         # names. Source: OffGridPete/Fieldwatch (MIT licensed).
         if name.startswith("Fieldy") or name.startswith("Plaud Note") or name.startswith("Plaud NotePin"):
-            return TYPE_WEARABLE
+            return TYPE_WEARABLE, MEDIUM, 'recorder product name'
 
         # Product names from Fieldwatch catalog 112 and blesploit
         # device-library (Nov 2026). See _CATALOG_NAME_RULES.
         for pattern, rule_type in _CATALOG_NAME_RULES:
             if pattern.search(name):
-                return rule_type
+                return rule_type, MEDIUM, 'product name'
 
         # Common name patterns
         if any(x in name_lower for x in ["iphone", "android", "pixel", "galaxy s", "galaxy z"]):
-            return TYPE_PHONE
+            return TYPE_PHONE, LOW, 'a word in the name'
         if any(x in name_lower for x in ["ipad", "tab", "tablet"]):
-            return TYPE_TABLET
+            return TYPE_TABLET, LOW, 'a word in the name'
         if any(x in name_lower for x in ["macbook", "thinkpad", "xps", "laptop"]):
-            return TYPE_LAPTOP
+            return TYPE_LAPTOP, LOW, 'a word in the name'
         if any(x in name_lower for x in ["imac", "mac mini", "mac pro", "desktop"]):
-            return TYPE_COMPUTER
+            return TYPE_COMPUTER, LOW, 'a word in the name'
         if any(x in name_lower for x in ["watch", "band", "mi band"]):
-            return TYPE_WATCH
+            return TYPE_WATCH, LOW, 'a word in the name'
         if any(x in name_lower for x in ["airpod", "buds", "earbuds", "headphone"]):
-            return TYPE_HEADPHONES
+            return TYPE_HEADPHONES, LOW, 'a word in the name'
         if any(x in name_lower for x in ["homepod", "echo", "speaker"]):
-            return TYPE_SPEAKER
+            return TYPE_SPEAKER, LOW, 'a word in the name'
         if any(x in name_lower for x in ["tv", "roku", "firestick", "chromecast"]):
-            return TYPE_TV
+            return TYPE_TV, LOW, 'a word in the name'
         if any(x in name_lower for x in ("car", "vehicle", "model 3", "model y", "model s", "tpms") + VEHICLE_OEM_NAME_PATTERNS):
-            return TYPE_VEHICLE
+            return TYPE_VEHICLE, LOW, 'a word in the name'
 
         # rtl_433 (sub-GHz, 433/868 MHz) model names -- brands reliably
         # decoded in Europe per rtl_433's own protocol table, source:
@@ -2625,12 +2709,12 @@ def classify_device(
             "oregon-th", "oregon scientific", "nexus-th", "wh1080", "wh31", "wh51",
             "wh65", "wh80", "wh90", "wh45", "ws80", "ws90",
         )):
-            return TYPE_SMART_HOME
+            return TYPE_SMART_HOME, HIGH, 'rtl_433 protocol decode'
         if any(x in name_lower for x in (
             "somfy", "nice-flor", "dickert", "proflame", "instat", "watts-vision",
             "honeywell-activlink", "elro-db", "chuango", "cavius",
         )):
-            return TYPE_SMART_HOME
+            return TYPE_SMART_HOME, HIGH, 'rtl_433 protocol decode'
 
         # Wireless M-Bus (868 MHz) -- utility meters (electricity, water,
         # heat, gas). rtl_433's own decoder reports these generically as
@@ -2639,18 +2723,18 @@ def classify_device(
         # not the frame header it decodes. Norwegian AMS meters (Kamstrup,
         # Aidon, Kaifa) use this same OMS/wM-Bus framing on 868 MHz.
         if "mbus" in name_lower or "m-bus" in name_lower:
-            return TYPE_METER
+            return TYPE_METER, HIGH, 'rtl_433 protocol decode'
         # The other meters and energy monitors rtl_433 decodes: ERT, Neptune
         # and Badger in North America, clamp-on monitors (Efergy, Sparsnäs,
         # CurrentCost...) anywhere. See rtl433.METER_MODEL_PREFIXES.
         if rtl433.is_meter_model(name):
-            return TYPE_METER
+            return TYPE_METER, HIGH, 'rtl_433 protocol decode'
 
     # Try Classic BT device class (more reliable than vendor guessing)
     if device_class is not None:
         class_type = classify_by_device_class(device_class)
         if class_type:
-            return class_type
+            return class_type, MEDIUM, 'Classic Bluetooth device class'
 
     # Apple Continuity Nearby Info (0x10) or Handoff (0x0C): sent by an
     # iPhone, or by an iPad, Mac or Watch in use -- most often a phone, so
@@ -2660,7 +2744,7 @@ def classify_device(
     if apple_payload:
         apple_types = {t for t, _ in _walk_apple_tlvs(apple_payload)}
         if apple_types & {APPLE_NEARBY_INFO_TYPE_BYTE, 0x0C}:
-            return TYPE_PHONE
+            return TYPE_PHONE, LOW, 'Apple Nearby/Handoff message (most often a phone)'
 
     # Weak company-ID-only vendor guess (see VENDOR_COMPANY_ID_MAP) --
     # more reliable than a fuzzy vendor-string match since it comes from
@@ -2669,10 +2753,10 @@ def classify_device(
     if manufacturer_data:
         vendor_id_type = classify_by_vendor_company_id(manufacturer_data)
         if vendor_id_type:
-            return vendor_id_type
+            return vendor_id_type, LOW, 'company ID only'
         vendor_id_type = _sigtypes.company_type(manufacturer_data)
         if vendor_id_type:
-            return vendor_id_type
+            return vendor_id_type, LOW, 'company ID only'
 
     # Fall back to vendor-based classification
     if vendor:
@@ -2695,14 +2779,14 @@ def classify_device(
                 # decoders above happened to positively identify.
                 if pattern == "apple" and device_type == TYPE_PHONE and mac and is_randomized_mac(mac):
                     continue
-                return device_type
+                return device_type, LOW, 'vendor name only'
 
     # Last resort for mDNS-discovered devices: broad service-based guess.
     weak_mdns_type = classify_mdns(name, service_uuids, weak=True)
     if weak_mdns_type:
-        return weak_mdns_type
+        return weak_mdns_type, LOW, 'LAN services only'
 
-    return TYPE_UNKNOWN
+    return TYPE_UNKNOWN, None, ''
 
 
 

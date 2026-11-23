@@ -29,6 +29,7 @@ class Device:
     # Automatic classification, stored so SQL filters/counts can use it.
     # device_type (manual override) wins over it.
     auto_type: Optional[str] = None
+    auto_confidence: Optional[str] = None   # "high" / "medium" / "low" (classifier.py)
     ignored: bool = False
     watched: bool = False  # Device of Interest
     first_seen: Optional[datetime] = None
@@ -157,6 +158,9 @@ class Settings:
     # blocks, RC links) alerts at once, whatever the signal, plus one alert
     # when several new drones show up together (Fieldwatch 1.2.0 idea).
     drone_alert_enabled: bool = True
+    # Type-based alerts only for types this sure (classifier confidence):
+    # "low" = every match, "medium", "high". Drones and manual types always alert.
+    min_alert_confidence: str = "low"
     # Names to watch for, one per line, on Bluetooth names and Wi-Fi network
     # names. Plain text is a prefix; * and ? make a whole-name pattern. Case
     # is ignored. (SquachWatch-CYD's "MY ALERTS" idea.)
@@ -582,6 +586,7 @@ async def init_db() -> None:
             # advertisement formats in advdecode.py (a JSON list of blocks).
             ("adv_state", "TEXT"),
             ("adv_state_at", "TIMESTAMP"),
+            ("auto_confidence", "TEXT"),
         ]
 
         for column, column_type in migrations:
@@ -735,6 +740,7 @@ def _parse_device_row(row) -> Device:
         friendly_name=row["friendly_name"],
         device_type=row["device_type"] if "device_type" in keys else None,
         auto_type=row["auto_type"] if "auto_type" in keys else None,
+        auto_confidence=row["auto_confidence"] if "auto_confidence" in keys else None,
         ignored=bool(row["ignored"]),
         watched=bool(row["watched"]) if "watched" in keys else False,
         first_seen=datetime.fromisoformat(row["first_seen"]) if row["first_seen"] else None,
@@ -2481,6 +2487,7 @@ async def get_settings() -> Settings:
         ble_spam_window_seconds=int(settings_dict.get("ble_spam_window_seconds", "15")),
         tracker_follow_alert_enabled=settings_dict.get("tracker_follow_alert_enabled", "1") == "1",
         drone_alert_enabled=settings_dict.get("drone_alert_enabled", "1") == "1",
+        min_alert_confidence=settings_dict.get("min_alert_confidence", "low") or "low",
         watch_names=settings_dict.get("watch_names", "") or "",
         tracker_follow_min_sightings=int(settings_dict.get("tracker_follow_min_sightings", "30")),
         tracker_follow_min_minutes=int(settings_dict.get("tracker_follow_min_minutes", "20")),
@@ -2538,6 +2545,7 @@ async def update_settings(settings: Settings) -> None:
             ("ble_spam_window_seconds", str(settings.ble_spam_window_seconds)),
             ("tracker_follow_alert_enabled", "1" if settings.tracker_follow_alert_enabled else "0"),
             ("drone_alert_enabled", "1" if settings.drone_alert_enabled else "0"),
+            ("min_alert_confidence", settings.min_alert_confidence or "low"),
             ("watch_names", settings.watch_names or ""),
             ("tracker_follow_min_sightings", str(settings.tracker_follow_min_sightings)),
             ("tracker_follow_min_minutes", str(settings.tracker_follow_min_minutes)),
@@ -3644,15 +3652,20 @@ _stats_overview_cache: tuple = (0.0, None)
 _stats_overview_lock = None  # asyncio.Lock, created lazily inside the loop
 
 
-def _auto_classify(d: Device) -> str:
-    """Automatic classification of a device row (ignores any manual override)."""
-    from .classifier import classify_device
+def _auto_classify_detail(d: Device) -> tuple:
+    """(type, confidence, reason) of a device row, ignoring any manual override."""
+    from .classifier import classify_device_detail
 
-    return classify_device(
+    return classify_device_detail(
         d.vendor, d.friendly_name, d.service_uuids, d.device_class,
         d.manufacturer_data, appearance=d.appearance,
         service_data=d.service_data, mac=d.mac,
     )
+
+
+def _auto_classify(d: Device) -> str:
+    """Automatic classification of a device row (ignores any manual override)."""
+    return _auto_classify_detail(d)[0]
 
 
 def _computed_device_type(d: Device) -> str:
@@ -3678,13 +3691,14 @@ async def _refresh_auto_type(device: Device) -> None:
     sig = _classification_signature(device)
     if device.auto_type is not None and _auto_type_sig.get(device.mac) == sig:
         return
-    new_type = _auto_classify(device)
+    new_type, grade, _ = _auto_classify_detail(device)
     _auto_type_sig[device.mac] = sig
-    if new_type != device.auto_type:
+    if new_type != device.auto_type or grade != device.auto_confidence:
         async with _connect() as db:
-            await db.execute("UPDATE devices SET auto_type = ? WHERE mac = ?", (new_type, device.mac))
+            await db.execute("UPDATE devices SET auto_type = ?, auto_confidence = ? WHERE mac = ?",
+                             (new_type, grade, device.mac))
             await db.commit()
-        device.auto_type = new_type
+        device.auto_type, device.auto_confidence = new_type, grade
 
 
 async def recompute_auto_types(after_rowid: int = 0, limit: int = 200) -> tuple[int, int, int]:
@@ -3702,11 +3716,12 @@ async def recompute_auto_types(after_rowid: int = 0, limit: int = 200) -> tuple[
         for r in rows:
             last = r["rid"]
             d = _parse_device_row(r)
-            new_type = _auto_classify(d)
+            new_type, grade, _ = _auto_classify_detail(d)
             _auto_type_sig[d.mac] = _classification_signature(d)
-            if new_type != d.auto_type:
-                await db.execute("UPDATE devices SET auto_type = ? WHERE mac = ?", (new_type, d.mac))
-                changed += 1
+            if new_type != d.auto_type or grade != d.auto_confidence:
+                await db.execute("UPDATE devices SET auto_type = ?, auto_confidence = ? WHERE mac = ?",
+                                 (new_type, grade, d.mac))
+                changed += new_type != d.auto_type
         await db.commit()
     return last, len(rows), changed
 
@@ -3721,9 +3736,10 @@ async def backfill_auto_types(limit: int = 200) -> int:
         ) as cursor:
             devices = [_parse_device_row(r) for r in await cursor.fetchall()]
         for d in devices:
-            new_type = _auto_classify(d)
+            new_type, grade, _ = _auto_classify_detail(d)
             _auto_type_sig[d.mac] = _classification_signature(d)
-            await db.execute("UPDATE devices SET auto_type = ? WHERE mac = ?", (new_type, d.mac))
+            await db.execute("UPDATE devices SET auto_type = ?, auto_confidence = ? WHERE mac = ?",
+                             (new_type, grade, d.mac))
         await db.commit()
     return len(devices)
 
@@ -3842,7 +3858,14 @@ async def get_stats_overview(force: bool = False, stale_ok: bool = False) -> dic
         return result
 
 
-async def record_type_alerts(type_alert_types, regap_minutes: int = 5, active_seconds: int = 45) -> int:
+def _confidence_floor(min_confidence: Optional[str]) -> list:
+    """The auto_confidence values at or above `min_confidence`."""
+    order = ["low", "medium", "high"]
+    return order[order.index(min_confidence):] if min_confidence in order else order
+
+
+async def record_type_alerts(type_alert_types, regap_minutes: int = 5, active_seconds: int = 45,
+                             min_confidence: str = "low") -> int:
     """Create or refresh the sticky dashboard alerts for devices that are on the
     watchlist or of an alert type (drone, Flipper, camera ...) and were seen just
     now. An alert stays until someone dismisses it. A dismissed alert stays
@@ -3854,8 +3877,14 @@ async def record_type_alerts(type_alert_types, regap_minutes: int = 5, active_se
     condition = "watched = 1"
     params: list = [cutoff]
     if types:
-        condition += f" OR COALESCE(device_type, auto_type) IN ({', '.join('?' for _ in types)})"
-        params += types
+        # A manual type is certain; an automatic one must reach the minimum
+        # confidence, except drones (they always alert). A device not graded
+        # yet (auto_confidence NULL, before the recompute) counts as sure.
+        floor = _confidence_floor(min_confidence)
+        condition += (f" OR (COALESCE(device_type, auto_type) IN ({', '.join('?' for _ in types)})"
+                      " AND (device_type IS NOT NULL OR auto_type = 'drone' OR auto_confidence IS NULL"
+                      f" OR auto_confidence IN ({', '.join('?' for _ in floor)})))")
+        params += types + floor
     created = 0
     async with _connect() as db:
         db.row_factory = aiosqlite.Row

@@ -17,7 +17,7 @@ from typing import Optional
 from aiohttp import web
 
 from .. import archive, crowd, db, ears, livesignal, meshlog, rfband, rpa, timefmt, __version__
-from ..classifier import classify_device, get_type_icon, get_type_label, get_all_types, is_randomized_mac, is_macos_uuid, is_mdns_key, get_uuid_names, surveillance_evidence
+from ..classifier import classify_device, classify_device_detail, get_type_icon, get_type_label, get_all_types, is_randomized_mac, is_macos_uuid, is_mdns_key, get_uuid_names, surveillance_evidence
 from ..config import NTFY_SERVER
 from ..patterns import generate_hourly_heatmap, generate_daily_heatmap
 from .radar_template import RADAR_TEMPLATE
@@ -117,21 +117,25 @@ def _device_to_json(d, group=None) -> dict:
     factored out so the live-sighting SSE push (broadcast the instant a
     device is upserted, see WebServer.broadcast_sighting) and the
     polled /api/devices response can never drift apart."""
-    device_type = d.device_type or classify_device(
-        d.vendor,
-        d.friendly_name,
-        d.service_uuids,
-        d.device_class,
-        d.manufacturer_data,
-        appearance=d.appearance,
-        service_data=d.service_data,
-        mac=d.mac,
-    )
+    if d.device_type:
+        device_type, confidence = d.device_type, "manual"
+    else:
+        device_type, confidence, _ = classify_device_detail(
+            d.vendor,
+            d.friendly_name,
+            d.service_uuids,
+            d.device_class,
+            d.manufacturer_data,
+            appearance=d.appearance,
+            service_data=d.service_data,
+            mac=d.mac,
+        )
     return {
         "mac": d.mac,
         "vendor": d.vendor,
         "friendly_name": d.friendly_name,
         "device_type": device_type,
+        "confidence": confidence,
         "type_icon": get_type_icon(device_type),
         "type_label": get_type_label(device_type),
         "ignored": d.ignored,
@@ -828,7 +832,10 @@ class WebServer:
         daily = await db.get_daily_distribution(mac, 30)
         sightings = await db.get_sightings(mac, 30)
         daily_timeline = await db.get_daily_sightings(mac, 30)
-        device_type = device.device_type or classify_device(device.vendor, device.friendly_name, device.service_uuids, device.device_class, device.manufacturer_data, appearance=device.appearance, service_data=device.service_data, mac=device.mac)
+        auto_type, confidence, confidence_reason = classify_device_detail(device.vendor, device.friendly_name, device.service_uuids, device.device_class, device.manufacturer_data, appearance=device.appearance, service_data=device.service_data, mac=device.mac)
+        device_type = device.device_type or auto_type
+        if device.device_type:
+            confidence, confidence_reason = "manual", "type set by hand"
 
         # Calculate pattern summary
         pattern = self._analyze_pattern(hourly, daily, len(sightings))
@@ -847,6 +854,8 @@ class WebServer:
                 "vendor": device.vendor,
                 "friendly_name": device.friendly_name,
                 "device_type": device_type,
+                "confidence": confidence,
+                "confidence_reason": confidence_reason,
                 "ignored": device.ignored,
                 "watched": device.watched,
                 "first_seen": (device.first_seen.isoformat()) if device.first_seen else None,
@@ -2412,6 +2421,7 @@ class WebServer:
             "ble_spam_window_seconds": settings.ble_spam_window_seconds,
             "tracker_follow_alert_enabled": settings.tracker_follow_alert_enabled,
             "drone_alert_enabled": settings.drone_alert_enabled,
+            "min_alert_confidence": settings.min_alert_confidence,
             "watch_names": settings.watch_names,
             "tracker_follow_min_sightings": settings.tracker_follow_min_sightings,
             "tracker_follow_min_minutes": settings.tracker_follow_min_minutes,
@@ -2472,6 +2482,7 @@ class WebServer:
                 ble_spam_window_seconds=int(data.get("ble_spam_window_seconds", 15)),
                 tracker_follow_alert_enabled=data.get("tracker_follow_alert_enabled", True),
                 drone_alert_enabled=data.get("drone_alert_enabled", True),
+                min_alert_confidence=data.get("min_alert_confidence") if data.get("min_alert_confidence") in ("low", "medium", "high") else "low",
                 watch_names="\n".join(x.strip() for x in str(data.get("watch_names") or "").splitlines() if x.strip())[:1000],
                 tracker_follow_min_sightings=int(data.get("tracker_follow_min_sightings", 30)),
                 tracker_follow_min_minutes=int(data.get("tracker_follow_min_minutes", 20)),

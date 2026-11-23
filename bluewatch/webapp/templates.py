@@ -3039,6 +3039,7 @@ HTML_TEMPLATE = """
                 '<div class="detail-item"><div class="detail-label">Identifier' + (d.identity_mac_count > 1 ? ' <span class="identity-badge" title="' + d.identity_mac_count + ' MAC addresses clustered as one device (rotation)' + (d.identity_link_method ? ' · linked by ' + d.identity_link_method : '') + '">×' + d.identity_mac_count + '</span>' : '') + '</div><input class="form-input" id="device-identifier" value="' + escapeHtml(d.friendly_name || '') + '" placeholder="No identifier -- set manually" style="font-size: 0.85rem;" onchange="setDeviceName(\\'' + d.mac + '\\', this.value)"></div>' +
                 (d.name_conflict_at ? '<div class="detail-item full" style="border-color: var(--accent-red, #dc2626);"><div class="detail-label" style="color: var(--accent-red, #dc2626);">⚠ Possible Spoofing</div><div class="detail-value">This MAC previously advertised a different name. Now seen as: "' + escapeHtml(d.name_conflict_name || '') + '" (at ' + new Date(d.name_conflict_at).toLocaleString() + ')</div></div>' : '') +
                 '<div class="detail-item"><div class="detail-label">Type</div><select class="form-input" id="device-type" onchange="setDeviceType(\\'' + d.mac + '\\', this.value)" style="font-size: 0.8rem;"></select></div>' +
+                (d.confidence ? '<div class="detail-item"><div class="detail-label">Confidence</div><div class="detail-value" title="' + escapeHtml(d.confidence_reason || '') + '">' + escapeHtml({ high: 'High', medium: 'Medium', low: 'Low', manual: 'Set by hand' }[d.confidence] || d.confidence) + (d.confidence_reason ? '<div style="font-size: 0.7rem; color: var(--text-muted);">' + escapeHtml(d.confidence_reason) + '</div>' : '') + '</div></div>' : '') +
                 '<div class="detail-item"><div class="detail-label">Vendor OUI</div><input class="form-input" id="device-vendor" value="' + escapeHtml(d.vendor || '') + '" placeholder="Unknown -- set manually" style="font-size: 0.85rem;" onchange="setDeviceVendor(\\'' + d.mac + '\\', this.value)"></div>' +
                 '<div class="detail-item"><div class="detail-label">Proximity</div><div class="detail-value" style="color: ' + proximityColor + '; ">' + proximityZone + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Sightings</div><div class="detail-value highlight">' + d.total_sightings + '</div></div>' +
@@ -4474,6 +4475,15 @@ SETTINGS_TEMPLATE = """
                     <div class="panel-body">
                         <div class="form-hint" style="margin-bottom: 0.5rem;">Alert immediately whenever a device of one of these types is detected, regardless of whether it's been categorized -- e.g. a Flipper Zero nearby is worth knowing about every time it reappears, not just once.</div>
                         <div id="type-alert-types" style="display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem;">Loading...</div>
+                        <div class="form-group" style="margin: 0.9rem 0 0;">
+                            <label class="form-label" for="min_alert_confidence">Minimum Confidence</label>
+                            <select id="min_alert_confidence" class="form-input" style="max-width: 22rem;">
+                                <option value="low">Low: every match</option>
+                                <option value="medium">Medium: skip guesses from a word in the name</option>
+                                <option value="high">High: registered IDs and exact protocols only</option>
+                            </select>
+                            <div class="form-hint">How sure BlueWatch must be of the type before it alerts. High = an ID registered to the maker or an exact protocol (Remote ID, AirTag, Flipper). Medium = a product name or a maker with many products. Low = a word in the name, a generic module, a guess. Drones and types you set by hand always alert. Each device's grade is on Device Details.</div>
+                        </div>
                     </div>
                 </div>
 
@@ -5287,6 +5297,7 @@ SETTINGS_TEMPLATE = """
                 document.getElementById('tracker_follow_max_gap_minutes').value = data.tracker_follow_max_gap_minutes || 20;
                 document.getElementById('trusted_ssids').value = data.trusted_ssids || '';
                 document.getElementById('drone_alert_enabled').checked = data.drone_alert_enabled !== false;
+                document.getElementById('min_alert_confidence').value = data.min_alert_confidence || 'low';
                 document.getElementById('watch_names').value = data.watch_names || '';
                 document.getElementById('trusted_learn_days').value = (data.trusted_learn_days ?? 3);
                 document.getElementById('rf_jam_alert_enabled').checked = data.rf_jam_alert_enabled !== false;
@@ -5395,6 +5406,7 @@ SETTINGS_TEMPLATE = """
                 tracker_follow_max_gap_minutes: parseInt(document.getElementById('tracker_follow_max_gap_minutes').value) || 20,
                 trusted_ssids: document.getElementById('trusted_ssids').value,
                 drone_alert_enabled: document.getElementById('drone_alert_enabled').checked,
+                min_alert_confidence: document.getElementById('min_alert_confidence').value,
                 watch_names: document.getElementById('watch_names').value,
                 trusted_learn_days: (() => { const v = parseInt(document.getElementById('trusted_learn_days').value); return isNaN(v) ? 3 : v; })(),
                 rf_jam_alert_enabled: document.getElementById('rf_jam_alert_enabled').checked,
@@ -7885,6 +7897,7 @@ LIVE_TEMPLATE = """
                         <tr>
                             <th class="select-col"><input type="checkbox" id="select-all-checkbox" class="row-select-checkbox" aria-label="Select all rows"></th>
                             <th class="sortable" data-sort="class">Class<span class="sort-indicator"></span></th>
+                            <th title="How sure the class is (Config > Alerts > Minimum Confidence)">Confidence</th>
                             <th class="sortable" data-sort="group">Group<span class="sort-indicator"></span></th>
                             <th class="sortable" data-sort="identifier">Identifier<span class="sort-indicator"></span></th>
                             <th class="sortable" data-sort="mac">Address<span class="sort-indicator"></span></th>
@@ -7895,7 +7908,7 @@ LIVE_TEMPLATE = """
                         </tr>
                     </thead>
                     <tbody id="device-list">
-                        <tr><td colspan="9" style="text-align: center; padding: 2rem; color: var(--text-muted);">Initializing scanner...</td></tr>
+                        <tr><td colspan="10" style="text-align: center; padding: 2rem; color: var(--text-muted);">Initializing scanner...</td></tr>
                     </tbody>
                 </table>
                 <div class="pagination-bar">
@@ -9539,7 +9552,7 @@ LIVE_TEMPLATE = """
             currentVisibleDevices = visibleDevices;
 
             if (visibleDevices.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem; color: var(--text-muted);">No targets match criteria</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 2rem; color: var(--text-muted);">No targets match criteria</td></tr>';
                 updateSelectionUI();
                 return;
             }
@@ -9577,6 +9590,7 @@ LIVE_TEMPLATE = """
                     return '<tr class="' + rowClass + '" draggable="true" ondragstart="onDeviceDragStart(event, \\'' + d.mac + '\\')" onclick="handleRowClick(event, \\'' + d.mac + '\\', ' + index + ')" ondblclick="showDevice(\\'' + d.mac + '\\')" style="height: auto;">' +
                         '<td class="select-col"><input type="checkbox" class="row-select-checkbox" ' + checkedAttr + ' onclick="toggleRowCheckbox(event, \\'' + d.mac + '\\', ' + index + ')"></td>' +
                         '<td style="padding: 0.4rem 0.5rem;"><span class="type-badge ' + typeClass + '" style="font-size: 0.65rem; padding: 0.15rem 0.4rem;">' + watchedStar + d.type_icon + '</span></td>' +
+                        '<td style="padding: 0.4rem 0.5rem; font-size: 0.7rem;">' + confidenceHtml(d.confidence) + '</td>' +
                         '<td style="padding: 0.4rem 0.5rem; font-size: 0.7rem;">' + groupHtml + '</td>' +
                         '<td colspan="3" style="padding: 0.4rem 0.5rem; font-size: 0.75rem;">' + displayName + '</td>' +
                         '<td style="padding: 0.4rem 0.5rem; font-size: 0.7rem;">' + (d.last_rssi != null ? d.last_rssi + ' dBm' : '—') + '</td>' +
@@ -9588,6 +9602,7 @@ LIVE_TEMPLATE = """
                 return '<tr class="' + rowClass + '" draggable="true" ondragstart="onDeviceDragStart(event, \\'' + d.mac + '\\')" onclick="handleRowClick(event, \\'' + d.mac + '\\', ' + index + ')" ondblclick="showDevice(\\'' + d.mac + '\\')">' +
                     '<td class="select-col"><input type="checkbox" class="row-select-checkbox" ' + checkedAttr + ' onclick="toggleRowCheckbox(event, \\'' + d.mac + '\\', ' + index + ')"></td>' +
                     '<td><span class="type-badge ' + typeClass + '">' + watchedStar + d.type_icon + ' ' + d.type_label + '</span></td>' +
+                    '<td class="confidence">' + confidenceHtml(d.confidence) + '</td>' +
                     '<td class="group-name">' + groupHtml + '</td>' +
                     '<td class="device-name">' + (d.friendly_name ? obfuscateName(d.friendly_name) : '—') +
                     (d.live_chip ? ' <span class="live-chip" style="font-size:0.7rem; padding:0 0.35rem; border-radius:4px; border:1px solid ' + (d.live_chip.alert ? 'var(--accent-red, #f85149)' : 'var(--border-color, #30363d)') + '; color: ' + (d.live_chip.alert ? 'var(--accent-red, #f85149)' : 'var(--text-secondary, #8b949e)') + ';">' + escapeHtml(d.live_chip.text) + '</span>' : '') +
@@ -9603,6 +9618,13 @@ LIVE_TEMPLATE = """
                     '</tr>';
             }).join('');
             updateSelectionUI();
+        }
+
+        function confidenceHtml(c) {
+            if (!c) return '<span style="color: var(--text-muted);">—</span>';
+            const label = { high: 'High', medium: 'Medium', low: 'Low', manual: 'Set by hand' }[c] || c;
+            const muted = c === 'low' ? ' style="color: var(--text-muted);"' : '';
+            return '<span class="confidence-' + escapeHtml(c) + '"' + muted + '>' + escapeHtml(label) + '</span>';
         }
 
         function getTypeClass(type) {
@@ -9711,6 +9733,7 @@ LIVE_TEMPLATE = """
                 '<div class="detail-item"><div class="detail-label">Identifier' + (d.identity_mac_count > 1 ? ' <span class="identity-badge" title="' + d.identity_mac_count + ' MAC addresses clustered as one device (rotation)' + (d.identity_link_method ? ' · linked by ' + d.identity_link_method : '') + '">×' + d.identity_mac_count + '</span>' : '') + '</div><input class="form-input" id="device-identifier" value="' + escapeHtml(d.friendly_name || '') + '" placeholder="No identifier -- set manually" style="font-size: 0.85rem;" onchange="setDeviceName(\\'' + d.mac + '\\', this.value)"></div>' +
                 (d.name_conflict_at ? '<div class="detail-item full" style="border-color: var(--accent-red, #dc2626);"><div class="detail-label" style="color: var(--accent-red, #dc2626);">⚠ Possible Spoofing</div><div class="detail-value">This MAC previously advertised a different name. Now seen as: "' + escapeHtml(d.name_conflict_name || '') + '" (at ' + new Date(d.name_conflict_at).toLocaleString() + ')</div></div>' : '') +
                 '<div class="detail-item"><div class="detail-label">Type</div><select class="form-input" id="device-type" onchange="setDeviceType(\\'' + d.mac + '\\', this.value)" style="font-size: 0.8rem;"></select></div>' +
+                (d.confidence ? '<div class="detail-item"><div class="detail-label">Confidence</div><div class="detail-value" title="' + escapeHtml(d.confidence_reason || '') + '">' + escapeHtml({ high: 'High', medium: 'Medium', low: 'Low', manual: 'Set by hand' }[d.confidence] || d.confidence) + (d.confidence_reason ? '<div style="font-size: 0.7rem; color: var(--text-muted);">' + escapeHtml(d.confidence_reason) + '</div>' : '') + '</div></div>' : '') +
                 '<div class="detail-item"><div class="detail-label">Vendor OUI</div><input class="form-input" id="device-vendor" value="' + escapeHtml(d.vendor || '') + '" placeholder="Unknown -- set manually" style="font-size: 0.85rem;" onchange="setDeviceVendor(\\'' + d.mac + '\\', this.value)"></div>' +
                 '<div class="detail-item"><div class="detail-label">Proximity</div><div class="detail-value" style="color: ' + proximityColor + '; ">' + proximityZone + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Sightings</div><div class="detail-value highlight">' + d.total_sightings + '</div></div>' +

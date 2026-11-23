@@ -656,6 +656,16 @@ BlueWatch classifies devices using multiple signals (in priority order):
 2. **Device name patterns** - "iPhone", "Galaxy", "AirPods", etc.
 3. **Vendor OUI lookup** - Apple, Samsung, Bose, etc.
 
+Every automatic class gets a **confidence grade**, shown on Device Details (with what decided it) and in the Confidence column of All devices:
+
+| Grade | Means | Examples |
+|---|---|---|
+| High | An ID registered to the maker, or an exact protocol | Drone Remote ID, AirTag / Find My, Flipper Zero, Fast Pair model, rtl_433 decodes |
+| Medium | A product name, a maker with many products, or a shared service | "Skydio 2", a smart-lock maker's company ID, Heart Rate service |
+| Low | A word in the name, a generic module or company ID, a guess | "iPhone" in a name, HC-05 serial module, vendor name only |
+
+Config > Alerts > **Minimum Confidence** keeps weak matches from raising type alerts. Drones and classes set by hand always alert.
+
 ### Randomized MACs
 
 Modern devices randomize their MAC addresses for privacy. BlueWatch:

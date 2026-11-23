@@ -425,8 +425,8 @@ class NotificationManager:
         # automatic classification is computed on the fly -- so use the same
         # computed type the dashboard shows, or a Flipper/drone/camera that
         # was never manually typed would never trigger this alert.
-        from .classifier import classify_device, get_type_label
-        device_type = device.device_type or classify_device(
+        from .classifier import CONFIDENCE_RANK, classify_device_detail, get_type_label
+        auto_type, grade, _ = classify_device_detail(
             device.vendor,
             device.friendly_name,
             device.service_uuids,
@@ -436,6 +436,12 @@ class NotificationManager:
             service_data=device.service_data,
             mac=device.mac,
         )
+        device_type = device.device_type or auto_type
+        # Too unsure for a type alert (Config > Alerts > minimum confidence).
+        # Manual types and drones always count.
+        sure_enough = (bool(device.device_type) or device_type == TYPE_DRONE
+                       or CONFIDENCE_RANK.get(grade or "high", 3)
+                       >= CONFIDENCE_RANK.get(self._settings.min_alert_confidence, 1))
         # Fake-tracker flood: one alert for the flood, and no per-tag alerts
         # while it lasts.
         tag_flood = False
@@ -453,7 +459,7 @@ class NotificationManager:
             tag_flood = self._tag_flood.active
 
         type_alert_sent = False
-        if device_type and device_type in self._settings.type_alert_types and not tag_flood:
+        if device_type and device_type in self._settings.type_alert_types and not tag_flood and sure_enough:
             should_alert = is_new
             if not should_alert and prev_seen is not None:
                 gap_minutes = (now - prev_seen).total_seconds() / 60
