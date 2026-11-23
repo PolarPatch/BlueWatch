@@ -240,6 +240,9 @@ html[data-ui="2"] .ui2-hero .hero-title { flex: none; }
 html[data-ui="2"] body:has(> .page, > .radar-page) > .ui2-hero {
   padding-left: max(1rem, calc((100% - 1400px) / 2 + 1rem)); padding-right: max(1rem, calc((100% - 1400px) / 2 + 1rem)); }
 html[data-ui="2"] body:has(> .page, > .radar-page) > .ui2-hero .ui2-hero-tools { margin-left: auto; }
+/* Config (a 700px column) and About (800px): the same, for their columns. */
+html[data-ui="2"] .config-hero { padding-left: max(1.5rem, calc((100% - 700px) / 2 + 1.5rem)); padding-right: max(1.5rem, calc((100% - 700px) / 2 + 1.5rem)); }
+html[data-ui="2"] body:has(main.main) > .ui2-hero { padding-left: max(1rem, calc((100% - 800px) / 2 + 1rem)); padding-right: max(1rem, calc((100% - 800px) / 2 + 1rem)); }
 html[data-ui="2"] .ui2-hero-right { flex: 1 1 18rem; max-width: 46rem; color: var(--text-secondary); font-size: .8rem; line-height: 1.55; padding-bottom: .35rem; }
 html[data-ui="2"] .ui2-hero-tools { flex: none; display: flex; gap: .5rem; align-items: flex-end; padding-bottom: .3rem; }
 html[data-ui="2"] .config-kana { font-size: .8rem; letter-spacing: .5em; margin-bottom: .4rem; color: var(--ui-accent); opacity: .8; }
