@@ -3950,7 +3950,11 @@ async def record_type_alerts(type_alert_types, regap_minutes: int = 5, active_se
         condition += (f" OR (COALESCE(device_type, auto_type) IN ({', '.join('?' for _ in types)})"
                       f" AND (manual_confidence IN ({marks}) OR (manual_confidence IS NULL"
                       " AND (device_type IS NOT NULL OR auto_type = 'drone' OR auto_confidence IS NULL"
-                      f" OR auto_confidence IN ({marks})))))")
+                      f" OR auto_confidence IN ({marks}))))"
+                      # Heard at least twice (one advert can be a corrupted
+                      # packet), except drones and anything set by hand.
+                      " AND (total_sightings >= 2 OR auto_type = 'drone' OR device_type IS NOT NULL"
+                      " OR manual_confidence IS NOT NULL))")
         params += types + floor + floor
     created = 0
     async with _connect() as db:

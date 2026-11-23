@@ -540,3 +540,8 @@ copied.
   it looks for come from
   [simondankelmann/Bluetooth-LE-Spam](https://github.com/simondankelmann/Bluetooth-LE-Spam)
   and [K3YOMI/Wall-of-Flippers](https://github.com/K3YOMI/Wall-of-Flippers).
+- [valleytechsolutions/Dragon-Detector](https://github.com/valleytechsolutions/Dragon-Detector)
+  (MIT, ideas only, own code): the signal smoothing in the Live panel (median
+  of up to five samples, then an elapsed-time exponential filter that restarts
+  gently after a gap, `livesignal.py`), and waiting for a second hit before a
+  type alert (`notifications.py`, `db.record_type_alerts`).

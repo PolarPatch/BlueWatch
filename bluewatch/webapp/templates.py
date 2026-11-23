@@ -911,6 +911,8 @@ HTML_TEMPLATE = """
         .live-trace { height: 150px; }
         .live-trace svg { width: 100%; height: 100%; display: block; }
         .live-trace .ln { fill: none; stroke: var(--accent-blue); stroke-width: 2; }
+        .live-trace .ln.raw { stroke-width: 1; opacity: 0.35; }
+        .live-trace .ln.sm { stroke-width: 2.5; stroke-linejoin: round; }
         .live-trace .fill { fill: url(#liveHatch); stroke: none; }
         .live-trace .hatch { stroke: var(--live-hot); stroke-width: 1.2; opacity: 0.55; }
         .live-trace .med { stroke: var(--accent-amber); stroke-width: 1.5; stroke-dasharray: 5 4; }
@@ -3804,7 +3806,7 @@ HTML_TEMPLATE = """
             if (median != null) html += '<b style="left: calc(' + (frac(median) * 100).toFixed(1) + '% - 1px);" title="median"></b>';
             return html + '</span>';
         }
-        function liveTrace(samples, st) {
+        function liveTrace(samples, st, smooth) {
             const W = 640, H = 150, win = 60, padR = 46;
             if (!samples.length) return '';
             const vals = samples.map(s => s[1]);
@@ -3828,10 +3830,15 @@ HTML_TEMPLATE = """
                 svg += '<line class="med" x1="0" x2="' + (W - padR) + '" y1="' + my + '" y2="' + my + '"/>' +
                     '<text class="medlbl" x="5" y="' + (Number(my) - 4) + '">MEDIAN ' + Math.round(st.median) + '</text>';
             }
-            svg += '<path class="ln" d="' + d + '"/>';
-            const vy = Math.max(12, Math.min(H - 12, Number(y(last[1]))));
+            // Raw adverts as a faint step line, the smoothed signal on top.
+            let sm = '';
+            (smooth || []).forEach((p, i) => { sm += (i ? ' L' : 'M') + x(p[0]) + ' ' + y(Math.max(lo, Math.min(hi, p[1]))); });
+            svg += '<path class="ln' + (sm ? ' raw' : '') + '" d="' + d + '"/>';
+            if (sm) svg += '<path class="ln sm" d="' + sm + '"/>';
+            const shown = st.now != null ? st.now : last[1];
+            const vy = Math.max(12, Math.min(H - 12, Number(y(shown))));
             svg += '<rect class="valbox" x="' + (W - padR + 4) + '" y="' + (vy - 11) + '" width="' + (padR - 8) + '" height="22" rx="2"/>' +
-                '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(last[1]) + '</text>';
+                '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(shown) + '</text>';
             return svg + '</svg>';
         }
         // Demo mode (?demo=1): a made-up device walking past four listeners,
@@ -3861,7 +3868,8 @@ HTML_TEMPLATE = """
                 const r = Math.round(p.base + wave(now + k * 9));
                 return {path: p.path, label: p.label, ear: p.label, rssi: r, rate: p.rate + Math.round(Math.sin(now / 3 + k) * 2), seconds_ago: k === 3 && Math.sin(now / 20) > 0.6 ? 22 : 0.3, low: r - 8, high: r + 8};
             }).sort((a, b) => b.rssi - a.rssi);
-            return {stats: {now: samples[samples.length - 1][1], floor: vals[0], peak: vals[vals.length - 1], spread: vals[vals.length - 1] - vals[0], median: median, rate: 8, state: state}, samples: samples, paths: out};
+            const smooth = samples.map((p, i) => { const w = samples.slice(Math.max(0, i - 4), i + 1).map(q => q[1]).sort((a, b) => a - b); return [p[0], w[w.length >> 1]]; });
+            return {smooth: smooth, stats: {now: samples[samples.length - 1][1], floor: vals[0], peak: vals[vals.length - 1], spread: vals[vals.length - 1] - vals[0], median: median, rate: 8, state: state}, samples: samples, paths: out};
         }
 
         async function fetchAndRenderLive(mac) {
@@ -3898,7 +3906,7 @@ HTML_TEMPLATE = """
                 wordEl.title = word[1];
             }
             const trace = document.getElementById('live-trace');
-            if (trace) trace.innerHTML = liveTrace(data.samples || [], st);
+            if (trace) trace.innerHTML = liveTrace(data.samples || [], st, data.smooth || []);
             const list = document.getElementById('live-paths');
             if (list) {
                 let html = paths.length ? '<span class="h first">Paths ' + paths.length + '</span><span class="h num">dBm</span><span class="h num wide">Rate</span><span class="h">Signal</span><span class="h num wide">Q</span>' : '';
@@ -7558,6 +7566,8 @@ LIVE_TEMPLATE = """
         .live-trace { height: 150px; }
         .live-trace svg { width: 100%; height: 100%; display: block; }
         .live-trace .ln { fill: none; stroke: var(--accent-blue); stroke-width: 2; }
+        .live-trace .ln.raw { stroke-width: 1; opacity: 0.35; }
+        .live-trace .ln.sm { stroke-width: 2.5; stroke-linejoin: round; }
         .live-trace .fill { fill: url(#liveHatch); stroke: none; }
         .live-trace .hatch { stroke: var(--live-hot); stroke-width: 1.2; opacity: 0.55; }
         .live-trace .med { stroke: var(--accent-amber); stroke-width: 1.5; stroke-dasharray: 5 4; }
@@ -10545,7 +10555,7 @@ LIVE_TEMPLATE = """
             if (median != null) html += '<b style="left: calc(' + (frac(median) * 100).toFixed(1) + '% - 1px);" title="median"></b>';
             return html + '</span>';
         }
-        function liveTrace(samples, st) {
+        function liveTrace(samples, st, smooth) {
             const W = 640, H = 150, win = 60, padR = 46;
             if (!samples.length) return '';
             const vals = samples.map(s => s[1]);
@@ -10569,10 +10579,15 @@ LIVE_TEMPLATE = """
                 svg += '<line class="med" x1="0" x2="' + (W - padR) + '" y1="' + my + '" y2="' + my + '"/>' +
                     '<text class="medlbl" x="5" y="' + (Number(my) - 4) + '">MEDIAN ' + Math.round(st.median) + '</text>';
             }
-            svg += '<path class="ln" d="' + d + '"/>';
-            const vy = Math.max(12, Math.min(H - 12, Number(y(last[1]))));
+            // Raw adverts as a faint step line, the smoothed signal on top.
+            let sm = '';
+            (smooth || []).forEach((p, i) => { sm += (i ? ' L' : 'M') + x(p[0]) + ' ' + y(Math.max(lo, Math.min(hi, p[1]))); });
+            svg += '<path class="ln' + (sm ? ' raw' : '') + '" d="' + d + '"/>';
+            if (sm) svg += '<path class="ln sm" d="' + sm + '"/>';
+            const shown = st.now != null ? st.now : last[1];
+            const vy = Math.max(12, Math.min(H - 12, Number(y(shown))));
             svg += '<rect class="valbox" x="' + (W - padR + 4) + '" y="' + (vy - 11) + '" width="' + (padR - 8) + '" height="22" rx="2"/>' +
-                '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(last[1]) + '</text>';
+                '<text class="valtxt" x="' + (W - padR / 2) + '" y="' + (vy + 5) + '" text-anchor="middle">' + Math.round(shown) + '</text>';
             return svg + '</svg>';
         }
         // Demo mode (?demo=1): a made-up device walking past four listeners,
@@ -10602,7 +10617,8 @@ LIVE_TEMPLATE = """
                 const r = Math.round(p.base + wave(now + k * 9));
                 return {path: p.path, label: p.label, ear: p.label, rssi: r, rate: p.rate + Math.round(Math.sin(now / 3 + k) * 2), seconds_ago: k === 3 && Math.sin(now / 20) > 0.6 ? 22 : 0.3, low: r - 8, high: r + 8};
             }).sort((a, b) => b.rssi - a.rssi);
-            return {stats: {now: samples[samples.length - 1][1], floor: vals[0], peak: vals[vals.length - 1], spread: vals[vals.length - 1] - vals[0], median: median, rate: 8, state: state}, samples: samples, paths: out};
+            const smooth = samples.map((p, i) => { const w = samples.slice(Math.max(0, i - 4), i + 1).map(q => q[1]).sort((a, b) => a - b); return [p[0], w[w.length >> 1]]; });
+            return {smooth: smooth, stats: {now: samples[samples.length - 1][1], floor: vals[0], peak: vals[vals.length - 1], spread: vals[vals.length - 1] - vals[0], median: median, rate: 8, state: state}, samples: samples, paths: out};
         }
 
         async function fetchAndRenderLive(mac) {
@@ -10639,7 +10655,7 @@ LIVE_TEMPLATE = """
                 wordEl.title = word[1];
             }
             const trace = document.getElementById('live-trace');
-            if (trace) trace.innerHTML = liveTrace(data.samples || [], st);
+            if (trace) trace.innerHTML = liveTrace(data.samples || [], st, data.smooth || []);
             const list = document.getElementById('live-paths');
             if (list) {
                 let html = paths.length ? '<span class="h first">Paths ' + paths.length + '</span><span class="h num">dBm</span><span class="h num wide">Rate</span><span class="h">Signal</span><span class="h num wide">Q</span>' : '';

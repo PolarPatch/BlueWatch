@@ -16,6 +16,10 @@ from .classifier import (
 from .config import NTFY_SERVER
 from .db import Device, Settings
 
+
+# Type alerts wait for a second hit (see on_device_seen).
+HIT_SPACING = 0.4      # seconds between the two hits, at least
+HIT_WINDOW = 600       # seconds the first hit waits for the second
 logger = logging.getLogger(__name__)
 
 # Payloads that make a phone show a pairing popup -- what BLE spam tools
@@ -279,6 +283,7 @@ class NotificationManager:
         self._pairing_burst: deque[tuple[datetime, str]] = deque()
         self._ble_spam_flood_active = False  # true while over threshold, so we alert once per burst, not every sighting
         self._tag_flood = TagFloodWatch()
+        self._first_hit: dict[str, datetime] = {}   # MAC -> first hit of a pending type alert
         self._approach = ApproachWatch()
         self._drone_swarm = DroneSwarmWatch()
         self._popup_walk = PopupWalkWatch()
@@ -469,6 +474,24 @@ class NotificationManager:
             if not should_alert and prev_seen is not None:
                 gap_minutes = (now - prev_seen).total_seconds() / 60
                 should_alert = gap_minutes >= self._settings.watched_return_minutes
+            # Two hits before a type alert: one advert can be a corrupted
+            # packet or a passing spoof, so wait for the device to be heard
+            # again (at least HIT_SPACING later, within HIT_WINDOW). Drones
+            # and anything typed or graded by hand alert at once. Idea from
+            # valleytechsolutions/Dragon-Detector (MIT); own code.
+            at_once = device_type == TYPE_DRONE or bool(device.device_type) or manual in CONFIDENCE_RANK
+            first_hit = self._first_hit.get(device.mac)
+            if first_hit is not None and (now - first_hit).total_seconds() > HIT_WINDOW:
+                del self._first_hit[device.mac]
+                first_hit = None
+            if should_alert and not at_once and first_hit is None:
+                if len(self._first_hit) > 5000:
+                    self._first_hit.clear()
+                self._first_hit[device.mac] = now
+                should_alert = False
+            elif first_hit is not None and (now - first_hit).total_seconds() >= HIT_SPACING:
+                del self._first_hit[device.mac]
+                should_alert = True
             if should_alert:
                 type_alert_sent = True
                 type_label = get_type_label(device_type)

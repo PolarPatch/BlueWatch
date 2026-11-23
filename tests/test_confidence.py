@@ -42,8 +42,9 @@ class AlertFloorTests(unittest.IsolatedAsyncioTestCase):
         from bluewatch import db
         with tempfile.TemporaryDirectory() as directory, patch.object(db, "DB_PATH", Path(directory) / "t.db"):
             await db.init_db()
-            await db.upsert_device("AA:00:00:00:00:01", friendly_name="HC-05")      # skimmer, low
-            await db.upsert_device("AA:00:00:00:00:02", friendly_name="Skydio 2")   # drone, medium
+            for _ in range(2):   # heard twice: a single advert never alerts
+                await db.upsert_device("AA:00:00:00:00:01", friendly_name="HC-05")      # skimmer, low
+                await db.upsert_device("AA:00:00:00:00:02", friendly_name="Skydio 2")   # drone, medium
             created = await db.record_type_alerts(["skimmer", "drone"], min_confidence="high")
             open_alerts = await db.get_open_type_alerts()
             self.assertEqual(created, 1)
@@ -67,6 +68,16 @@ class AlertFloorTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone((await db.get_device("AA:00:00:00:00:02")).manual_confidence)
             with self.assertRaises(ValueError):
                 await db.set_device_confidence("AA:00:00:00:00:02", "green")
+
+    async def test_one_advert_is_not_enough(self):
+        from bluewatch import db
+        with tempfile.TemporaryDirectory() as directory, patch.object(db, "DB_PATH", Path(directory) / "t.db"):
+            await db.init_db()
+            await db.upsert_device("AA:00:00:00:00:01", friendly_name="HC-05")      # skimmer, heard once
+            await db.upsert_device("AA:00:00:00:00:02", friendly_name="Skydio 2")   # drone: at once
+            self.assertEqual(await db.record_type_alerts(["skimmer", "drone"]), 1)
+            await db.upsert_device("AA:00:00:00:00:01", friendly_name="HC-05")      # second hit
+            self.assertEqual(await db.record_type_alerts(["skimmer", "drone"]), 1)
 
 
 if __name__ == "__main__":

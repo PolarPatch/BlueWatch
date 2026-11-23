@@ -150,7 +150,8 @@ class DroneAlertTests(unittest.IsolatedAsyncioTestCase):
             await db.record_type_alerts(["drone"], 5)
             for i in range(60):
                 mac = f"E1:00:00:00:00:{i:02X}"
-                await db.upsert_device(mac, friendly_name="HC-05")
+                for _ in range(2):   # heard twice, or no alert
+                    await db.upsert_device(mac, friendly_name="HC-05")
             await db.record_type_alerts(["skimmer"], 5)
             self.assertNotIn("drone", [a["type"] for a in await db.get_open_type_alerts()])
             drones = await db.get_open_drone_alerts()
