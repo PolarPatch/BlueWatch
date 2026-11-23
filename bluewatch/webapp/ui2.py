@@ -75,6 +75,35 @@ def hero(title: str, kana: str = "", right: str = "", tools: str = "") -> str:
 # Runs in <head> before first paint: only the two 2.0 themes exist, so an old
 # saved "dark"/"light" becomes "cyberpunk". ?theme=contrast-dark (or
 # contrast-light / cyberpunk) in the address picks one, e.g. for a wall display.
+# Demo mode (?demo=1) for screenshots: answers made up for the 2.0 panels and
+# pages that have no demo of their own, so no real names, messages or sensor
+# IDs end up in a picture. Installed in <head>, before any page script fetches.
+_DEMO_EARLY = r"""<script>(function(){try{
+if(!(/[?&]demo=1/.test(location.search)||localStorage.getItem('bluewatch_demo_mode')==='true'))return;
+var F=window.fetch.bind(window),now=Date.now();
+var N=['Guest Phone','Kitchen Speaker','Smart Plug','Wireless Headset','Fitness Tracker','Smart TV','Tablet','Car Bluetooth','IoT Sensor','Robot Vacuum'];
+function iso(s){return new Date(now-s*1000).toISOString();}
+function J(o){return new Response(JSON.stringify(o),{headers:{'Content-Type':'application/json'}});}
+var MSG=[['meshtastic','LongFast','Fjellrev','Morning! Anyone on the north side hearing me?',95],['meshtastic','LongFast','Nordlys Base','Loud and clear, 3 hops',80],
+['meshcore','Public','Hiker-07','Repeater on the ridge is up again',300],['meshcore','#norway','Kystvakt','Test from the harbour',620],
+['meshtastic','LongFast','Solar Node 2','Battery 87 %, all good',900],['meshcore','Public','Fjellrev','Thanks for the relay',1300],
+['aprs','APLRT1','LA9XYZ-7','!6939.12N/01857.20E> LoRa APRS test',1800]];
+function mesh(){return{messages:MSG.map(function(m,i){return{id:1000-i,network:m[0],channel:m[1],channel_idx:0,sender_name:m[2],sender_id:'!'+(305419896+i).toString(16),text:m[3],rssi:-90-i*3,snr:6-i,hops:i%3,received_at:iso(m[4])};}),
+counts:{meshtastic:{messages:42,senders:9},meshcore:{messages:17,senders:5}},status:{meshtastic:'connected (demo)',meshcore:'connected (demo)'}};}
+window.fetch=function(u,o){var url=String(u&&u.url||u),get=!o||!o.method||o.method==='GET';
+if(get&&/^\/api\/mesh\/messages/.test(url))return Promise.resolve(J(mesh()));
+if(get&&/^\/api\/lora-feed/.test(url)){var m=mesh();return Promise.resolve(J({messages:m.messages,status:m.status,lorawan:[{mac:'lorawan:0x000013',friendly_name:'The Things Network (LoRaWAN)',vendor:'The Things Network',last_seen:iso(140),rf_state:{operator:'The Things Network',netid:'0x000013',devices_last_hour:4}}]}));}
+if(get&&/^\/api\/watch-names/.test(url))return Promise.resolve(J({text:'veh\nMyCar\nPixel*',names:[{line:'veh',hits:[{mac:'demo-1',name:'veh204',radio:'wifi',last_seen:iso(60)}]},{line:'MyCar',hits:[{mac:'demo-2',name:'MyCar',radio:'ble',last_seen:iso(7200)}]},{line:'Pixel*',hits:[]}]}));
+if(get&&/^\/api\/sites/.test(url))return Promise.resolve(J({site_name:'Home',token_set:true,sites:[{id:'d1',name:'Cabin',url:'http://cabin.example:8080',state:'online',summary:{active_today:23,alerts:[],drones:[]}}]}));
+if(get&&/^\/api\/rf-log/.test(url))return F(u,o).then(function(r){return r.json();}).then(function(ev){return J((ev||[]).map(function(e,i){var raw=Object.assign({},e.raw||{});if('id' in raw)raw.id=100+i%17;return Object.assign({},e,{device_key:'RF:'+e.model+':'+(100+i%17),raw:raw});}));});
+if(get&&/^\/api\/device\/[^\/?]+(\?|$)/.test(url))return F(u,o).then(function(r){return r.json();}).then(function(d){if(d&&d.device){var h=0,m=String(d.device.mac||'');for(var i=0;i<m.length;i++)h=(h*31+m.charCodeAt(i))>>>0;
+['friendly_name','name_conflict_name','identity_label','ibeacon_label'].forEach(function(k){if(d.device[k])d.device[k]=N[h%N.length];});}return J(d);});
+if(get&&/^\/api\/settings(\?|$)/.test(url))return F(u,o).then(function(r){return r.json();}).then(function(d){if(d){if(d.ntfy_topic)d.ntfy_topic='bluewatch-demo-alerts';if(d.ntfy_token)d.ntfy_token='';if(d.heartbeat_url)d.heartbeat_url='https://example.com/ping';if(d.watch_names)d.watch_names='veh\nMyCar';if(d.trusted_ssids)d.trusted_ssids='HomeNet';}return J(d);});
+if(get&&/^\/api\/mesh\/config/.test(url))return F(u,o).then(function(r){return r.json();}).then(function(d){if(d&&d.config){d.config.node_name='BlueWatch Demo';d.config.node_id_text='!12345678';}return J(d);});
+if(get&&/^\/api\/dayring/.test(url))return F(u,o).then(function(r){return r.json();}).then(function(d){(d.most_seen||[]).forEach(function(x,i){x.name=N[i%N.length];});(d.alerts||[]).forEach(function(a,i){a.name=N[(i+5)%N.length];});return J(d);});
+return F(u,o);};
+}catch(e){}})();</script>"""
+
 _EARLY = (
     "<script>(function(){try{var d=document.documentElement,q=new URLSearchParams(location.search).get('theme'),"
     "t=q||localStorage.getItem('bluewatch_theme');"
@@ -97,7 +126,7 @@ def apply(page: str, active: str, title: str = "", kana: str = "", right: str = 
         raise ValueError(f"ui2.apply: no top bar found for {active}")
     out = re.sub(r"<html([^>]*)>", r'<html\1 data-ui="2">', out, count=1)
     font = "" if "family=Orbitron" in out else _FONT
-    out = out.replace("</head>", font + '<link rel="stylesheet" href="/ui2.css">' + _EARLY + "</head>", 1)
+    out = out.replace("</head>", font + '<link rel="stylesheet" href="/ui2.css">' + _EARLY + _DEMO_EARLY + "</head>", 1)
     out = out.replace("</body>", '<script src="/ui2.js"></script></body>', 1)
     return out
 

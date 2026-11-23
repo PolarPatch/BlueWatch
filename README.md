@@ -30,6 +30,9 @@ fifty that do.
 - **Statistics that stay fast.** Hourly overview graphs and an hourly rollup keep the dashboard quick even with thousands of devices.
 - **Automatic CSV export and cleanup.** Old observations are written to one plain CSV file per day and removed from the database. It is off by default.
 - **Runs on small hardware.** Includes stability fixes for the Bluetooth controller on a Raspberry Pi 3.
+- **Drone warning (2.0).** Any drone, whatever its signal, opens a warning box on every page at once, with its position and the pilot's when it sends them.
+- **More radios (2.0).** Wi-Fi ears, several RTL-SDRs and a HackRF at once (receive only), LoRa listener boards for Meshtastic, MeshCore, LoRaWAN and LoRa APRS, and ESP32 ears around the property.
+- **Perimeter and sites (2.0).** Zones for ears around the property with "coming in" alerts, and other places (a cabin, a relative's house) with their own BlueWatch shown on the main one.
 
 Started from [bluehood](https://github.com/dannymcc/bluehood) (MIT licensed, see `CREDITS.md`) but has since diverged into its own project: known/
 unknown device triage, user-defined nested categories with drag-and-drop
@@ -49,20 +52,37 @@ not in the original. See `SPEC.md` for the original design notes and
 
 ## Screenshots
 
+All taken in demo mode (`?demo=1`): names, addresses and messages are made up.
+
 ![Dashboard](screenshots/dashboard.png)
-*Live dashboard: devices seen right now, category sidebar with activity strips, priority alerts, filters and search*
-
-![All devices](screenshots/all-devices.png)
-*All devices: hourly statistics graphs, device types seen, priority alerts and the full filterable device list*
-
-![Radar](screenshots/radar.png)
-*Signal radar: distance from the centre is signal strength, with a live log of arrivals and departures*
-
-![Settings](screenshots/settings.png)
-*Tabbed configuration page: Alerts, Operations, Groups (shown), Classes, Security, WiGLE, Export and more*
+*Dashboard: the day ring (today against a usual day, most seen and alerts per hour), key numbers, filters and the device list; Categories, Sites, Names to watch for and the LoRa chat on the left*
 
 ![Device Details](screenshots/device-detail.png)
-*Per-device detail view, activity heatmaps, presence timeline, signal history, notes, and category assignment*
+*Device Details: live signal second by second, signal history for 24 hours and 7 days, and the device's 30-day ring with weekdays and its routine*
+
+![Drone warning](screenshots/drone-warning.png)
+*Drone warning: opens on every page the moment a drone is heard, with its position, pilot position and ID (`?drone-demo=1` shows this example)*
+
+![Radar](screenshots/radar.png)
+*Radar: distance from the centre is signal strength, with a live log of arrivals and departures*
+
+![Crowd](screenshots/crowd.png)
+*Crowd: estimated people and personal devices over time*
+
+![Mesh](screenshots/mesh.png)
+*Mesh: public Meshtastic and MeshCore channels side by side, with replies*
+
+![RF log](screenshots/rf-log.png)
+*RF log: rtl_433 decodes on 433/868 MHz and the band monitor (noise floor per frequency, jamming alert)*
+
+![All devices](screenshots/all-devices.png)
+*All devices: search, date range and the full device list*
+
+![Config: Mesh](screenshots/config-mesh.png)
+*Config > Mesh: node name, region and preset*
+
+![Config: Radios](screenshots/config-radios.png)
+*Config > Radios (SDR): every RTL-SDR and HackRF with its job*
 
 ## Why?
 
@@ -412,6 +432,81 @@ BlueWatch can send push notifications via [ntfy.sh](https://ntfy.sh), a free, op
    - Watched device returns (after being absent)
    - Watched device leaves (not seen for X minutes)
 
+## Mesh
+
+The Mesh page shows the public Meshtastic and MeshCore channels side by side,
+heard by your own node (Meshtastic or MeshCore companion over USB or Wi-Fi) or
+by a LoRa listener board (`bluewatch-lora` firmware for the Heltec V3).
+Direct messages and private channels are never logged.
+
+**Replies are the only thing BlueWatch ever transmits**, and only when you
+press Send: one short message on a public channel, built and encrypted here and
+sent by your LoRa listener board (its own LoRa chip, firmware 0.3 or newer) or
+else your own node. At most one message every 5 seconds and 10 % airtime per
+hour, and the board itself refuses anything but a mesh packet on the mesh's own
+frequency.
+
+**Config > Mesh** sets the node name, the region (Europe, USA/Canada,
+Australia/NZ, or your own frequencies) and the Meshtastic preset; frequencies
+are worked out as the Meshtastic firmware does, and LoRa boards on USB get them
+pushed automatically. The sidebar's LoRa chat shows the latest messages, LoRa
+APRS beacons and LoRaWAN operators.
+
+## Radios (SDR)
+
+**Config > Radios (SDR)** lists every RTL-SDR and HackRF on USB, and each one
+gets a job:
+
+| Job | What it does |
+|---|---|
+| rtl_433 | Decodes 433/868 MHz sensors on the frequencies set below it (the classic setup) |
+| rtl_433 on 868 MHz | Parks a second radio on 868 MHz (meters, alarms) so neither has to hop |
+| Wideband sweep (HackRF) | `hackrf_sweep` over 433, 868, 1090 MHz, GPS L1, 2.4 and 5.8 GHz: noise floor per band with a jamming alert, and wide 5.8 GHz carriers that look like analog FPV drone video (these open the drone warning) |
+
+Receive only: every SDR process is built by one function that only accepts
+receive tools (`rtl_433`, `hackrf_sweep`, `hackrf_info`), so the HackRF's
+transmit tool is never started. A HackRF needs `sudo apt install hackrf
+soapysdr-module-hackrf`.
+
+## Perimeter
+
+Put ears around the property (garage, barn, gate; the
+[ESP32 ear firmware](#esp32-ears) or Home Assistant proxies) and give each a
+zone and a ring in **Config > Ears**: outer (edge of the property) or inner
+(near the house). BlueWatch's own radio is the inner zone "House". Alerts:
+
+- **Coming in**: heard by an outer ear and then within 5 minutes by an inner one.
+- **Night visitor**: a never-seen device by an outer ear in the quiet hours (23-06).
+
+Categorized and watched devices are expected and never alert.
+
+## Sites
+
+A cabin, a workshop or a relative's house can run its own BlueWatch. In
+**Config > Sites**, give each one a name and a site token, and list them on
+your main BlueWatch with their address. The main one polls each site every
+minute and shows its devices today, open alerts and drones in the sidebar;
+drones at a site open the drone warning there too. Each site keeps its own
+devices and alerts. Connect sites over a VPN (Tailscale, WireGuard), never an
+open port; an `https://` site is verified, or pinned by its certificate
+fingerprint when it is self-signed.
+
+## HTTPS
+
+**Config > Security > HTTPS** serves the dashboard over HTTPS on its own port
+(8443 by default), beside plain HTTP, which the CYD display, ears and Home
+Assistant keep using. Choose a self-signed certificate (download it and mark
+it trusted on your phone or PC) or paste your own (Let's Encrypt with your own
+domain, `tailscale cert`, your own CA). Browsers only allow desktop drone
+alerts over HTTPS.
+
+## Never store
+
+**Config > Operations > Never store** lists addresses BlueWatch must never
+record: your own phones, a neighbour who asked, a whole maker's address block
+(first 3-5 bytes). A listed device is not written, not shown and never alerts,
+and stored matches can be deleted.
+
 ## Remote Ears
 
 One radio only hears so far. An *ear* is another passive listener that
@@ -421,6 +516,10 @@ loudest. In practice, that tells you which room it is in.
 
 1. In **Config > Ears**, give the ear a name and create a token. The token is
    shown once. BlueWatch only keeps a fingerprint of it.
+
+<a id="esp32-ears"></a>An ESP32, ESP32-S3 or ESP32-C3 board can be an ear on
+its own with the `bluewatch-ears-esp32` firmware (passive scan; set Wi-Fi, the
+BlueWatch address, the token and a name over USB serial).
 2. Connect a listener:
    - **Home Assistant**: install the *BlueWatch Ears* integration and enter
      your BlueWatch address and the token. Every Bluetooth adapter and ESPHome

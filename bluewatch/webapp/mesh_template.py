@@ -181,9 +181,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                     <div class="hint">USB serial companion, or tcp:host for a Wi-Fi companion (port 5000). Empty = off.</div>
                 </div>
                 <div>
-                    <label for="set-sniffers">LoRa listeners (receive only)</label>
+                    <label for="set-sniffers">LoRa listener boards</label>
                     <textarea id="set-sniffers" rows="2" placeholder="tcp:192.168.1.70&#10;/dev/ttyUSB1" style="width:100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem;"></textarea>
-                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware: they never transmit. One per line, USB or tcp:host (port 5050).</div>
+                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware. They only listen, except a reply you send from this page (firmware 0.3+). One per line, USB or tcp:host (port 5050).</div>
                 </div>
                 <div>
                     <label for="set-hashtags">MeshCore #hashtag channels</label>
@@ -202,7 +202,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     <div class="about">
         <p>BlueWatch only sends when you press Send: one short reply on a public channel, through your LoRa listener board (bluewatch-lora 0.3+, its own LoRa chip), or else your own Meshtastic or MeshCore node. At most one message every 5 seconds and 10 % airtime per hour. The node name, region and preset are in Config &gt; Mesh. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
         <p>Logged: Meshtastic channels with no key or the published default key, MeshCore's Public channel and #hashtag channels. Needs the optional Python packages: pip install meshtastic and/or meshcore.</p>
-        <p>LoRa listeners are fully passive: they only receive, and BlueWatch decrypts the public channels with their published keys. One board hears one setting (Meshtastic LongFast 869.525 MHz or MeshCore EU/UK Narrow 869.618 MHz), so use one per network, or let one alternate with "hop on". A message heard by both a node and a listener is stored once.</p>
+        <p>LoRa listener boards receive, and BlueWatch decrypts the public channels with their published keys. One board hears one setting (Meshtastic LongFast 869.525 MHz or MeshCore EU/UK Narrow 869.618 MHz), so use one per network, or let one alternate with "hop on". A message heard by both a node and a listener is stored once.</p>
     </div>
 </div>
 
@@ -245,7 +245,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         var who = el('span', 'who', m.sender_name || m.sender_id || 'unknown');
         if (m.sender_id && m.sender_name) who.title = m.sender_id;
         body.appendChild(who);
-        body.appendChild(el('span', 'chan', '#' + (m.channel || m.channel_idx)));
+        body.appendChild(el('span', 'chan', /^#/.test(m.channel || '') ? m.channel : '#' + (m.channel || m.channel_idx)));
         body.appendChild(el('div', 'text', m.text));
         r.appendChild(body);
         var sig = [];
