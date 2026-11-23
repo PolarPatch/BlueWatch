@@ -51,6 +51,23 @@ class AlertFloorTests(unittest.IsolatedAsyncioTestCase):
             created = await db.record_type_alerts(["skimmer", "drone"], min_confidence="low")
             self.assertEqual(created, 1)
 
+    async def test_confidence_set_by_hand_decides(self):
+        from bluewatch import db
+        with tempfile.TemporaryDirectory() as directory, patch.object(db, "DB_PATH", Path(directory) / "t.db"):
+            await db.init_db()
+            await db.upsert_device("AA:00:00:00:00:01", friendly_name="HC-05")      # skimmer, low
+            await db.upsert_device("AA:00:00:00:00:02", friendly_name="Skydio 2")   # drone, always alerts
+            await db.set_device_confidence("AA:00:00:00:00:01", "high")
+            await db.set_device_confidence("AA:00:00:00:00:02", "low")
+            self.assertEqual((await db.get_device("AA:00:00:00:00:01")).manual_confidence, "high")
+            created = await db.record_type_alerts(["skimmer", "drone"], min_confidence="high")
+            self.assertEqual([a["type"] for a in await db.get_open_type_alerts()], ["skimmer"])
+            self.assertEqual(created, 1)
+            await db.set_device_confidence("AA:00:00:00:00:02", None)   # back to auto
+            self.assertIsNone((await db.get_device("AA:00:00:00:00:02")).manual_confidence)
+            with self.assertRaises(ValueError):
+                await db.set_device_confidence("AA:00:00:00:00:02", "green")
+
 
 if __name__ == "__main__":
     unittest.main()

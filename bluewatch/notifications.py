@@ -439,9 +439,14 @@ class NotificationManager:
         device_type = device.device_type or auto_type
         # Too unsure for a type alert (Config > Alerts > minimum confidence).
         # Manual types and drones always count.
-        sure_enough = (bool(device.device_type) or device_type == TYPE_DRONE
-                       or CONFIDENCE_RANK.get(grade or "high", 3)
-                       >= CONFIDENCE_RANK.get(self._settings.min_alert_confidence, 1))
+        # A confidence set by hand decides.
+        manual = getattr(device, "manual_confidence", None)
+        floor = CONFIDENCE_RANK.get(self._settings.min_alert_confidence, 1)
+        if manual in CONFIDENCE_RANK:
+            sure_enough = CONFIDENCE_RANK[manual] >= floor
+        else:
+            sure_enough = (bool(device.device_type) or device_type == TYPE_DRONE
+                           or CONFIDENCE_RANK.get(grade or "high", 3) >= floor)
         # Fake-tracker flood: one alert for the flood, and no per-tag alerts
         # while it lasts.
         tag_flood = False

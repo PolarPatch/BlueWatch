@@ -30,6 +30,7 @@ class Device:
     # device_type (manual override) wins over it.
     auto_type: Optional[str] = None
     auto_confidence: Optional[str] = None   # "high" / "medium" / "low" (classifier.py)
+    manual_confidence: Optional[str] = None # set by hand, wins over the above
     ignored: bool = False
     watched: bool = False  # Device of Interest
     first_seen: Optional[datetime] = None
@@ -591,6 +592,9 @@ async def init_db() -> None:
             # see malformed_is_repeated().
             ("malformed_hits", "INTEGER NOT NULL DEFAULT 0"),
             ("malformed_at", "TIMESTAMP"),
+            # Confidence set by hand in Device details ("high"/"medium"/"low");
+            # wins over auto_confidence and the manual-type rule.
+            ("manual_confidence", "TEXT"),
         ]
 
         for column, column_type in migrations:
@@ -757,6 +761,7 @@ def _parse_device_row(row) -> Device:
         device_type=row["device_type"] if "device_type" in keys else None,
         auto_type=row["auto_type"] if "auto_type" in keys else None,
         auto_confidence=row["auto_confidence"] if "auto_confidence" in keys else None,
+        manual_confidence=row["manual_confidence"] if "manual_confidence" in keys else None,
         ignored=bool(row["ignored"]),
         watched=bool(row["watched"]) if "watched" in keys else False,
         first_seen=datetime.fromisoformat(row["first_seen"]) if row["first_seen"] else None,
@@ -2112,6 +2117,18 @@ async def set_device_type(mac: str, device_type: str) -> None:
             "UPDATE devices SET device_type = ? WHERE mac = ?",
             (device_type, mac)
         )
+        await db.commit()
+
+
+CONFIDENCE_LEVELS = ("high", "medium", "low")
+
+
+async def set_device_confidence(mac: str, confidence: Optional[str]) -> None:
+    """Set a device's confidence by hand, or back to automatic (None)."""
+    if confidence is not None and confidence not in CONFIDENCE_LEVELS:
+        raise ValueError(f"invalid confidence: {confidence}")
+    async with _connect() as db:
+        await db.execute("UPDATE devices SET manual_confidence = ? WHERE mac = ?", (confidence, mac))
         await db.commit()
 
 
@@ -3924,14 +3941,17 @@ async def record_type_alerts(type_alert_types, regap_minutes: int = 5, active_se
     condition = "watched = 1"
     params: list = [cutoff]
     if types:
-        # A manual type is certain; an automatic one must reach the minimum
-        # confidence, except drones (they always alert). A device not graded
-        # yet (auto_confidence NULL, before the recompute) counts as sure.
+        # A confidence set by hand decides. Otherwise a manual type is
+        # certain; an automatic one must reach the minimum confidence, except
+        # drones (they always alert). A device not graded yet
+        # (auto_confidence NULL, before the recompute) counts as sure.
         floor = _confidence_floor(min_confidence)
+        marks = ', '.join('?' for _ in floor)
         condition += (f" OR (COALESCE(device_type, auto_type) IN ({', '.join('?' for _ in types)})"
+                      f" AND (manual_confidence IN ({marks}) OR (manual_confidence IS NULL"
                       " AND (device_type IS NOT NULL OR auto_type = 'drone' OR auto_confidence IS NULL"
-                      f" OR auto_confidence IN ({', '.join('?' for _ in floor)})))")
-        params += types + floor
+                      f" OR auto_confidence IN ({marks})))))")
+        params += types + floor + floor
     created = 0
     async with _connect() as db:
         db.row_factory = aiosqlite.Row

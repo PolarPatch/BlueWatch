@@ -3039,7 +3039,7 @@ HTML_TEMPLATE = """
                 '<div class="detail-item"><div class="detail-label">Identifier' + (d.identity_mac_count > 1 ? ' <span class="identity-badge" title="' + d.identity_mac_count + ' MAC addresses clustered as one device (rotation)' + (d.identity_link_method ? ' · linked by ' + d.identity_link_method : '') + '">×' + d.identity_mac_count + '</span>' : '') + '</div><input class="form-input" id="device-identifier" value="' + escapeHtml(d.friendly_name || '') + '" placeholder="No identifier -- set manually" style="font-size: 0.85rem;" onchange="setDeviceName(\\'' + d.mac + '\\', this.value)"></div>' +
                 (d.name_conflict_at ? '<div class="detail-item full" style="border-color: var(--accent-red, #dc2626);"><div class="detail-label" style="color: var(--accent-red, #dc2626);">⚠ Possible Spoofing</div><div class="detail-value">This MAC previously advertised a different name. Now seen as: "' + escapeHtml(d.name_conflict_name || '') + '" (at ' + new Date(d.name_conflict_at).toLocaleString() + ')</div></div>' : '') +
                 '<div class="detail-item"><div class="detail-label">Type</div><select class="form-input" id="device-type" onchange="setDeviceType(\\'' + d.mac + '\\', this.value)" style="font-size: 0.8rem;"></select></div>' +
-                (d.confidence ? '<div class="detail-item"><div class="detail-label">Confidence</div><div class="detail-value" title="' + escapeHtml(d.confidence_reason || '') + '">' + ({ high: '<span style="display:inline-block;width:8px;height:8px;margin-right:6px;background:#3fb950"></span>', medium: '<span style="display:inline-block;width:8px;height:8px;margin-right:6px;background:#e3b341"></span>', low: '<span style="display:inline-block;width:8px;height:8px;margin-right:6px;background:#f85149"></span>' }[d.confidence] || '') + escapeHtml({ high: 'High', medium: 'Medium', low: 'Low', manual: 'Set by hand' }[d.confidence] || d.confidence) + (d.confidence_reason ? '<div style="font-size: 0.7rem; color: var(--text-muted);">' + escapeHtml(d.confidence_reason) + '</div>' : '') + '</div></div>' : '') +
+                '<div class="detail-item"><div class="detail-label">Confidence</div><div class="detail-value">' + confidenceSelect(d) + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Vendor OUI</div><input class="form-input" id="device-vendor" value="' + escapeHtml(d.vendor || '') + '" placeholder="Unknown -- set manually" style="font-size: 0.85rem;" onchange="setDeviceVendor(\\'' + d.mac + '\\', this.value)"></div>' +
                 '<div class="detail-item"><div class="detail-label">Proximity</div><div class="detail-value" style="color: ' + proximityColor + '; ">' + proximityZone + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Sightings</div><div class="detail-value highlight">' + d.total_sightings + '</div></div>' +
@@ -3297,6 +3297,39 @@ HTML_TEMPLATE = """
             select.innerHTML = cachedDeviceTypes.map(t =>
                 '<option value="' + t.value + '"' + (t.value === currentType ? ' selected' : '') + '>' + t.icon + ' ' + t.label + '</option>'
             ).join('');
+        }
+
+        // Confidence in Device details: a dropdown like Type. "Auto" keeps
+        // the classifier's grade; High/Medium/Low set it by hand.
+        const CONF_SQ = { high: '#3fb950', medium: '#e3b341', low: '#f85149' };
+        const CONF_NAMES = { high: 'High', medium: 'Medium', low: 'Low', manual: 'Set by hand' };
+        function confidenceSelect(d) {
+            const cur = d.confidence_manual ? d.confidence : '';
+            const autoName = CONF_NAMES[d.auto_confidence] || 'not graded';
+            const opt = (v, label) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + label + '</option>';
+            return '<div style="display:flex; align-items:center; gap:8px;">' +
+                '<span id="conf-square" style="flex:none; display:inline-block; width:8px; height:8px; background:' + (CONF_SQ[d.confidence] || 'transparent') + '; outline:' + (CONF_SQ[d.confidence] ? 'none' : '1px solid var(--text-muted)') + ';"></span>' +
+                '<select class="form-input" data-mac="' + escapeHtml(d.mac) + '" data-auto="' + escapeHtml(d.auto_confidence || '') + '" onchange="setDeviceConfidence(this)" style="font-size: 0.8rem;">' +
+                opt('', 'Auto (' + escapeHtml(autoName) + ')') + opt('high', 'High') + opt('medium', 'Medium') + opt('low', 'Low') +
+                '</select></div>' +
+                '<div id="conf-reason" style="font-size: 0.7rem; color: var(--text-muted); margin-top: 3px;">' + escapeHtml(d.confidence_reason || '') + '</div>';
+        }
+
+        async function setDeviceConfidence(sel) {
+            const value = sel.value || null;
+            const shown = value || sel.dataset.auto;
+            const sq = document.getElementById('conf-square');
+            if (sq) { sq.style.background = CONF_SQ[shown] || 'transparent'; sq.style.outline = CONF_SQ[shown] ? 'none' : '1px solid var(--text-muted)'; }
+            const reason = document.getElementById('conf-reason');
+            if (reason) reason.textContent = value ? 'set by hand' : 'automatic, updates on the next refresh';
+            try {
+                await fetch('/api/device/' + encodeURIComponent(sel.dataset.mac) + '/confidence', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ confidence: value })
+                });
+                refreshDevices();
+            } catch (error) { console.error('Error setting confidence:', error); }
         }
 
         async function setDeviceType(mac, deviceType) {
@@ -9764,7 +9797,7 @@ LIVE_TEMPLATE = """
                 '<div class="detail-item"><div class="detail-label">Identifier' + (d.identity_mac_count > 1 ? ' <span class="identity-badge" title="' + d.identity_mac_count + ' MAC addresses clustered as one device (rotation)' + (d.identity_link_method ? ' · linked by ' + d.identity_link_method : '') + '">×' + d.identity_mac_count + '</span>' : '') + '</div><input class="form-input" id="device-identifier" value="' + escapeHtml(d.friendly_name || '') + '" placeholder="No identifier -- set manually" style="font-size: 0.85rem;" onchange="setDeviceName(\\'' + d.mac + '\\', this.value)"></div>' +
                 (d.name_conflict_at ? '<div class="detail-item full" style="border-color: var(--accent-red, #dc2626);"><div class="detail-label" style="color: var(--accent-red, #dc2626);">⚠ Possible Spoofing</div><div class="detail-value">This MAC previously advertised a different name. Now seen as: "' + escapeHtml(d.name_conflict_name || '') + '" (at ' + new Date(d.name_conflict_at).toLocaleString() + ')</div></div>' : '') +
                 '<div class="detail-item"><div class="detail-label">Type</div><select class="form-input" id="device-type" onchange="setDeviceType(\\'' + d.mac + '\\', this.value)" style="font-size: 0.8rem;"></select></div>' +
-                (d.confidence ? '<div class="detail-item"><div class="detail-label">Confidence</div><div class="detail-value" title="' + escapeHtml(d.confidence_reason || '') + '">' + ({ high: '<span style="display:inline-block;width:8px;height:8px;margin-right:6px;background:#3fb950"></span>', medium: '<span style="display:inline-block;width:8px;height:8px;margin-right:6px;background:#e3b341"></span>', low: '<span style="display:inline-block;width:8px;height:8px;margin-right:6px;background:#f85149"></span>' }[d.confidence] || '') + escapeHtml({ high: 'High', medium: 'Medium', low: 'Low', manual: 'Set by hand' }[d.confidence] || d.confidence) + (d.confidence_reason ? '<div style="font-size: 0.7rem; color: var(--text-muted);">' + escapeHtml(d.confidence_reason) + '</div>' : '') + '</div></div>' : '') +
+                '<div class="detail-item"><div class="detail-label">Confidence</div><div class="detail-value">' + confidenceSelect(d) + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Vendor OUI</div><input class="form-input" id="device-vendor" value="' + escapeHtml(d.vendor || '') + '" placeholder="Unknown -- set manually" style="font-size: 0.85rem;" onchange="setDeviceVendor(\\'' + d.mac + '\\', this.value)"></div>' +
                 '<div class="detail-item"><div class="detail-label">Proximity</div><div class="detail-value" style="color: ' + proximityColor + '; ">' + proximityZone + '</div></div>' +
                 '<div class="detail-item"><div class="detail-label">Sightings</div><div class="detail-value highlight">' + d.total_sightings + '</div></div>' +
@@ -10005,6 +10038,39 @@ LIVE_TEMPLATE = """
             select.innerHTML = cachedDeviceTypes.map(t =>
                 '<option value="' + t.value + '"' + (t.value === currentType ? ' selected' : '') + '>' + t.icon + ' ' + t.label + '</option>'
             ).join('');
+        }
+
+        // Confidence in Device details: a dropdown like Type. "Auto" keeps
+        // the classifier's grade; High/Medium/Low set it by hand.
+        const CONF_SQ = { high: '#3fb950', medium: '#e3b341', low: '#f85149' };
+        const CONF_NAMES = { high: 'High', medium: 'Medium', low: 'Low', manual: 'Set by hand' };
+        function confidenceSelect(d) {
+            const cur = d.confidence_manual ? d.confidence : '';
+            const autoName = CONF_NAMES[d.auto_confidence] || 'not graded';
+            const opt = (v, label) => '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + label + '</option>';
+            return '<div style="display:flex; align-items:center; gap:8px;">' +
+                '<span id="conf-square" style="flex:none; display:inline-block; width:8px; height:8px; background:' + (CONF_SQ[d.confidence] || 'transparent') + '; outline:' + (CONF_SQ[d.confidence] ? 'none' : '1px solid var(--text-muted)') + ';"></span>' +
+                '<select class="form-input" data-mac="' + escapeHtml(d.mac) + '" data-auto="' + escapeHtml(d.auto_confidence || '') + '" onchange="setDeviceConfidence(this)" style="font-size: 0.8rem;">' +
+                opt('', 'Auto (' + escapeHtml(autoName) + ')') + opt('high', 'High') + opt('medium', 'Medium') + opt('low', 'Low') +
+                '</select></div>' +
+                '<div id="conf-reason" style="font-size: 0.7rem; color: var(--text-muted); margin-top: 3px;">' + escapeHtml(d.confidence_reason || '') + '</div>';
+        }
+
+        async function setDeviceConfidence(sel) {
+            const value = sel.value || null;
+            const shown = value || sel.dataset.auto;
+            const sq = document.getElementById('conf-square');
+            if (sq) { sq.style.background = CONF_SQ[shown] || 'transparent'; sq.style.outline = CONF_SQ[shown] ? 'none' : '1px solid var(--text-muted)'; }
+            const reason = document.getElementById('conf-reason');
+            if (reason) reason.textContent = value ? 'set by hand' : 'automatic, updates on the next refresh';
+            try {
+                await fetch('/api/device/' + encodeURIComponent(sel.dataset.mac) + '/confidence', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ confidence: value })
+                });
+                refreshDevices();
+            } catch (error) { console.error('Error setting confidence:', error); }
         }
 
         async function setDeviceType(mac, deviceType) {

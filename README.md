@@ -663,7 +663,9 @@ Every automatic class gets a **confidence grade**, shown on Device Details (with
 | Medium | A product name, a maker with many products, or a shared service | "Skydio 2", a smart-lock maker's company ID, Heart Rate service |
 | Low | A word in the name, a generic module or company ID, a guess | "iPhone" in a name, HC-05 serial module, vendor name only |
 
-Config > Alerts > **Minimum Confidence** keeps weak matches from raising type alerts. Drones and classes set by hand always alert.
+The grade can be set by hand in Device Details (the Confidence dropdown: High, Medium, Low, or Auto to go back to the classifier's grade).
+
+Config > Alerts > **Minimum Confidence** keeps weak matches from raising type alerts. Drones and classes set by hand always alert, unless their confidence was set by hand: then that grade decides.
 
 ### Randomized MACs
 

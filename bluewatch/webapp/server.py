@@ -155,6 +155,8 @@ def _device_to_json(d, group=None, group_path=None) -> dict:
             service_data=d.service_data,
             mac=d.mac,
         )
+    if getattr(d, "manual_confidence", None):
+        confidence = d.manual_confidence
     return {
         "mac": d.mac,
         "vendor": d.vendor,
@@ -312,6 +314,7 @@ class WebServer:
         self.app.router.add_post("/api/device/{mac}/notes", self.api_set_device_notes)
         self.app.router.add_post("/api/device/{mac}/vendor", self.api_set_device_vendor)
         self.app.router.add_post("/api/device/{mac}/type", self.api_set_device_type)
+        self.app.router.add_post("/api/device/{mac}/confidence", self.api_set_device_confidence)
         self.app.router.add_get("/api/device-types", self.api_device_types)
         self.app.router.add_get("/api/name-groups", self.api_name_groups)
         self.app.router.add_get("/api/search", self.api_search)
@@ -862,8 +865,11 @@ class WebServer:
         daily_timeline = await db.get_daily_sightings(mac, 30)
         auto_type, confidence, confidence_reason = classify_device_detail(device.vendor, device.friendly_name, device.service_uuids, device.device_class, device.manufacturer_data, appearance=device.appearance, service_data=device.service_data, mac=device.mac)
         device_type = device.device_type or auto_type
+        auto_confidence = "manual" if device.device_type else confidence
         if device.device_type:
             confidence, confidence_reason = "manual", "type set by hand"
+        if device.manual_confidence:
+            confidence, confidence_reason = device.manual_confidence, "set by hand"
 
         # Calculate pattern summary
         pattern = self._analyze_pattern(hourly, daily, len(sightings))
@@ -884,6 +890,8 @@ class WebServer:
                 "device_type": device_type,
                 "confidence": confidence,
                 "confidence_reason": confidence_reason,
+                "confidence_manual": bool(device.manual_confidence),
+                "auto_confidence": auto_confidence,
                 "ignored": device.ignored,
                 "watched": device.watched,
                 "first_seen": (device.first_seen.isoformat()) if device.first_seen else None,
@@ -1776,6 +1784,20 @@ class WebServer:
                 return json_response({"error": "Unknown device type"}, status=400)
             await db.set_device_type(mac, device_type)
             return json_response({"mac": mac, "device_type": device_type})
+        except Exception as e:
+            return json_response({"error": str(e)}, status=400)
+
+    async def api_set_device_confidence(self, request: web.Request) -> web.Response:
+        """Set a device's confidence by hand. Body: {"confidence": "high" |
+        "medium" | "low" | null}; null goes back to the automatic grade."""
+        mac = request.match_info["mac"]
+        if not await db.get_device(mac):
+            return json_response({"error": "Device not found"}, status=404)
+        try:
+            data = await request.json()
+            value = data.get("confidence") or None
+            await db.set_device_confidence(mac, value)
+            return json_response({"mac": mac, "confidence": value})
         except Exception as e:
             return json_response({"error": str(e)}, status=400)
 
