@@ -28,6 +28,18 @@ helpers/BaseChatMesh.cpp; checked 2026-11-22):
   timestamp, 1 byte text type, then "name: message".
 - Public channel secret: izOH6cXN6mrJ5e26oRXNcg==; a "#hashtag" channel's
   secret is the first 16 bytes of SHA-256 of its name.
+
+Nodes (node_from_packet(), for the Mesh page's node list): every
+Meshtastic header names its sender and hop count in the clear (flag 0x10:
+came over the internet via MQTT, skipped); on a default channel NodeInfo
+(port 4: names, role) and Position (port 3) are read too. A MeshCore
+advert (payload type 4: 32-byte Ed25519 public key, uint32 timestamp,
+64-byte signature over key + timestamp + app data; app data = flags (role
+in bits 0-3, 0x10 location as int32 lat/lon * 1e6, 0x20/0x40 two
+feature bytes each, 0x80 name) counts only with a valid signature. Wire
+layout as read by valleytechsolutions/Quartermaster's meshpackets.py and
+LORA-Tunnel (MIT); checked against Meshtastic mesh.proto and MeshCore's
+payloads.md.
 """
 
 from __future__ import annotations
@@ -37,6 +49,8 @@ import hmac
 import struct
 from typing import Optional
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from .meshlog import (MESHCORE_PUBLIC_KEY, NETWORK_MESHCORE, NETWORK_MESHTASTIC, MeshMessage,
@@ -47,7 +61,12 @@ from .meshlog import (MESHCORE_PUBLIC_KEY, NETWORK_MESHCORE, NETWORK_MESHTASTIC,
 MESHTASTIC_DEFAULT_KEY = bytes.fromhex("d4f1bb3a20290759f0bcffabcf4e6901")
 MESHTASTIC_BROADCAST = 0xFFFFFFFF
 PORT_TEXT = 1
+PORT_POSITION = 3
 PORT_NODEINFO = 4
+FLAG_VIA_MQTT = 0x10
+MESHTASTIC_ROLES = {0: "client", 1: "client (mute)", 2: "router", 3: "router + client", 4: "repeater",
+                    5: "tracker", 6: "sensor", 7: "TAK", 8: "client (hidden)", 9: "lost and found",
+                    10: "TAK tracker", 11: "router (late)", 12: "client (base)"}
 # Modem preset display names; an unnamed primary channel uses these.
 MESHTASTIC_PRESET_NAMES = ("LongFast", "LongSlow", "LongModerate", "LongTurbo", "MediumSlow", "MediumFast",
                            "ShortSlow", "ShortFast", "ShortTurbo", "VLongSlow")
@@ -209,9 +228,100 @@ class MeshtasticDecoder:
         return None
 
 
+    def node(self, raw: bytes) -> Optional[dict]:
+        """What this packet tells about its sender, or None (see the module
+        docstring). Never raises on junk."""
+        if len(raw) <= 16:
+            return None
+        to, sender, packet_id, flags, chash = struct.unpack_from("<IIIBB", raw, 0)
+        if sender in (0, MESHTASTIC_BROADCAST) or flags & FLAG_VIA_MQTT:
+            return None
+        hop_limit, hop_start = flags & 0x07, flags >> 5
+        out: dict = {"network": NETWORK_MESHTASTIC, "node": f"!{sender:08x}", "packet": (sender, packet_id),
+                     "hops": hop_start - hop_limit if hop_start and hop_start >= hop_limit else None}
+        for _, key in self.channels.get(chash, []):
+            try:
+                data = parse_protobuf(_aes_ctr(key, meshtastic_nonce(packet_id, sender), raw[16:]))
+                port = data.get(1, [None])[0]
+                body = data.get(2, [b""])[0]
+                if not isinstance(port, int) or not 1 <= port <= 511 or not isinstance(body, (bytes, bytearray)):
+                    continue
+                if port == PORT_NODEINFO:
+                    user = parse_protobuf(bytes(body))
+                    uid = user.get(1, [None])[0]
+                    if uid not in (None, f"!{sender:08x}".encode()):
+                        break
+                    name = _clean(bytes(user.get(2, [b""])[0]).decode("utf-8", "replace"))[:40]
+                    short = _clean(bytes(user.get(3, [b""])[0]).decode("utf-8", "replace"))[:8]
+                    role = user.get(7, [0])[0]
+                    out.update({k: v for k, v in (("name", name), ("short_name", short)) if v})
+                    out["role"] = MESHTASTIC_ROLES.get(role if isinstance(role, int) else 0, "client")
+                elif port == PORT_POSITION:
+                    pos = parse_protobuf(bytes(body))
+                    lat, lon = pos.get(1, [None])[0], pos.get(2, [None])[0]
+                    if isinstance(lat, int) and isinstance(lon, int):
+                        place = _place(struct.unpack("<i", struct.pack("<I", lat))[0] / 1e7,
+                                       struct.unpack("<i", struct.pack("<I", lon))[0] / 1e7)
+                        if place:
+                            out["lat"], out["lon"] = place
+                break
+            except (ValueError, TypeError, struct.error):
+                continue
+        return out
+
+
+def _place(lat: float, lon: float) -> Optional[tuple[float, float]]:
+    """A real position, or None (out of range, or the 0,0 of "no fix")."""
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (abs(lat) < 1e-6 and abs(lon) < 1e-6):
+        return None
+    return round(lat, 6), round(lon, 6)
+
+
 # --- MeshCore ----------------------------------------------------------------
 
 MESHCORE_PAYLOAD_GRP_TXT = 0x05
+MESHCORE_PAYLOAD_ADVERT = 0x04
+MESHCORE_ROLES = {1: "companion", 2: "repeater", 3: "room server", 4: "sensor"}
+
+
+def meshcore_advert(raw: bytes) -> Optional[dict]:
+    """A MeshCore advert with a valid signature, as a node dict; None for
+    anything else (other packets name a node only by a byte of its key)."""
+    if len(raw) < 3 or raw[0] >> 6:
+        return None
+    route, ptype = raw[0] & 0x03, (raw[0] >> 2) & 0x0F
+    if ptype != MESHCORE_PAYLOAD_ADVERT:
+        return None
+    pos = 5 if route in (0, 3) else 1
+    if pos >= len(raw):
+        return None
+    hops, size = raw[pos] & 0x3F, (raw[pos] >> 6) + 1
+    if size > 3 or pos + 1 + hops * size >= len(raw):
+        return None
+    payload = raw[pos + 1 + hops * size:]
+    if not 100 <= len(payload) <= 132:
+        return None
+    key, stamp, signature, app = payload[:32], payload[32:36], payload[36:100], payload[100:]
+    try:
+        Ed25519PublicKey.from_public_bytes(key).verify(signature, key + stamp + app)
+    except (ValueError, InvalidSignature):
+        return None
+    out: dict = {"network": NETWORK_MESHCORE, "node": key[:8].hex(), "public_key": key.hex(),
+                 "packet": bytes(signature[:8]), "hops": hops if route in (0, 1) else None}
+    if app:
+        flags, cur = app[0], 1
+        out["role"] = MESHCORE_ROLES.get(flags & 0x0F, "")
+        if flags & 0x10 and cur + 8 <= len(app):
+            lat, lon = struct.unpack_from("<ii", app, cur)
+            place = _place(lat / 1e6, lon / 1e6)
+            if place:
+                out["lat"], out["lon"] = place
+        cur += (8 if flags & 0x10 else 0) + (2 if flags & 0x20 else 0) + (2 if flags & 0x40 else 0)
+        if flags & 0x80 and cur < len(app):
+            name = _clean(app[cur:].split(b"\x00", 1)[0].decode("utf-8", "replace"))[:32]
+            if name:
+                out["name"] = name
+    return out
 
 
 def meshcore_hashtag_secret(name: str) -> bytes:

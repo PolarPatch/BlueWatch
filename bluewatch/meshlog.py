@@ -390,6 +390,16 @@ class SnifferSource:
                 except asyncio.QueueFull:
                     pass
             return
+        # The node list (meshnodes.py): only when the firmware says which
+        # network the packet is from, so a packet is never read as the wrong one.
+        try:
+            from . import lorasniff, meshnodes
+            if net == NETWORK_MESHTASTIC:
+                meshnodes.BOOK.note(self.mt.node(data), rssi, snr)
+            elif net == NETWORK_MESHCORE:
+                meshnodes.BOOK.note(lorasniff.meshcore_advert(data), rssi, snr)
+        except Exception as e:   # a bad packet must never stop the reader
+            logger.debug(f"Mesh nodes: {e}")
         if net != NETWORK_MESHCORE:
             out = self.mt.decode(data, rssi, snr)
         if out is None and net != NETWORK_MESHTASTIC:

@@ -359,6 +359,7 @@ class WebServer:
         self.app.router.add_get("/api/crowd", self.api_crowd)
         self.app.router.add_get("/mesh", self.mesh_page)
         self.app.router.add_get("/api/mesh/messages", self.api_mesh_messages)
+        self.app.router.add_get("/api/mesh/nodes", self.api_mesh_nodes)
         self.app.router.add_get("/api/mesh/settings", self.api_get_mesh_settings)
         self.app.router.add_post("/api/mesh/settings", self.api_set_mesh_settings)
         self.app.router.add_get("/api/mesh/config", self.api_get_mesh_config)
@@ -2006,6 +2007,16 @@ class WebServer:
         rows = await db.get_mesh_messages(network, query, before, 200)
         counts = await db.get_mesh_counts(datetime.now() - timedelta(hours=24))
         return json_response({"messages": rows, "counts": counts, "status": dict(meshlog.STATUS)})
+
+    async def api_mesh_nodes(self, request: web.Request) -> web.Response:
+        """Mesh nodes heard by a LoRa sniffer (meshnodes.py), newest first
+        (?network=meshtastic|meshcore)."""
+        from .. import meshnodes
+        network = request.query.get("network") or None
+        if network not in (None, meshlog.NETWORK_MESHTASTIC, meshlog.NETWORK_MESHCORE):
+            network = None
+        rows = meshnodes.BOOK.rows(network)
+        return json_response({"nodes": rows[:2000], "total": len(rows)})
 
     async def api_get_mesh_settings(self, request: web.Request) -> web.Response:
         return json_response(await db.get_mesh_settings())

@@ -545,3 +545,10 @@ copied.
   of up to five samples, then an elapsed-time exponential filter that restarts
   gently after a gap, `livesignal.py`), and waiting for a second hit before a
   type alert (`notifications.py`, `db.record_type_alerts`).
+- [valleytechsolutions/Quartermaster](https://github.com/valleytechsolutions/Quartermaster)
+  and [LORA-Tunnel](https://github.com/valleytechsolutions/LORA-Tunnel) (MIT,
+  ideas and wire layout only, own code): the Mesh page's node list
+  (`meshnodes.py`), MeshCore adverts accepted only with a valid Ed25519
+  signature, Meshtastic NodeInfo role and Position, hop count and the MQTT flag
+  (`lorasniff.py`). Checked against Meshtastic's `mesh.proto` and MeshCore's
+  `payloads.md`.

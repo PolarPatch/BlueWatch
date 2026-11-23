@@ -15,7 +15,7 @@ from typing import Optional
 
 import aiohttp
 
-from . import active_scan, crowd, db, ears, livesignal, meshlog, rfband, timefmt, wifi, wifi_sniffer, wigle, __version__
+from . import active_scan, crowd, db, ears, livesignal, meshlog, meshnodes, rfband, timefmt, wifi, wifi_sniffer, wigle, __version__
 from .classifier import CLASSIFIER_VERSION, is_randomized_mac
 from .config import DATA_DIR, SCAN_INTERVAL, SOCKET_PATH, METRICS_PORT, WEB_PORT, WIFI_IFACE, WIFI_PCAP
 from .scanner import BluetoothScanner, ScannedDevice, list_adapters
@@ -330,19 +330,42 @@ class BlueWatchDaemon:
         async def prune():
             while self.running:
                 try:
-                    removed = await db.prune_mesh_messages((await db.get_mesh_settings())["keep_days"])
+                    keep = (await db.get_mesh_settings())["keep_days"]
+                    removed = await db.prune_mesh_messages(keep)
                     if removed:
                         logger.info(f"Mesh log: removed {removed} old messages")
+                    if await db.prune_mesh_nodes(keep):
+                        meshnodes.BOOK.nodes.clear()
+                        meshnodes.BOOK.load(await db.get_mesh_nodes())
                 except Exception as e:
                     logger.debug(f"Mesh log prune: {e}")
                 await asyncio.sleep(3600)
 
+        async def save_nodes():
+            # Node list (meshnodes.py): changed rows to the database every 30 s.
+            while True:
+                await asyncio.sleep(30)
+                try:
+                    await db.save_mesh_nodes(meshnodes.BOOK.take_dirty())
+                except Exception as e:
+                    logger.debug(f"Mesh nodes save: {e}")
+
+        try:
+            meshnodes.BOOK.load(await db.get_mesh_nodes())
+        except Exception as e:
+            logger.debug(f"Mesh nodes load: {e}")
         pruner = asyncio.create_task(prune())
+        saver = asyncio.create_task(save_nodes())
         try:
             await meshlog.MeshLogManager(targets, db.add_mesh_message, self._store_lorawan_hit,
                                          on_repeat=db.count_mesh_repeat).run(lambda: self.running)
         finally:
             pruner.cancel()
+            saver.cancel()
+            try:
+                await db.save_mesh_nodes(meshnodes.BOOK.take_dirty())
+            except Exception:
+                pass
 
     async def _crowd_loop(self) -> None:
         """Fills crowd_buckets with each finished bucket, for every bucket

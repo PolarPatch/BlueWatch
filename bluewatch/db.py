@@ -369,6 +369,27 @@ CREATE TABLE IF NOT EXISTS mesh_messages (
     hops INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_mesh_messages_time ON mesh_messages(received_at);
+
+-- Mesh nodes heard by a LoRa sniffer (meshnodes.py), one row per node.
+CREATE TABLE IF NOT EXISTS mesh_nodes (
+    network TEXT NOT NULL,
+    node TEXT NOT NULL,
+    name TEXT,
+    short_name TEXT,
+    role TEXT,
+    lat REAL,
+    lon REAL,
+    public_key TEXT,
+    first_seen TIMESTAMP,
+    last_seen TIMESTAMP,
+    packets INTEGER NOT NULL DEFAULT 0,
+    rssi REAL,
+    best_rssi REAL,
+    snr REAL,
+    hops INTEGER,
+    min_hops INTEGER,
+    PRIMARY KEY (network, node)
+);
 """
 
 _CANONICAL_MAC_GLOB = (
@@ -3416,6 +3437,38 @@ async def prune_mesh_messages(keep_days: int) -> int:
     cutoff = (datetime.now() - timedelta(days=keep_days)).isoformat()
     async with _connect() as db:
         cursor = await db.execute("DELETE FROM mesh_messages WHERE received_at < ?", (cutoff,))
+        await db.commit()
+        return cursor.rowcount
+
+
+MESH_NODE_COLUMNS = ("network", "node", "name", "short_name", "role", "lat", "lon", "public_key",
+                     "first_seen", "last_seen", "packets", "rssi", "best_rssi", "snr", "hops", "min_hops")
+
+
+async def save_mesh_nodes(rows: list[dict]) -> None:
+    if not rows:
+        return
+    cols = ", ".join(MESH_NODE_COLUMNS)
+    marks = ", ".join("?" for _ in MESH_NODE_COLUMNS)
+    async with _connect() as db:
+        await db.executemany(f"INSERT OR REPLACE INTO mesh_nodes ({cols}) VALUES ({marks})",
+                             [tuple(r.get(c) for c in MESH_NODE_COLUMNS) for r in rows])
+        await db.commit()
+
+
+async def get_mesh_nodes(limit: int = 5000) -> list[dict]:
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT * FROM mesh_nodes ORDER BY last_seen DESC LIMIT ?", (limit,)) as cursor:
+            return [dict(r) for r in await cursor.fetchall()]
+
+
+async def prune_mesh_nodes(keep_days: int) -> int:
+    if keep_days <= 0:
+        return 0
+    cutoff = (datetime.now() - timedelta(days=keep_days)).isoformat()
+    async with _connect() as db:
+        cursor = await db.execute("DELETE FROM mesh_nodes WHERE last_seen < ?", (cutoff,))
         await db.commit()
         return cursor.rowcount
 

@@ -106,6 +106,19 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .sig { color: var(--text-muted); font-size: 0.65rem; text-align: right; white-space: nowrap; }
     .empty { padding: 1.5rem 1rem; color: var(--text-muted); font-size: 0.75rem; }
     .more { margin: 0.75rem 0; text-align: center; }
+    .nodes-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin: 1.1rem 0 .4rem; }
+    .nodes-head b { font-size: .8rem; }
+    .nodes-head .sub { margin: 0; }
+    .node { display: grid; grid-template-columns: minmax(10rem, 1.6fr) 6.5rem 7rem 5rem 8rem 4.5rem minmax(8rem, 1fr) 5.5rem; gap: .6rem; padding: .45rem 1rem; border-bottom: 1px solid var(--border-color); align-items: baseline; font-size: .74rem; }
+    .node:last-child { border-bottom: none; }
+    .node.h { color: var(--text-muted); font-size: .62rem; text-transform: uppercase; letter-spacing: .06em; }
+    .node .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .node .id { color: var(--text-muted); font-size: .66rem; margin-left: .35rem; font-weight: 400; }
+    .node .num { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+    .node .pos a { color: var(--text-secondary); }
+    .node .direct { color: #3fb950; }
+    .nodes-list { max-height: 30rem; overflow-y: auto; }
+    @media (max-width: 900px) { .node { grid-template-columns: 1fr auto; } .node .opt { display: none; } .node.h { display: none; } }
     .about { margin-top: 0.75rem; color: var(--text-muted); font-size: 0.72rem; max-width: 60rem; }
     .about p + p { margin-top: 0.4rem; }
 </style>
@@ -164,6 +177,16 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </section>
     </div>
     <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
+
+    <div class="nodes-head">
+        <div><b>Nodes heard</b> <span class="sub" id="nodes-sum"></span></div>
+        <div class="controls">
+            <button class="btn on" data-nodes="">All</button>
+            <button class="btn" data-nodes="meshtastic">Meshtastic</button>
+            <button class="btn" data-nodes="meshcore">MeshCore</button>
+        </div>
+    </div>
+    <div class="list nodes-list" id="nodes"><div class="empty">Loading&hellip;</div></div>
     <div id="list" hidden></div>
 
     <details class="card settings" id="settings">
@@ -202,6 +225,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     <div class="about">
         <p>BlueWatch only sends when you press Send: one short reply on a public channel, through your LoRa listener board (bluewatch-lora 0.3+, its own LoRa chip), or else your own Meshtastic or MeshCore node. At most one message every 5 seconds and 10 % airtime per hour. The node name, region and preset are in Config &gt; Mesh. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
         <p>Logged: Meshtastic channels with no key or the published default key, MeshCore's Public channel and #hashtag channels. Needs the optional Python packages: pip install meshtastic and/or meshcore.</p>
+        <p>Nodes heard: every Meshtastic packet names its sender, and names, role and position come from node info on the default channels. A MeshCore node shows up when it sends an advert, and only when the advert's signature checks out. Hops 0 = heard directly; a relayed node is somewhere in the mesh, and its signal is that of the repeater. Positions are what the node gives out about itself. Packets that came over the internet (MQTT) are left out.</p>
         <p>LoRa listener boards receive, and BlueWatch decrypts the public channels with their published keys. One board hears one setting (Meshtastic LongFast 869.525 MHz or MeshCore EU/UK Narrow 869.618 MHz), so use one per network, or let one alternate with "hop on". A message heard by both a node and a listener is stored once.</p>
     </div>
 </div>
@@ -369,8 +393,74 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 }).catch(function() { msg.textContent = 'Not sent.'; }).finally(function() { btn.disabled = false; });
         });
     });
+    // Nodes heard (meshnodes.py)
+    var nodeNet = '';
+    function ago(ts) {
+        var s = Math.max(0, (Date.now() - new Date(ts)) / 1000);
+        if (s < 60) return Math.round(s) + ' s';
+        if (s < 3600) return Math.round(s / 60) + ' min';
+        if (s < 86400) return Math.round(s / 3600) + ' h';
+        return Math.round(s / 86400) + ' d';
+    }
+    function nodeRow(n) {
+        var r = el('div', 'node');
+        var name = el('span', 'nm', n.name || n.short_name || (n.network === 'meshcore' ? 'unnamed' : n.node));
+        name.title = (n.name || '') + (n.short_name ? ' (' + n.short_name + ')' : '') + '\n' + (n.public_key || n.node);
+        if (n.name || n.short_name || n.network === 'meshcore') name.appendChild(el('span', 'id', n.network === 'meshcore' ? n.node.slice(0, 8) : n.node));
+        r.appendChild(name);
+        r.appendChild(el('span', 'net opt ' + (n.network === 'meshcore' ? 'meshcore' : 'meshtastic'), n.network === 'meshcore' ? 'MeshCore' : 'Meshtastic'));
+        r.appendChild(el('span', 'opt', n.role || ''));
+        var hops = n.min_hops === null || n.min_hops === undefined ? '' : (n.min_hops === 0 ? 'direct' : n.min_hops + (n.min_hops === 1 ? ' hop' : ' hops'));
+        var h = el('span', 'num opt' + (n.min_hops === 0 ? ' direct' : ''), hops);
+        h.title = 'fewest hops seen' + (n.hops !== null && n.hops !== undefined ? '; last ' + n.hops : '');
+        r.appendChild(h);
+        var sig = [];
+        if (n.rssi !== null && n.rssi !== undefined) sig.push(Math.round(n.rssi) + ' dBm');
+        if (n.snr !== null && n.snr !== undefined) sig.push('SNR ' + Number(n.snr).toFixed(1));
+        var sg = el('span', 'num opt', sig.join('  '));
+        if (n.best_rssi !== null && n.best_rssi !== undefined) sg.title = 'strongest ' + Math.round(n.best_rssi) + ' dBm';
+        r.appendChild(sg);
+        r.appendChild(el('span', 'num opt', String(n.packets || 0)));
+        var pos = el('span', 'pos opt');
+        if (n.lat !== null && n.lat !== undefined && n.lon !== null && n.lon !== undefined) {
+            var a = el('a', null, Number(n.lat).toFixed(4) + ', ' + Number(n.lon).toFixed(4));
+            a.href = 'https://www.openstreetmap.org/?mlat=' + encodeURIComponent(n.lat) + '&mlon=' + encodeURIComponent(n.lon) + '#map=14/' + encodeURIComponent(n.lat) + '/' + encodeURIComponent(n.lon);
+            a.target = '_blank'; a.rel = 'noopener noreferrer';
+            a.title = 'Position the node gives out about itself';
+            pos.appendChild(a);
+        }
+        r.appendChild(pos);
+        var w = el('span', 'when', n.last_seen ? ago(n.last_seen) : '');
+        if (n.last_seen) w.title = 'last heard ' + new Date(n.last_seen).toLocaleString() + (n.first_seen ? '\nfirst heard ' + new Date(n.first_seen).toLocaleString() : '');
+        r.appendChild(w);
+        return r;
+    }
+    function loadNodes() {
+        fetch('/api/mesh/nodes' + (nodeNet ? '?network=' + nodeNet : '')).then(function(r) { return r.json(); }).then(function(d) {
+            var box = document.getElementById('nodes'), rows = d.nodes || [];
+            box.textContent = '';
+            var day = rows.filter(function(n) { return Date.now() - new Date(n.last_seen) < 86400000; }).length;
+            var direct = rows.filter(function(n) { return n.min_hops === 0; }).length;
+            document.getElementById('nodes-sum').textContent = rows.length ? d.total + ' in all, ' + day + ' last 24 h, ' + direct + ' heard directly' : '';
+            if (!rows.length) { box.appendChild(el('div', 'empty', 'No nodes yet. They come from a LoRa listener board (Node connection below).')); return; }
+            var h = el('div', 'node h');
+            ['Node', 'Network', 'Role', 'Hops', 'Signal', 'Packets', 'Position', 'Heard'].forEach(function(t, i) { h.appendChild(el('span', i ? 'opt' : '', t)); });
+            box.appendChild(h);
+            rows.forEach(function(n) { box.appendChild(nodeRow(n)); });
+        }).catch(function() {});
+    }
+    document.querySelectorAll('[data-nodes]').forEach(function(b) {
+        b.addEventListener('click', function() {
+            nodeNet = b.getAttribute('data-nodes');
+            document.querySelectorAll('[data-nodes]').forEach(function(x) { x.classList.toggle('on', x === b); });
+            loadNodes();
+        });
+    });
+
     load(false);
+    loadNodes();
     setInterval(function() { if (!document.hidden && !oldestLoadedMore()) load(false); }, 10000);
+    setInterval(function() { if (!document.hidden) loadNodes(); }, 15000);
     function oldestLoadedMore() { return document.getElementById('list-meshtastic').children.length + document.getElementById('list-meshcore').children.length > 200; }
 </script>
 </body>

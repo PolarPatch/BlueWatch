@@ -439,6 +439,14 @@ heard by your own node (Meshtastic or MeshCore companion over USB or Wi-Fi) or
 by a LoRa listener board (`bluewatch-lora` firmware for the Heltec V3).
 Direct messages and private channels are never logged.
 
+**Nodes heard** lists every mesh node a LoRa listener board picks up: name,
+network, role (router, repeater, room server, ...), hops (0 = heard directly),
+signal, packets and the position the node gives out about itself. Every
+Meshtastic packet names its sender; names, role and position come from node
+info on the default channels. A MeshCore node shows up when it sends an
+advert, and only when the advert's Ed25519 signature checks out. Packets that
+came over the internet (MQTT) are left out.
+
 **Replies are the only thing BlueWatch ever transmits**, and only when you
 press Send: one short message on a public channel, built and encrypted here and
 sent by your LoRa listener board (its own LoRa chip, firmware 0.3 or newer) or
