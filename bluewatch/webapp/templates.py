@@ -622,11 +622,12 @@ HTML_TEMPLATE = """
         }
 
         .device-table td {
-            padding: 0.6rem 0.75rem;
+            padding: 0.45rem 0.75rem 0.4rem;
             font-size: 0.8rem;
             border-bottom: 1px solid var(--border-color);
             vertical-align: middle;
         }
+        .device-table td.rssi-value { white-space: nowrap; }
 
         .device-table tr:hover {
             background: var(--bg-hover);
@@ -2811,7 +2812,7 @@ HTML_TEMPLATE = """
 
                 // Build group pill HTML -- clickable, jumps into that
                 // category's list view (same as clicking it in the sidebar).
-                let groupHtml = '—';
+                let groupHtml = '';
                 if (d.group_name && d.group_color) {
                     const textColor = getContrastColor(d.group_color);
                     groupHtml = '<span onclick="event.stopPropagation(); selectCategory(' + d.group_id + ');" style="cursor: pointer; background: ' + d.group_color + '; color: ' + textColor + '; padding: 0.15rem 0.5rem; border-radius: 3px; font-size: 0.7rem; font-weight: 500;" title="View this category">' + obfuscateName(d.group_name) + '</span>';
@@ -2847,11 +2848,11 @@ HTML_TEMPLATE = """
                     '<td class="mac-addr" title="' + d.mac + '">' + (isMacOSUUID(d.mac) ? obfuscateMAC(d.mac).substring(0, 13) + '...' : obfuscateMAC(d.mac)) +
                     (d.name_conflict_at ? ' <span class="name-conflict-badge" style="color: var(--accent-red, #dc2626);" title="Possible spoofing: this MAC previously advertised a different name (now: ' + escapeHtml(d.name_conflict_name || '') + ')">⚠</span>' : '') +
                     '</td>' +
-                    '<td class="device-name">' + (d.friendly_name ? obfuscateName(d.friendly_name) : '—') +
+                    '<td class="device-name">' + (d.friendly_name ? obfuscateName(d.friendly_name) : '') +
                     (d.live_chip ? ' <span class="live-chip" style="font-size:0.7rem; padding:0 0.35rem; border-radius:4px; border:1px solid ' + (d.live_chip.alert ? 'var(--accent-red, #f85149)' : 'var(--border-color, #30363d)') + '; color: ' + (d.live_chip.alert ? 'var(--accent-red, #f85149)' : 'var(--text-secondary, #8b949e)') + ';">' + escapeHtml(d.live_chip.text) + '</span>' : '') +
                     (d.identity_mac_count > 1 ? ' <span class="identity-badge" title="' + d.identity_mac_count + ' MAC addresses clustered as one device (rotation)' + (d.identity_link_method ? ' · linked by ' + d.identity_link_method : '') + '">×' + d.identity_mac_count + '</span>' : '') +
                     '</td>' +
-                    '<td class="vendor-name">' + (d.vendor ? obfuscateName(d.vendor) : '—') + '</td>' +
+                    '<td class="vendor-name">' + (d.vendor ? obfuscateName(d.vendor) : '') + '</td>' +
                     '<td class="rssi-value">' + (d.last_rssi != null ? d.last_rssi + ' dBm' : '—') + '</td>' +
                     '<td class="sighting-count">' + d.total_sightings + '</td>' +
                     '<td class="last-seen ' + (isRecent ? 'recent' : '') + '" title="Last seen: ' + lastSeenTooltip + (d.first_seen ? ' \\u2022 First seen: ' + new Date(d.first_seen).toLocaleString() : '') + '">' + lastSeen + '</td>' +
@@ -7268,11 +7269,12 @@ LIVE_TEMPLATE = """
         }
 
         .device-table td {
-            padding: 0.6rem 0.75rem;
+            padding: 0.45rem 0.75rem 0.4rem;
             font-size: 0.8rem;
             border-bottom: 1px solid var(--border-color);
             vertical-align: middle;
         }
+        .device-table td.rssi-value { white-space: nowrap; }
 
         .device-table tr:hover {
             background: var(--bg-hover);
@@ -9637,7 +9639,7 @@ LIVE_TEMPLATE = """
                 // category's list view (same as clicking it in the sidebar).
                 // Category as quiet text with its path ("Naboer › IoT"),
                 // clickable into that category's list.
-                let groupHtml = '<span class="grp-none">—</span>';
+                let groupHtml = '';
                 if (d.group_name) {
                     groupHtml = '<span class="grp" onclick="event.stopPropagation(); selectCategory(' + d.group_id + ');" title="View this category">' + obfuscateName(d.group_path || d.group_name) + '</span>';
                 }
@@ -9668,14 +9670,14 @@ LIVE_TEMPLATE = """
                     '<td class="select-col"><input type="checkbox" class="row-select-checkbox" ' + checkedAttr + ' onclick="toggleRowCheckbox(event, \\'' + d.mac + '\\', ' + index + ')"></td>' +
                     '<td><span class="cls" style="--cc:' + typeColor(d.device_type) + '">' + watchedStar + '<span class="cls-name">' + escapeHtml(d.type_label || '') + '</span>' + confidenceDot(d.confidence) + '</span></td>' +
                     '<td class="group-name">' + groupHtml + '</td>' +
-                    '<td class="device-name">' + (d.friendly_name ? obfuscateName(d.friendly_name) : '—') +
+                    '<td class="device-name">' + (d.friendly_name ? obfuscateName(d.friendly_name) : '') +
                     (d.live_chip ? ' <span class="live-chip" style="font-size:0.7rem; padding:0 0.35rem; border-radius:4px; border:1px solid ' + (d.live_chip.alert ? 'var(--accent-red, #f85149)' : 'var(--border-color, #30363d)') + '; color: ' + (d.live_chip.alert ? 'var(--accent-red, #f85149)' : 'var(--text-secondary, #8b949e)') + ';">' + escapeHtml(d.live_chip.text) + '</span>' : '') +
                     (d.identity_mac_count > 1 ? ' <span class="identity-badge" title="' + d.identity_mac_count + ' MAC addresses clustered as one device (rotation)' + (d.identity_link_method ? ' · linked by ' + d.identity_link_method : '') + '">×' + d.identity_mac_count + '</span>' : '') +
                     '</td>' +
                     '<td class="mac-addr" title="' + d.mac + '">' + (isMacOSUUID(d.mac) ? obfuscateMAC(d.mac).substring(0, 13) + '...' : obfuscateMAC(d.mac)) +
                     (d.name_conflict_at ? ' <span class="name-conflict-badge" style="color: var(--accent-red, #dc2626);" title="Possible spoofing: this MAC previously advertised a different name (now: ' + escapeHtml(d.name_conflict_name || '') + ')">⚠</span>' : '') +
                     '</td>' +
-                    '<td class="vendor-name">' + (d.vendor ? obfuscateName(d.vendor) : '—') + '</td>' +
+                    '<td class="vendor-name">' + (d.vendor ? obfuscateName(d.vendor) : '') + '</td>' +
                     '<td class="rssi-value">' + (d.last_rssi != null ? d.last_rssi + ' dBm' : '—') + '</td>' +
                     '<td class="sighting-count">' + d.total_sightings + '</td>' +
                     '<td class="last-seen ' + (isRecent ? 'recent' : '') + '" title="Last seen: ' + lastSeenTooltip + (d.first_seen ? ' \\u2022 First seen: ' + new Date(d.first_seen).toLocaleString() : '') + '">' + lastSeen + '</td>' +
