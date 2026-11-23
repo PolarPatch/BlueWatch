@@ -235,6 +235,11 @@ html[data-ui="2"] .ui2-hero, html[data-ui="2"] .config-hero { position: relative
 html[data-ui="2"] .ui2-hero::after { content: ''; position: absolute; inset: 0; opacity: .035; pointer-events: none;
   background-image: repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 2px); }
 html[data-ui="2"] .ui2-hero .hero-title { flex: none; }
+/* Pages with a centred 1400px column (Crowd, Mesh, Radar, RF log): the title
+   row lines up with the column's edges, so the title starts where the cards do. */
+html[data-ui="2"] body:has(> .page, > .radar-page) > .ui2-hero {
+  padding-left: max(1rem, calc((100% - 1400px) / 2 + 1rem)); padding-right: max(1rem, calc((100% - 1400px) / 2 + 1rem)); }
+html[data-ui="2"] body:has(> .page, > .radar-page) > .ui2-hero .ui2-hero-tools { margin-left: auto; }
 html[data-ui="2"] .ui2-hero-right { flex: 1 1 18rem; max-width: 46rem; color: var(--text-secondary); font-size: .8rem; line-height: 1.55; padding-bottom: .35rem; }
 html[data-ui="2"] .ui2-hero-tools { flex: none; display: flex; gap: .5rem; align-items: flex-end; padding-bottom: .3rem; }
 html[data-ui="2"] .config-kana { font-size: .8rem; letter-spacing: .5em; margin-bottom: .4rem; color: var(--ui-accent); opacity: .8; }
