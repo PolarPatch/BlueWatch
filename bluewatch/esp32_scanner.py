@@ -59,7 +59,7 @@ def _uuid_from_128bit_le(data: bytes) -> str:
 # (validateBleAdvStructure; AGPL, idea only, no code). The largest
 # advertising payload BLE allows is 254 bytes (extended advertising).
 MAX_ADV_PAYLOAD = 254
-MALFORMED_TAG = "ble-sig:malformed"
+MALFORMED_TAG = "ble-sig:malformed"   # counted per device in db.py, see malformed_is_repeated()
 
 
 def parse_ad_structures(hex_str: str) -> dict:

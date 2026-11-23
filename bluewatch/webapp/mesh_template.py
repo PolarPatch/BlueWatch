@@ -252,6 +252,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         if (m.rssi !== null && m.rssi !== undefined) sig.push(Math.round(m.rssi) + ' dBm');
         if (m.snr !== null && m.snr !== undefined) sig.push('SNR ' + Number(m.snr).toFixed(1));
         if (m.hops !== null && m.hops !== undefined) sig.push(m.hops + (m.hops === 1 ? ' hop' : ' hops'));
+        if (m.repeats) sig.push('heard ' + m.repeats + '\u00d7 more' + (/ \(sent\)$/.test(m.sender_name || '') ? ' (repeated)' : ''));
         r.appendChild(el('span', 'sig', sig.join('  ')));
         return r;
     }

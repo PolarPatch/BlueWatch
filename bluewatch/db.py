@@ -587,6 +587,10 @@ async def init_db() -> None:
             ("adv_state", "TEXT"),
             ("adv_state_at", "TIMESTAMP"),
             ("auto_confidence", "TEXT"),
+            # Malformed adverts heard from this device (esp32_scanner.py),
+            # see malformed_is_repeated().
+            ("malformed_hits", "INTEGER NOT NULL DEFAULT 0"),
+            ("malformed_at", "TIMESTAMP"),
         ]
 
         for column, column_type in migrations:
@@ -596,6 +600,11 @@ async def init_db() -> None:
             except Exception:
                 pass  # Column already exists
 
+        try:
+            await db.execute("ALTER TABLE mesh_messages ADD COLUMN repeats INTEGER NOT NULL DEFAULT 0")
+            await db.commit()
+        except Exception:
+            pass  # Column already exists (message board repeat count, 2.0)
         for column, column_type in (("zone", "TEXT"), ("ring", "TEXT")):
             try:
                 await db.execute(f"ALTER TABLE ears ADD COLUMN {column} {column_type}")
@@ -666,6 +675,13 @@ def _parse_device_row(row) -> Device:
             service_uuids = json.loads(row["service_uuids"])
         except (json.JSONDecodeError, TypeError):
             pass
+    # Malformed adverts are counted, not stored as a tag (older rows may
+    # still carry it). The tag is put back only for a device that keeps
+    # sending them, so one broken packet never makes an attack tool.
+    service_uuids = [u for u in service_uuids if u != MALFORMED_TAG]
+    malformed_hits = (row["malformed_hits"] if "malformed_hits" in keys else 0) or 0
+    if malformed_is_repeated(malformed_hits, row["total_sightings"] or 0):
+        service_uuids.append(MALFORMED_TAG)
 
     # Parse manufacturer_data from JSON (company_id -> hex string -> bytes)
     manufacturer_data = {}
@@ -1012,6 +1028,8 @@ def _build_device_query_filters(
 
 _DEVICE_SORT_MAP = {
     "class": "COALESCE(d.device_type, d.auto_type, 'unknown')",
+    "confidence": "CASE WHEN d.device_type IS NOT NULL THEN 4 WHEN d.auto_confidence = 'high' THEN 3 "
+                  "WHEN d.auto_confidence = 'medium' THEN 2 WHEN d.auto_confidence = 'low' THEN 1 ELSE 0 END",
     "mac": "d.mac",
     "vendor": "COALESCE(d.vendor, '')",
     "identifier": "COALESCE(d.friendly_name, '')",
@@ -1498,6 +1516,17 @@ async def get_live_stats(active_within_seconds: int, most_seen_limit: int = 5) -
     }
 
 
+MALFORMED_TAG = "ble-sig:malformed"
+MALFORMED_MIN_HITS = 3          # broken adverts before a device counts as sending them
+MALFORMED_MIN_SHARE = 0.2       # ... and at least this share of its sightings
+
+
+def malformed_is_repeated(hits: int, sightings: int) -> bool:
+    """A fuzzer or crash tool sends broken adverts again and again; a normal
+    device with one glitch (or a packet cut short on the way) does not."""
+    return hits >= MALFORMED_MIN_HITS and hits >= MALFORMED_MIN_SHARE * max(sightings, 1)
+
+
 class ExcludeList:
     """Full addresses or address blocks (first 3-5 bytes) never stored.
     Reloaded from settings by the daemon; lookups are in memory."""
@@ -1530,6 +1559,10 @@ class ExcludeList:
 
 EXCLUDE = ExcludeList()
 
+# Live signal readings (radar, zones) skip never-store addresses too.
+from . import livesignal as _livesignal  # noqa: E402
+_livesignal.LiveSignal.skip = staticmethod(EXCLUDE.matches)
+
 
 async def upsert_device(
     mac: str,
@@ -1556,6 +1589,9 @@ async def upsert_device(
     # not written at all (nothing stored, nothing alerted).
     if EXCLUDE.matches(mac):
         return Device(mac=mac, friendly_name=friendly_name, ignored=True), False
+    malformed = bool(service_uuids) and MALFORMED_TAG in service_uuids
+    if malformed:
+        service_uuids = [u for u in service_uuids if u != MALFORMED_TAG] or None
 
     now = datetime.now()
     uuids_json = json.dumps(service_uuids) if service_uuids else None
@@ -1722,7 +1758,7 @@ async def upsert_device(
                     except (json.JSONDecodeError, TypeError):
                         pass
                 # Merge UUIDs (keep unique)
-                merged = list(set(existing_uuids + service_uuids))
+                merged = [u for u in set(existing_uuids + service_uuids) if u != MALFORMED_TAG]
                 updates.append("service_uuids = ?")
                 params.append(json.dumps(merged))
 
@@ -2026,6 +2062,9 @@ async def upsert_device(
             "INSERT OR IGNORE INTO hourly_seen (hour, mac) VALUES (?, ?)",
             (now.strftime("%Y-%m-%dT%H"), mac)
         )
+        if malformed:
+            await db.execute("UPDATE devices SET malformed_hits = malformed_hits + 1, malformed_at = ? WHERE mac = ?",
+                             (now.isoformat(), mac))
 
         await db.commit()
 
@@ -3078,6 +3117,7 @@ async def note_ear_contact(ear_id: int, address: Optional[str], software: Option
 async def record_ear_heard(rows: list[tuple]) -> None:
     """rows: (mac, ear_id, listener, age_seconds, last_rssi, best_rssi, hits)
     as handed over by ears.EarHub.drain()."""
+    rows = [r for r in rows if not EXCLUDE.matches(r[0])]   # Never store
     if not rows:
         return
     now = datetime.now()
@@ -3311,6 +3351,13 @@ async def add_mesh_message(msg) -> int:
         return cursor.lastrowid
 
 
+async def count_mesh_repeat(row_id: int) -> None:
+    """The same message heard once more (a repeater, our own reply echoed)."""
+    async with _connect() as db:
+        await db.execute("UPDATE mesh_messages SET repeats = repeats + 1 WHERE id = ?", (row_id,))
+        await db.commit()
+
+
 async def get_mesh_messages(network: Optional[str] = None, query: Optional[str] = None,
                             before_id: Optional[int] = None, limit: int = 200) -> list[dict]:
     """Newest first. `query` matches text or sender name (case-insensitive)."""
@@ -3387,6 +3434,8 @@ async def log_rf_event(model: Optional[str], device_key: Optional[str], rssi: Op
     every event, un-deduplicated, independent of the devices table. Prunes
     down to the newest _RF_LOG_MAX_ROWS each time so this exploratory table
     never grows unbounded."""
+    if EXCLUDE.matches(device_key):   # Never store
+        return
     async with _connect() as db:
         await db.execute(
             "INSERT INTO rf_log (model, device_key, rssi, raw_json) VALUES (?, ?, ?, ?)",
@@ -4872,19 +4921,47 @@ async def get_setting(key: str) -> Optional[str]:
     return row[0] if row else None
 
 
+async def get_hourly_profile(days: int = 14) -> list[float]:
+    """Average number of devices heard in each hour of the day (0-23) over
+    the last `days` days, from hourly_seen."""
+    cutoff = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%dT%H")
+    out = [0.0] * 24
+    async with _connect() as db:
+        async with db.execute(
+            "SELECT substr(hour, 12, 2), COUNT(*) FROM hourly_seen WHERE hour >= ? GROUP BY 1", (cutoff,)
+        ) as cursor:
+            for h, n in await cursor.fetchall():
+                try:
+                    out[int(h)] = n / days
+                except (TypeError, ValueError, IndexError):
+                    pass
+    return out
+
+
 async def delete_excluded_devices() -> int:
-    """Remove devices (and their sightings) that are on the never-store list."""
+    """Remove everything stored about addresses on the never-store list: the
+    device, its sightings, hours seen (day ring, statistics), alerts, which
+    ears heard it, and its raw rtl_433 decodes. Returns devices removed."""
     if not (EXCLUDE.full or EXCLUDE.prefixes):
         return 0
     async with _connect() as db:
-        async with db.execute("SELECT mac FROM devices") as cursor:
-            macs = [r[0] for r in await cursor.fetchall() if EXCLUDE.matches(r[0])]
+        macs: set = set()
+        for table in ("devices", "ear_heard", "hourly_seen", "type_alerts"):
+            async with db.execute(f"SELECT DISTINCT mac FROM {table}") as cursor:
+                macs.update(r[0] for r in await cursor.fetchall() if EXCLUDE.matches(r[0]))
+        async with db.execute("SELECT DISTINCT device_key FROM rf_log WHERE device_key IS NOT NULL") as cursor:
+            rf_keys = [r[0] for r in await cursor.fetchall() if EXCLUDE.matches(r[0])]
+        macs_l = sorted(macs)
         deleted = 0
-        for start in range(0, len(macs), 400):
-            subset = macs[start:start + 400]
+        for start in range(0, len(macs_l), 400):
+            subset = macs_l[start:start + 400]
             ph = ", ".join("?" for _ in subset)
-            await db.execute(f"DELETE FROM sightings WHERE mac IN ({ph})", subset)
+            for table in ("sightings", "hourly_seen", "type_alerts", "ear_heard"):
+                await db.execute(f"DELETE FROM {table} WHERE mac IN ({ph})", subset)
             cursor = await db.execute(f"DELETE FROM devices WHERE mac IN ({ph})", subset)
-            await db.commit()
             deleted += cursor.rowcount
+        for start in range(0, len(rf_keys), 400):
+            subset = rf_keys[start:start + 400]
+            await db.execute(f"DELETE FROM rf_log WHERE device_key IN ({', '.join('?' for _ in subset)})", subset)
+        await db.commit()
     return deleted

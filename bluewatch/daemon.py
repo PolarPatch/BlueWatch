@@ -339,7 +339,8 @@ class BlueWatchDaemon:
 
         pruner = asyncio.create_task(prune())
         try:
-            await meshlog.MeshLogManager(targets, db.add_mesh_message, self._store_lorawan_hit).run(lambda: self.running)
+            await meshlog.MeshLogManager(targets, db.add_mesh_message, self._store_lorawan_hit,
+                                         on_repeat=db.count_mesh_repeat).run(lambda: self.running)
         finally:
             pruner.cancel()
 
@@ -501,6 +502,7 @@ class BlueWatchDaemon:
         replayed from a cache, so a device that has left stops being seen."""
         last_prune = 0.0
         last_zones = 0.0
+        learned, learned_at = "", 0.0
         while self.running:
             await asyncio.sleep(EARS_FLUSH_SECONDS)
             try:
@@ -520,8 +522,13 @@ class BlueWatchDaemon:
                 if time.monotonic() - last_zones > 60:
                     last_zones = time.monotonic()
                     from . import perimeter
-                    perimeter.WATCH.set_zones(await db.list_ears(), await db.get_setting("perimeter_main_zone"),
-                                              await db.get_setting("perimeter_quiet"))
+                    quiet = await db.get_setting("perimeter_quiet") or "auto"
+                    if quiet == "auto":
+                        if time.monotonic() - learned_at > 6 * 3600 or not learned:
+                            learned = perimeter.learn_quiet(await db.get_hourly_profile())
+                            learned_at = time.monotonic()
+                        quiet = learned
+                    perimeter.WATCH.set_zones(await db.list_ears(), await db.get_setting("perimeter_main_zone"), quiet)
                 if time.monotonic() - last_prune > 6 * 3600:
                     last_prune = time.monotonic()
                     await db.prune_ear_heard()
@@ -723,7 +730,7 @@ class BlueWatchDaemon:
                         runner.monitor.min_seconds = settings.rf_jam_minutes * 60
                 except Exception as e:
                     logger.debug(f"Band monitor settings: {e}")
-            if time.monotonic() - last_plan >= 30:
+            if time.monotonic() - last_plan >= 30 or (sdr.HOLD_UNTIL > time.monotonic() and scanners):
                 last_plan = time.monotonic()
                 try:
                     enabled, frequencies = await db.get_rtl433_settings()
@@ -755,8 +762,11 @@ class BlueWatchDaemon:
                             sdr.STATUS[dev.key]["state"] = "off"
                     for key in [k for k in sdr.STATUS if k not in {d.key for d in devices}]:
                         del sdr.STATUS[key]
+                if time.monotonic() < sdr.HOLD_UNTIL:
+                    wanted_rtl = {}      # a radio's serial is being written (sdr.write_serial)
                 for key in [k for k in scanners if scanners[k][0] != wanted_rtl.get(k)]:
                     await scanners.pop(key)[1].stop()
+                sdr.RTL_OPEN = len(scanners)
                 for key in [k for k in sweeps if k not in wanted_sweep or not sweeps[k].alive]:
                     await sweeps.pop(key).stop()
                 for key, conf in wanted_rtl.items():
@@ -766,6 +776,7 @@ class BlueWatchDaemon:
                     scanner = Rtl433Scanner(device_arg=dev_arg, band_monitor=band, name="" if key == "default" else key)
                     if await scanner.start(frequencies=list(freqs) or None, meters=mtr):
                         scanners[key] = (conf, scanner)
+                        sdr.RTL_OPEN = len(scanners)
                         sdr.STATUS.setdefault(key, {}).update(state="running", error=None)
                     else:
                         retry_at[key] = time.monotonic() + 120

@@ -476,7 +476,7 @@ zone and a ring in **Config > Ears**: outer (edge of the property) or inner
 (near the house). BlueWatch's own radio is the inner zone "House". Alerts:
 
 - **Coming in**: heard by an outer ear and then within 5 minutes by an inner one.
-- **Night visitor**: a never-seen device by an outer ear in the quiet hours (23-06).
+- **Night visitor**: a never-seen device by an outer ear in the quiet hours. By default BlueWatch learns them from the place itself (the quietest stretch of the last 14 days, 4-9 hours, else 23-06); they can also be set by hand.
 
 Categorized and watched devices are expected and never alert.
 

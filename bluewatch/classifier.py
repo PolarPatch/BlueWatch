@@ -2365,7 +2365,7 @@ def classify_device_detail(
     # A BLE advert with a broken AD structure (see esp32_scanner.py): only
     # fuzzers and crash tools send these.
     if service_uuids and "ble-sig:malformed" in service_uuids:
-        return TYPE_ATTACK, HIGH, 'malformed Bluetooth advert (fuzzer or crash tool)'
+        return TYPE_ATTACK, MEDIUM, 'keeps sending malformed Bluetooth adverts (fuzzer or crash tool)'
 
     # A resolved Fast Pair Model ID names the exact product (e.g. "Sonos
     # Ace"), so it's a stronger signal than any generic UUID/company-ID

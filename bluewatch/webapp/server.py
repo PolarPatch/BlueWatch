@@ -276,6 +276,7 @@ class WebServer:
         self.app.router.add_get("/api/tls/certificate.crt", self.api_tls_cert)
         self.app.router.add_post("/api/exclude", self.api_set_exclude)
         self.app.router.add_post("/api/sdr/roles", self.api_sdr_roles)
+        self.app.router.add_post("/api/sdr/serial", self.api_sdr_serial)
         self.app.router.add_post("/api/priority/alerts/dismiss-all", self.api_dismiss_all_alerts)
         self.app.router.add_post("/api/priority/alerts/{alert_id}/dismiss", self.api_dismiss_alert)
         self.app.router.add_get("/api/device/{mac}/dwell", self.api_device_dwell)
@@ -1519,7 +1520,8 @@ class WebServer:
         from .. import perimeter
         w = perimeter.WATCH
         return json_response({"main_zone": await db.get_setting("perimeter_main_zone") or "House",
-                              "quiet": await db.get_setting("perimeter_quiet") or "23-06", "active": w.active,
+                              "quiet": await db.get_setting("perimeter_quiet") or "auto", "quiet_now": w.quiet,
+                              "active": w.active,
                               "zones": list(w.snapshot().values()),
                               "ears": [{"id": k, "zone": z, "ring": r} for k, (z, r) in w.zones.items()]})
 
@@ -1530,12 +1532,17 @@ class WebServer:
         except Exception:
             return json_response({"error": "Invalid JSON"}, status=400)
         main = " ".join(str(data.get("main_zone") or "House").split())[:30] or "House"
-        quiet = str(data.get("quiet") or "23-06").strip()
-        if not perimeter.in_quiet_hours(0, quiet) and not perimeter.in_quiet_hours(12, quiet) and "-" not in quiet:
-            return json_response({"error": "Quiet hours as 23-06"}, status=400)
+        quiet = str(data.get("quiet") or "auto").strip().lower()
+        if quiet == "auto":
+            resolved = perimeter.learn_quiet(await db.get_hourly_profile())
+        else:
+            hours = perimeter.parse_quiet(quiet)
+            if hours is None:
+                return json_response({"error": "Quiet hours: pick a start and an end hour that differ."}, status=400)
+            quiet = resolved = f"{hours[0]:02d}-{hours[1]:02d}"
         await db.set_setting("perimeter_main_zone", main)
         await db.set_setting("perimeter_quiet", quiet)
-        perimeter.WATCH.set_zones(await db.list_ears(), main, quiet)
+        perimeter.WATCH.set_zones(await db.list_ears(), main, resolved)
         return await self.api_get_perimeter(request)
 
     async def api_site_summary(self, request: web.Request) -> web.Response:
@@ -1636,6 +1643,21 @@ class WebServer:
             if key in sdr.STATUS:
                 sdr.STATUS[key]["role"] = role
         return json_response({"ok": True, "roles": roles, "note": "Applied within 30 seconds."})
+
+    async def api_sdr_serial(self, request: web.Request) -> web.Response:
+        """Give an RTL-SDR that shares its serial with another one a serial of
+        its own (rtl_eeprom), so their jobs can never swap."""
+        from .. import sdr
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        devices = sdr.discover()
+        dev = next((d for d in devices if d.key == data.get("key")), None)
+        if dev is None:
+            return json_response({"error": "That radio is not plugged in any more."}, status=404)
+        ok, message = await sdr.write_serial(dev, sdr.free_serial(devices))
+        return json_response({"ok": ok, "message": message}, status=200 if ok else 500)
 
     async def api_dismiss_alert(self, request: web.Request) -> web.Response:
         try:
@@ -2037,10 +2059,12 @@ class WebServer:
             return json_response({"error": str(e)}, status=502)
         self._tx_budget.spend(ms)
         try:
-            await db.add_mesh_message(meshlog.MeshMessage(
+            node_name = (cfg.get("node_name") or "BlueWatch").strip()[:30]
+            sent = meshlog.MeshMessage(
                 network=network, channel=channel or ("LongFast" if network == meshlog.NETWORK_MESHTASTIC else "Public"),
                 channel_idx=-1, text=text, sender_id=f"!{int(cfg['node_id']):08x}" if network == meshlog.NETWORK_MESHTASTIC else None,
-                sender_name=(cfg.get("node_name") or "BlueWatch") + " (sent)"))
+                sender_name=node_name + " (sent)")
+            meshlog.MANAGER.note_sent(sent, await db.add_mesh_message(sent), node_name)
         except Exception as e:
             logger.debug(f"Could not log the sent message: {e}")
         return json_response({"ok": True, "via": via})

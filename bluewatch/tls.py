@@ -122,5 +122,7 @@ def describe(mode: str) -> dict:
         names = [str(n.value) for n in san]
     except x509.ExtensionNotFound:
         names = []
-    return {"subject": cert.subject.rfc4514_string(), "names": names,
-            "expires": cert.not_valid_after_utc.isoformat()}
+    expires = getattr(cert, "not_valid_after_utc", None)   # cryptography 42+
+    if expires is None:
+        expires = cert.not_valid_after.replace(tzinfo=dt.timezone.utc)
+    return {"subject": cert.subject.rfc4514_string(), "names": names, "expires": expires.isoformat()}

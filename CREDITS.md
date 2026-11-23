@@ -530,3 +530,13 @@ copied.
   no code): drone network names from `kismet_uav.conf`, the Axon body camera
   address prefix `12:20:13` and `Axon-X` name, and the published HackerComms
   and DEFCONnect Meshtastic channel keys.
+- Kismet's Wi-Fi alerts `LONGSSID`, `FORMATSTRING`, `AIRJACKSSID` and
+  `BSSTIMESTAMP` (ideas only, own code in `wifi.py`): network names over 32
+  bytes or carrying format strings, AirJack's default name, and BSSID
+  spoofing seen as beacon timestamps jumping backwards.
+- [ToftMalone/All-Radio-Tools](https://github.com/ToftMalone/All-Radio-Tools)
+  (idea only): its BLE spam detector, the model for `PopupWalkWatch` (one
+  address claiming four or more products within a minute). The popup payloads
+  it looks for come from
+  [simondankelmann/Bluetooth-LE-Spam](https://github.com/simondankelmann/Bluetooth-LE-Spam)
+  and [K3YOMI/Wall-of-Flippers](https://github.com/K3YOMI/Wall-of-Flippers).

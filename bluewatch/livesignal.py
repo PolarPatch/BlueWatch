@@ -30,6 +30,8 @@ TREND_DB = 4.0
 
 
 class LiveSignal:
+    skip = None   # predicate for addresses never kept (db.py sets EXCLUDE.matches)
+
     def __init__(self) -> None:
         self._watch: dict[str, float] = {}                       # MAC -> watch expiry
         self._paths: dict[str, dict[str, deque]] = {}            # MAC -> path -> (t, rssi)
@@ -44,7 +46,7 @@ class LiveSignal:
 
     def note(self, mac: str, rssi, path: str, at: Optional[float] = None) -> None:
         """Called for every advertisement/frame heard."""
-        if rssi is None:
+        if rssi is None or (self.skip is not None and self.skip(mac)):
             return
         at = time.monotonic() if at is None else at
         paths = self._paths.setdefault(mac.upper(), {})

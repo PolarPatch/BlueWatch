@@ -4886,7 +4886,8 @@ SETTINGS_TEMPLATE = """
                     <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: .5rem;">Put ears around the property (garage, barn, gate) and give each a zone and a ring below. BlueWatch's own radio is the inner zone named here. Alerts: something heard by an outer ear and then within 5 minutes by an inner one ("coming in"), and a never-seen device by an outer ear in the quiet hours. Categorized and watched devices are expected and do not alert.</p>
                     <div class="form-row">
                         <div class="form-group"><label class="form-label">This radio's zone</label><input class="form-input" id="per-main" placeholder="House" maxlength="30"></div>
-                        <div class="form-group"><label class="form-label">Quiet hours</label><input class="form-input" id="per-quiet" placeholder="23-06" maxlength="5" style="width: 6rem;"></div>
+                        <div class="form-group"><label class="form-label">Quiet hours</label><select class="form-input" id="per-quiet-mode" onchange="perMode()" style="width: auto;"><option value="auto">Learned from this place</option><option value="manual">Set by hand</option></select></div>
+                        <div class="form-group" id="per-quiet-hours"><label class="form-label">From / to</label><span style="display:flex; gap:.3rem;"><select class="form-input" id="per-quiet-a" style="width: auto;"><option value="00">00:00</option><option value="01">01:00</option><option value="02">02:00</option><option value="03">03:00</option><option value="04">04:00</option><option value="05">05:00</option><option value="06">06:00</option><option value="07">07:00</option><option value="08">08:00</option><option value="09">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select><select class="form-input" id="per-quiet-b" style="width: auto;"><option value="00">00:00</option><option value="01">01:00</option><option value="02">02:00</option><option value="03">03:00</option><option value="04">04:00</option><option value="05">05:00</option><option value="06">06:00</option><option value="07">07:00</option><option value="08">08:00</option><option value="09">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></span></div>
                         <div class="form-group" style="align-self: flex-end;"><button class="btn" type="button" onclick="savePerimeter()">Save</button></div>
                     </div>
                     <div id="per-now" class="form-check-desc"></div>
@@ -6015,13 +6016,22 @@ SETTINGS_TEMPLATE = """
         fetch('/api/sites').then(function (r) { return r.json(); }).then(sitesShow).catch(function () {});
         // ---- Perimeter ----
         function perShow(d) { if (!document.getElementById('per-main')) return;
-            document.getElementById('per-main').value = d.main_zone || ''; document.getElementById('per-quiet').value = d.quiet || '';
+            document.getElementById('per-main').value = d.main_zone || '';
+            var auto = !d.quiet || d.quiet === 'auto', q = (auto ? d.quiet_now : d.quiet || '23-06').split('-');
+            document.getElementById('per-quiet-mode').value = auto ? 'auto' : 'manual';
+            document.getElementById('per-quiet-a').value = q[0]; document.getElementById('per-quiet-b').value = q[1]; perMode();
             var z = d.zones || []; document.getElementById('per-now').textContent = !d.active ? 'Not active: give at least one ear the outer ring.' :
                 (z.length ? 'Last 5 minutes: ' + z.map(function (x) { return x.zone + ' ' + x.devices; }).join(' · ') : 'Nothing heard in the last 5 minutes.'); }
         fetch('/api/perimeter').then(function (r) { return r.json(); }).then(perShow).catch(function () {});
         function savePerimeter() { fetch('/api/perimeter', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ main_zone: document.getElementById('per-main').value, quiet: document.getElementById('per-quiet').value }) })
-            .then(function (r) { return r.json(); }).then(perShow); }
+            body: JSON.stringify({ main_zone: document.getElementById('per-main').value,
+                quiet: document.getElementById('per-quiet-mode').value === 'auto' ? 'auto' : document.getElementById('per-quiet-a').value + '-' + document.getElementById('per-quiet-b').value }) })
+            .then(function (r) { return r.json(); }).then(function (d) { if (d.error) alert(d.error); else perShow(d); }); }
+        // Learned: the hours are shown (greyed) but set by BlueWatch from the
+        // quietest stretch of the last 14 days.
+        function perMode() { var auto = document.getElementById('per-quiet-mode').value === 'auto';
+            ['per-quiet-a', 'per-quiet-b'].forEach(function (k) { document.getElementById(k).disabled = auto; });
+            document.getElementById('per-quiet-hours').title = auto ? 'Learned: the quietest hours of the last 14 days, updated every 6 hours' : ''; }
         // ---- HTTPS ----
         function tlsShow(d) {
             if (!document.getElementById('tls-mode')) return;
@@ -6098,7 +6108,10 @@ SETTINGS_TEMPLATE = """
                         d.devices.map(function (x) {
                             var opts = d.roles.filter(function (r) { return r.role !== 'sweep' || x.kind === 'hackrf'; })
                                 .map(function (r) { return '<option value="' + r.role + '"' + (r.role === x.role ? ' selected' : '') + '>' + sdrEsc(r.label) + '</option>'; }).join('');
-                            return '<tr><td>' + sdrEsc(x.label) + '</td><td style="font-family: var(--font-mono, monospace)">' + sdrEsc(x.serial || ('#' + x.index)) +
+                            return '<tr><td>' + sdrEsc(x.label) + (x.port ? '<div style="font-size:.65rem;color:var(--text-muted)">USB port ' + sdrEsc(x.port) + '</div>' : '') +
+                                '</td><td style="font-family: var(--font-mono, monospace)">' + sdrEsc(x.serial || ('#' + x.index)) +
+                                (x.shared_serial ? '<div style="font-size:.65rem;color:var(--text-muted);font-family:inherit">Same serial as another radio: kept apart by USB port. ' +
+                                    '<button type="button" class="btn sdr-serial" data-key="' + sdrEsc(x.key) + '" style="font-size:.65rem;padding:.1rem .4rem">Give it its own serial</button></div>' : '') +
                                 '</td><td><select class="form-input sdr-role" data-key="' + sdrEsc(x.key) + '">' + opts + '</select></td><td>' +
                                 sdrEsc(x.state || '–') + (x.error ? '<div style="font-size:.65rem;color:var(--text-muted)">' + sdrEsc(x.error) + '</div>' : '') + '</td></tr>';
                         }).join('') + '</tbody></table>';
@@ -6111,6 +6124,16 @@ SETTINGS_TEMPLATE = """
                 }).join('');
             } catch (e) { box.textContent = 'Could not read the radio list.'; }
         }
+        document.addEventListener('click', async function (e) {
+            var b = e.target.closest && e.target.closest('.sdr-serial'); if (!b) return;
+            if (!confirm('Write a new serial into this RTL-SDR? rtl_433 pauses for a few seconds. Afterwards, unplug the radio and plug it in again.')) return;
+            b.disabled = true; b.textContent = 'Writing...';
+            try {
+                var r = await (await fetch('/api/sdr/serial', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: b.getAttribute('data-key') }) })).json();
+                alert(r.message || r.error || 'Done');
+            } catch (err) { alert('Could not reach BlueWatch.'); }
+            loadSdr();
+        });
         document.addEventListener('change', async function (e) {
             var sel = e.target.closest && e.target.closest('.sdr-role'); if (!sel) return;
             var body = {}; body[sel.getAttribute('data-key')] = sel.value;
@@ -7897,7 +7920,7 @@ LIVE_TEMPLATE = """
                         <tr>
                             <th class="select-col"><input type="checkbox" id="select-all-checkbox" class="row-select-checkbox" aria-label="Select all rows"></th>
                             <th class="sortable" data-sort="class">Class<span class="sort-indicator"></span></th>
-                            <th title="How sure the class is (Config > Alerts > Minimum Confidence)">Confidence</th>
+                            <th class="sortable" data-sort="confidence" title="How sure the class is (Config > Alerts > Minimum Confidence)">Confidence<span class="sort-indicator"></span></th>
                             <th class="sortable" data-sort="group">Group<span class="sort-indicator"></span></th>
                             <th class="sortable" data-sort="identifier">Identifier<span class="sort-indicator"></span></th>
                             <th class="sortable" data-sort="mac">Address<span class="sort-indicator"></span></th>

@@ -472,9 +472,11 @@ class MeshLogManager:
 
     def __init__(self, get_targets: Callable[[], Awaitable[dict]],
                  store: Callable[[MeshMessage], Awaitable[None]],
-                 on_lorawan: Optional[Callable[[object], Awaitable[None]]] = None):
+                 on_lorawan: Optional[Callable[[object], Awaitable[None]]] = None,
+                 on_repeat: Optional[Callable[[int], Awaitable[None]]] = None):
         self._get_targets = get_targets
         self._store = store
+        self._on_repeat = on_repeat
         self._on_lorawan = on_lorawan
         self._configured: dict[str, tuple] = {}
         global MANAGER
@@ -483,7 +485,11 @@ class MeshLogManager:
         self._sources: dict[str, object] = {}
         self._targets: dict[str, str] = {}
         self._retry_at: dict[str, float] = {}
-        self._recent: dict[tuple, float] = {}
+        # Message board: every message stored in the last DEDUP_SECONDS, by
+        # (network, sender, text) -> (time, stored row id). A copy heard again
+        # (a repeater, a second listener, our own reply coming back) is
+        # counted on the stored row instead of being stored twice.
+        self._recent: dict[tuple, tuple[float, Optional[int]]] = {}
         self._hashtags: tuple = ()
         self.status = STATUS
 
@@ -543,15 +549,32 @@ class MeshLogManager:
             names = ", ".join(src.public.values()) or "none found"
             self.status[key] = f"connected, public channels: {names}"
 
-    def _duplicate(self, msg: MeshMessage) -> bool:
+    def _seen(self, msg: MeshMessage) -> Optional[tuple]:
+        """The board entry for a message already stored, else None."""
         now = msg.received_at.timestamp()
-        key = (msg.network, msg.sender_id or msg.sender_name, msg.text)
-        for k in [k for k, t in self._recent.items() if now - t > DEDUP_SECONDS]:
+        for k in [k for k, (t, _) in self._recent.items() if now - t > DEDUP_SECONDS]:
             del self._recent[k]
-        if key in self._recent:
+        for sender in {msg.sender_id, msg.sender_name} - {None, ""}:
+            entry = self._recent.get((msg.network, sender, msg.text))
+            if entry:
+                return entry
+        return None
+
+    def _remember(self, msg: MeshMessage, row_id: Optional[int], *senders: Optional[str]) -> None:
+        t = msg.received_at.timestamp()
+        for sender in set(senders or (msg.sender_id or msg.sender_name,)) - {None, ""}:
+            self._recent[(msg.network, sender, msg.text)] = (t, row_id)
+
+    def _duplicate(self, msg: MeshMessage) -> bool:
+        if self._seen(msg):
             return True
-        self._recent[key] = now
+        self._remember(msg, None)
         return False
+
+    def note_sent(self, msg: MeshMessage, row_id: Optional[int], node_name: str) -> None:
+        """Our own reply, stored by the web server: when a repeater sends it
+        back, it counts as a repeat (proof it went out), not a new message."""
+        self._remember(msg, row_id, msg.sender_id, node_name)
 
     async def configure_sniffers(self, commands: list[str]) -> int:
         n = 0
@@ -602,10 +625,18 @@ class MeshLogManager:
                     except Exception as e:
                         logger.warning(f"Mesh log: could not store LoRaWAN operator: {e}")
                 continue
-            if self._duplicate(msg):
+            entry = self._seen(msg)
+            if entry:
+                if entry[1] is not None and self._on_repeat is not None:
+                    try:
+                        await self._on_repeat(entry[1])
+                    except Exception as e:
+                        logger.debug(f"Mesh log: repeat count: {e}")
                 continue
+            self._remember(msg, None)
             try:
-                await self._store(msg)
+                row_id = await self._store(msg)
+                self._remember(msg, row_id if isinstance(row_id, int) else None)
             except Exception as e:
                 logger.warning(f"Mesh log: could not store message: {e}")
 

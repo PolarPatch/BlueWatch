@@ -15,6 +15,7 @@ All in memory; the per-ear history stays in the ear_heard table ("Heard by").
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -32,13 +33,53 @@ class Event:
     message: str
 
 
+DEFAULT_QUIET = "23-06"
+_QUIET_RE = re.compile(r"^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$")
+
+
+def parse_quiet(quiet: Optional[str]) -> Optional[tuple[int, int]]:
+    """(start, end) hours from "23-06", or None if it is not two hours 0-23
+    that differ."""
+    m = _QUIET_RE.match(quiet or "")
+    if not m:
+        return None
+    a, b = int(m.group(1)), int(m.group(2))
+    return (a, b) if a < 24 and b < 24 and a != b else None
+
+
 def in_quiet_hours(hour: int, quiet: str) -> bool:
-    """quiet = "23-06": from 23:00 up to 06:00."""
-    try:
-        a, b = (int(x) % 24 for x in quiet.split("-", 1))
-    except ValueError:
-        return False
+    """quiet = "23-06": from 23:00 up to 06:00. Anything that does not parse
+    counts as the default, so night alerts never stop silently."""
+    a, b = parse_quiet(quiet) or parse_quiet(DEFAULT_QUIET)
     return (a <= hour < b) if a < b else (hour >= a or hour < b)
+
+
+def learn_quiet(per_hour: list[float], min_hours: int = 4, max_hours: int = 9) -> str:
+    """Quiet hours learned from this property's own traffic: the longest run
+    of hours (around midnight allowed) where fewer devices than usual are
+    heard -- under 60 % of the median hour. Falls back to 23-06 without
+    enough data or a clear quiet stretch."""
+    if len(per_hour) != 24 or max(per_hour) <= 0:
+        return DEFAULT_QUIET
+    limit = 0.6 * sorted(per_hour)[12]
+    low = [v < limit for v in per_hour]
+    if all(low) or not any(low):
+        return DEFAULT_QUIET
+    best_start, best_len = 0, 0
+    for start in range(24):
+        if low[start] and not low[(start - 1) % 24]:
+            n = 0
+            while n < 24 and low[(start + n) % 24]:
+                n += 1
+            if n > best_len:
+                best_start, best_len = start, n
+    if best_len < min_hours:
+        return DEFAULT_QUIET
+    if best_len > max_hours:   # keep the quietest stretch of max_hours inside it
+        sums = [(sum(per_hour[(best_start + i + k) % 24] for k in range(max_hours)), i)
+                for i in range(best_len - max_hours + 1)]
+        best_start, best_len = (best_start + min(sums)[1]) % 24, max_hours
+    return f"{best_start:02d}-{(best_start + best_len) % 24:02d}"
 
 
 class PerimeterWatch:
@@ -47,7 +88,7 @@ class PerimeterWatch:
 
     def __init__(self) -> None:
         self.zones: dict[int, tuple[str, str]] = {}     # ear id -> (zone, ring)
-        self.quiet = "23-06"
+        self.quiet = DEFAULT_QUIET
         self.main_zone = MAIN[1]
         self._outer: dict[str, tuple[float, str]] = {}  # mac -> (time, zone) last heard outside
         self._where: dict[str, tuple[float, str, str]] = {}   # mac -> (time, zone, ring) latest
