@@ -16,7 +16,7 @@ from typing import Optional
 
 from aiohttp import web
 
-from .. import archive, crowd, db, ears, livesignal, meshlog, rfband, rpa, timefmt, __version__
+from .. import archive, crowd, db, ears, livesignal, meshlog, rfband, rfstations, rpa, timefmt, __version__
 from ..classifier import classify_device, classify_device_detail, get_type_icon, get_type_label, get_all_types, is_randomized_mac, is_macos_uuid, is_mdns_key, get_uuid_names, surveillance_evidence
 from ..config import NTFY_SERVER
 from ..patterns import generate_hourly_heatmap, generate_daily_heatmap
@@ -259,6 +259,8 @@ class WebServer:
         self.app.router.add_get("/rf", self.rf_page)
         self.app.router.add_get("/api/rf-log", self.api_rf_log)
         self.app.router.add_get("/api/rf-band", self.api_rf_band)
+        self.app.router.add_get("/api/rf-stations", self.api_rf_stations)
+        self.app.router.add_get("/api/rf-station", self.api_rf_station)
         self.app.router.add_get("/api/radar", self.api_radar)
         self.app.router.add_get("/api/display", self.api_display)
         self.app.router.add_get("/api/display/device", self.api_display_device)
@@ -2231,6 +2233,30 @@ class WebServer:
         except Exception:
             pass  # keep the in-memory list
         return json_response(snap)
+
+    async def api_rf_stations(self, request: web.Request) -> web.Response:
+        """Weather stations heard in the last 7 days, newest first, with the
+        latest value of each reading and 24 h min/max for the RF log page."""
+        now = datetime.now()
+        rows = await db.get_rf_readings(now - timedelta(days=7))
+        stations = rfstations.summarize(rows, now)
+        names = await db.get_device_note_titles([s["key"] for s in stations]) if stations else {}
+        for s in stations:
+            s["name"] = names.get(s["key"])
+        return json_response({"stations": stations})
+
+    async def api_rf_station(self, request: web.Request) -> web.Response:
+        """One station's readings for the last 7 days (5-minute buckets)."""
+        key = request.query.get("key", "")
+        if not key.startswith("RF:"):
+            raise web.HTTPBadRequest(text="key must be an RF device key")
+        now = datetime.now()
+        rows = await db.get_rf_readings(now - timedelta(days=7), key)
+        return json_response({
+            "key": key, "now": now,
+            "readings": [{"ts": r["ts"], "rssi": r["rssi"], **{k: v for k, v in r["values"].items() if k != "channel"}}
+                         for r in rows],
+        })
 
     async def api_rf_log(self, request: web.Request) -> web.Response:
         """Raw, un-deduplicated rtl_433 events for the /rf page -- every

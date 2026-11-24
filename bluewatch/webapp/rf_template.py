@@ -133,6 +133,61 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         .band-rows .wide-only { display: none; }
     }
 
+    /* Weather stations: one tile per station, the chosen one opens below
+       with a day ring (temperature by hour) and 24 h / 7 day charts. */
+    .wx-card { margin-bottom: 0.75rem; background: var(--ui-card, var(--bg-panel)); border: 1px solid var(--border-color); padding: 0.8rem 1rem; }
+    .wx-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 0.75rem; margin-bottom: 0.6rem; }
+    .wx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 0.5rem; }
+    .wx-tile { position: relative; text-align: left; background: var(--ui-card-2, var(--bg-tertiary)); border: 1px solid transparent; color: var(--text-primary); padding: 0.6rem 0.7rem 0.5rem; cursor: pointer; font: inherit; display: grid; gap: 0.15rem; min-width: 0; }
+    .wx-tile::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--wc, var(--text-muted)); }
+    .wx-tile:hover { background: var(--bg-hover); }
+    .wx-tile.sel { border-color: var(--ui-accent, var(--accent-blue)); }
+    .wx-tile.stale { opacity: 0.55; }
+    .wx-tile .nm { font-size: 0.72rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wx-tile .sub { font-size: 0.6rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wx-tile .row { display: flex; align-items: baseline; gap: 0.6rem; margin-top: 0.2rem; }
+    .wx-tile .big { font: 600 1.45rem var(--font-mono); color: var(--wc, var(--text-primary)); font-variant-numeric: tabular-nums; }
+    .wx-tile .hum { font: 600 0.85rem var(--font-mono); color: var(--text-secondary); }
+    .wx-tile .more { font-size: 0.62rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wx-tile .foot { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.58rem; color: var(--text-muted); }
+    .wx-tile .bat { color: var(--accent-red); font-weight: 700; }
+    .wx-tile svg { display: block; width: 100%; height: 22px; margin-top: 0.15rem; }
+    .wx-detail { margin-top: 0.75rem; }
+    .wx-detail:empty { display: none; }
+    .wx-dhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.4rem 1rem; margin-bottom: 0.6rem; }
+    .wx-dhead .t { font-size: 0.85rem; font-weight: 700; }
+    .wx-dhead .t span { font-weight: 400; color: var(--text-muted); font-size: 0.7rem; margin-left: 0.5rem; }
+    .wx-dhead a { font-size: 0.65rem; color: var(--ui-accent, var(--accent-blue)); text-decoration: none; }
+    .wx-grid { display: grid; grid-template-columns: minmax(220px, 290px) 1fr; gap: 1.2rem; align-items: start; }
+    .wx-ring { position: relative; }
+    .wx-ring svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .wx-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+    .wx-center .v { font: 600 1.6rem var(--font-mono); }
+    .wx-center .l { font-size: 0.6rem; color: var(--text-secondary); }
+    .wx-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+    .wx-c { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; min-width: 0; }
+    .wx-c::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
+    .wx-c .cap { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--kc); margin-bottom: 0.3rem; }
+    .wx-kv { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.7rem; padding: 0.12rem 0; }
+    .wx-kv span:first-child { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wx-kv span:last-child { font-family: var(--font-mono); white-space: nowrap; }
+    .wx-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem 1.2rem; margin-top: 0.9rem; }
+    .wx-charts .wide { grid-column: 1 / -1; }
+    .wx-ch { min-width: 0; }
+    .wx-ch .ttl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.6rem; font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 0.3rem; }
+    .wx-ch .ttl i { display: inline-block; width: 7px; height: 7px; margin-right: 0.35rem; }
+    .wx-ch svg { display: block; width: 100%; height: 110px; }
+    .wx-ch .ticks { display: flex; justify-content: space-between; font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-top: 0.3rem; }
+    .wx-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin-top: 0.6rem; font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
+    .wx-legend i { display: inline-block; width: 22px; height: 7px; margin-right: 0.35rem; vertical-align: 0; }
+    .wx-empty { font-size: 0.72rem; color: var(--text-muted); }
+    @media (max-width: 760px) {
+        .wx-grid { grid-template-columns: 1fr; }
+        .wx-ring { max-width: 260px; margin: 0 auto; width: 100%; }
+        .wx-charts { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 420px) { .wx-cards { grid-template-columns: 1fr; } }
+
     table { width: 100%; border-collapse: collapse; background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
     thead th { text-align: left; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 0.5rem 0.7rem; border-bottom: 1px solid var(--border-color); background: var(--bg-tertiary); position: sticky; top: 0; }
     tbody td { padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--border-color); vertical-align: top; font-size: 0.78rem; }
@@ -223,6 +278,15 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
             </div>
             <div class="priority-list" id="priority-list"></div>
         </div>
+    </div>
+
+    <div class="wx-card" id="wx-card" hidden>
+        <div class="wx-head">
+            <span class="stat-cap">Weather stations</span>
+            <span class="priority-hint" id="wx-hint">Sensors that report temperature, humidity, soil moisture, wind or rain. Click one for its day. Name it with a note in Device details.</span>
+        </div>
+        <div class="wx-tiles" id="wx-tiles"></div>
+        <div class="wx-detail" id="wx-detail"></div>
     </div>
 
     <div class="model-filter" id="model-filter"><span class="label">Models (click to hide)</span></div>
@@ -576,6 +640,281 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     }
     loadBand();
     setInterval(loadBand, 30000);
+
+    // ---------- Weather stations ----------
+    var WX_DEMO = /[?&]demo=1/.test(location.search) || (function () { try { return localStorage.getItem('bluewatch_demo_mode') === 'true'; } catch (e) { return false; } })();
+    var wxSelected = null, wxStations = [], wxDetailKey = null, wxPinned = null, wxDetail = null;
+    try { wxSelected = localStorage.getItem('bluewatch_rf_station'); } catch (e) {}
+    function wxCss(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+    function wxHh(n) { return String(n).padStart(2, '0'); }
+    function wxContrast() { return /^contrast/.test(document.documentElement.getAttribute('data-theme') || ''); }
+    // Fixed scale, so a colour always means the same temperature.
+    var WX_STOPS = [[-20, [124, 140, 248]], [-5, [79, 140, 255]], [3, [34, 211, 238]], [12, [63, 185, 165]], [20, [255, 203, 71]], [28, [255, 26, 140]]];
+    function wxColor(t) {
+        if (t == null) return wxCss('--text-muted') || '#7fa8b8';
+        if (wxContrast()) return wxCss('--text-primary');
+        if (t <= WX_STOPS[0][0]) return 'rgb(' + WX_STOPS[0][1] + ')';
+        for (var i = 1; i < WX_STOPS.length; i++) {
+            if (t <= WX_STOPS[i][0]) {
+                var a = WX_STOPS[i - 1], b = WX_STOPS[i], f = (t - a[0]) / (b[0] - a[0]);
+                return 'rgb(' + a[1].map(function (v, k) { return Math.round(v + (b[1][k] - v) * f); }).join(',') + ')';
+            }
+        }
+        return 'rgb(' + WX_STOPS[WX_STOPS.length - 1][1] + ')';
+    }
+    function wxT(t) { return t == null ? '–' : (Math.round(t * 10) / 10).toFixed(1) + '°'; }
+    function wxAgo(iso) {
+        var s = (Date.now() - new Date(iso).getTime()) / 1000;
+        if (s < 90) return 'just now';
+        if (s < 3600) return Math.round(s / 60) + ' min ago';
+        if (s < 86400) return Math.round(s / 3600) + ' h ago';
+        return Math.round(s / 86400) + ' d ago';
+    }
+    function wxName(st) { return st.name || st.model; }
+    function wxSub(st) {
+        return [st.name ? st.model : null, st.channel != null ? 'ch ' + st.channel : null, st.id != null ? 'id ' + st.id : null].filter(Boolean).join(' · ');
+    }
+    function wxExtras(v) {
+        var out = [];
+        if (v.moisture != null) out.push('soil ' + Math.round(v.moisture) + ' %');
+        if (v.wind != null) out.push('wind ' + v.wind.toFixed(1) + ' km/h');
+        if (v.rain != null) out.push('rain ' + v.rain.toFixed(1) + ' mm');
+        if (v.pressure != null) out.push(Math.round(v.pressure) + ' hPa');
+        return out.join(' · ');
+    }
+    function wxSpark(vals) {
+        var pts = [];
+        vals.forEach(function (v, i) { if (v != null) pts.push([i, v]); });
+        if (pts.length < 2) return '<svg viewBox="0 0 100 22"></svg>';
+        var lo = Math.min.apply(null, pts.map(function (p) { return p[1]; })) - 0.5, hi = Math.max.apply(null, pts.map(function (p) { return p[1]; })) + 0.5;
+        var x = function (i) { return (i / 23 * 100).toFixed(1); }, y = function (v) { return (20 - (v - lo) / (hi - lo) * 18).toFixed(1); };
+        var d = '', prev = -2;
+        pts.forEach(function (p) { d += (p[0] === prev + 1 ? ' L' : ' M') + x(p[0]) + ' ' + y(p[1]); prev = p[0]; });
+        return '<svg viewBox="0 0 100 22" preserveAspectRatio="none"><path d="' + d + '" fill="none" stroke="' + wxCss('--text-secondary') + '" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>';
+    }
+
+    function wxDemoStations() {
+        var now = Date.now(), list = [
+            {key: 'RF:Nexus-TH:21', model: 'Nexus-TH', id: 21, channel: 1, name: 'Veranda', base: 3, amp: 4, hum: 78, ago: 40},
+            {key: 'RF:Fineoffset-WH51:0b4e2', model: 'Fineoffset-WH51', id: '0b4e2', channel: null, name: 'Greenhouse', base: 14, amp: 6, hum: null, soil: 46, ago: 150},
+            {key: 'RF:Bresser-6in1:5513', model: 'Bresser-6in1', id: 5513, channel: 0, name: null, base: 1, amp: 3, hum: 85, wind: true, ago: 70}
+        ];
+        return list.map(function (d, k) {
+            var spark = [];
+            for (var i = 0; i < 24; i++) { var h = (new Date(now - (23 - i) * 3600e3)).getHours(); spark.push(Math.round((d.base + d.amp * Math.sin((h - 9) / 24 * 2 * Math.PI)) * 10) / 10); }
+            var t = spark[23], v = {temperature: t, battery_ok: k === 2 ? 0 : 1};
+            if (d.hum != null) v.humidity = d.hum - Math.round(t);
+            if (d.soil != null) v.moisture = d.soil;
+            if (d.wind) { v.wind = 11.2; v.gust = 17.6; v.rain = 3.6; }
+            return {key: d.key, model: d.model, id: d.id, channel: d.channel, name: d.name, values: v, rssi: -8 - k * 4.5,
+                last_seen: new Date(now - d.ago * 1000).toISOString(), first_seen: new Date(now - 6 * 864e5).toISOString(),
+                readings_24h: 280 - k * 31, spark: spark, t_min: Math.min.apply(null, spark), t_max: Math.max.apply(null, spark),
+                h_min: d.hum != null ? d.hum - 9 : null, h_max: d.hum != null ? d.hum + 4 : null, _demo: d};
+        });
+    }
+    function wxDemoDetail(st) {
+        var d = st._demo, now = Date.now(), out = [];
+        for (var t = now - 7 * 864e5; t <= now; t += 300e3) {
+            var dt = new Date(t), h = dt.getHours() + dt.getMinutes() / 60, day = Math.floor((now - t) / 864e5);
+            var temp = d.base + d.amp * Math.sin((h - 9) / 24 * 2 * Math.PI) + 1.6 * Math.sin(day * 1.7) + 0.3 * Math.sin(t / 7e5);
+            var r = {ts: dt.toISOString(), rssi: st.rssi, temperature: Math.round(temp * 10) / 10};
+            if (d.hum != null) r.humidity = Math.round(d.hum - temp + 3 * Math.sin(day));
+            if (d.soil != null) r.moisture = d.soil - day;
+            if ((t / 300e3) % 7 > 1.2) out.push(r);   // a missed decode now and then
+        }
+        return {key: st.key, now: new Date(now).toISOString(), readings: out};
+    }
+
+    function loadStations() {
+        var p = WX_DEMO ? Promise.resolve({stations: wxDemoStations()}) : fetch('/api/rf-stations').then(function (r) { return r.json(); });
+        p.then(function (d) {
+            wxStations = d.stations || [];
+            var card = document.getElementById('wx-card');
+            card.hidden = !wxStations.length;
+            if (!wxStations.length) return;
+            if (!wxStations.some(function (s) { return s.key === wxSelected; })) wxSelected = wxStations[0].key;
+            renderWxTiles();
+            loadWxDetail(wxSelected);
+        }).catch(function () {});
+    }
+    function renderWxTiles() {
+        document.getElementById('wx-tiles').innerHTML = wxStations.map(function (st) {
+            var v = st.values || {}, stale = (Date.now() - new Date(st.last_seen).getTime()) > 3 * 3600e3;
+            var main = v.temperature != null ? wxT(v.temperature) : v.moisture != null ? Math.round(v.moisture) + ' %' : v.wind != null ? v.wind.toFixed(1) : '–';
+            return '<button type="button" class="wx-tile' + (st.key === wxSelected ? ' sel' : '') + (stale ? ' stale' : '') + '" data-key="' + escapeHtml(st.key) + '" style="--wc:' + wxColor(v.temperature) + '">' +
+                '<span class="nm">' + escapeHtml(wxName(st)) + '</span>' +
+                '<span class="sub">' + escapeHtml(wxSub(st)) + '</span>' +
+                '<span class="row"><span class="big">' + escapeHtml(main) + '</span>' + (v.humidity != null ? '<span class="hum">' + Math.round(v.humidity) + ' %</span>' : '') + '</span>' +
+                (wxExtras(v) && v.temperature != null ? '<span class="more">' + escapeHtml(wxExtras(v)) + '</span>' : '') +
+                wxSpark(st.spark || []) +
+                '<span class="foot"><span>' + (st.t_min != null ? wxT(st.t_min) + ' / ' + wxT(st.t_max) + ' 24 h' : '') + '</span><span>' +
+                (v.battery_ok === 0 ? '<span class="bat">battery low</span> · ' : '') + escapeHtml(wxAgo(st.last_seen)) + '</span></span>' +
+                '</button>';
+        }).join('');
+    }
+    document.getElementById('wx-tiles').addEventListener('click', function (e) {
+        var t = e.target.closest('.wx-tile');
+        if (!t) return;
+        wxSelected = t.dataset.key;
+        try { localStorage.setItem('bluewatch_rf_station', wxSelected); } catch (er) {}
+        wxPinned = null;
+        renderWxTiles();
+        loadWxDetail(wxSelected);
+    });
+    function loadWxDetail(key) {
+        var st = wxStations.filter(function (s) { return s.key === key; })[0];
+        if (!st) return;
+        var p = WX_DEMO ? Promise.resolve(wxDemoDetail(st)) : fetch('/api/rf-station?key=' + encodeURIComponent(key)).then(function (r) { return r.json(); });
+        p.then(function (d) { if (key === wxSelected) renderWxDetail(st, d); }).catch(function () {});
+    }
+
+    // Readings -> per clock hour: the last 24 h (outer ring) and the 7 days before, newest outside.
+    function wxHours(readings, now) {
+        var nowT = new Date(now).getTime(), day0 = new Date(nowT); day0.setHours(0, 0, 0, 0);
+        var hours = [];
+        for (var h = 0; h < 24; h++) hours.push({h: h, t: [], hum: [], days: [[], [], [], [], [], [], []], all: []});
+        readings.forEach(function (r) {
+            if (r.temperature == null && r.humidity == null) return;
+            var dt = new Date(r.ts), age = nowT - dt.getTime(), o = hours[dt.getHours()];
+            if (r.temperature != null) o.all.push(r.temperature);
+            if (age <= 864e5) { if (r.temperature != null) o.t.push(r.temperature); if (r.humidity != null) o.hum.push(r.humidity); return; }
+            var back = Math.floor(age / 864e5) - 1;   // 0 = the day before the last 24 h
+            if (back < 7 && r.temperature != null) o.days[back].push(r.temperature);
+        });
+        var avg = function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; };
+        hours.forEach(function (o) {
+            o.temp = avg(o.t); o.humidity = avg(o.hum); o.dayT = o.days.map(avg);
+            o.avg7 = avg(o.all); o.lo = o.all.length ? Math.min.apply(null, o.all) : null; o.hi = o.all.length ? Math.max.apply(null, o.all) : null;
+        });
+        return hours;
+    }
+
+    function wxChart(vals, opts) {
+        // vals: [[time ms, value]], drawn from opts.t0 to opts.t1; a gap over opts.gap ms breaks the line.
+        var W = 600, H = 120, pts = vals.filter(function (p) { return p[1] != null; });
+        if (pts.length < 2) return '<div class="wx-empty">Not enough readings yet</div>';
+        var ys = pts.map(function (p) { return p[1]; });
+        var lo = Math.floor(Math.min.apply(null, ys) - 1), hi = Math.ceil(Math.max.apply(null, ys) + 1);
+        if (hi - lo < (opts.minSpan || 4)) { var m = (hi + lo) / 2; lo = Math.floor(m - (opts.minSpan || 4) / 2); hi = Math.ceil(m + (opts.minSpan || 4) / 2); }
+        var x = function (t) { return ((t - opts.t0) / (opts.t1 - opts.t0) * W).toFixed(1); };
+        var y = function (v) { return (H - 8 - (v - lo) / (hi - lo) * (H - 16)).toFixed(1); };
+        var d = '', prev = null;
+        pts.forEach(function (p) { d += (prev && p[0] - prev[0] <= opts.gap ? ' L' : ' M') + x(p[0]) + ' ' + y(p[1]); prev = p; });
+        var mean = ys.reduce(function (a, b) { return a + b; }, 0) / ys.length, last = pts[pts.length - 1];
+        var bands = '', track = wxCss('--ui-track') || wxCss('--bg-tertiary'), n = opts.bands || 6;
+        for (var b = 0; b < n; b++) bands += '<rect x="' + (b * W / n + 3) + '" y="0" width="' + (W / n - 6) + '" height="' + H + '" fill="' + track + '" opacity=".55"/>';
+        var zero = opts.zero && lo < 0 && hi > 0 ? '<line x1="0" x2="' + W + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="' + wxCss('--k5') + '" stroke-width="1" opacity=".5" vector-effect="non-scaling-stroke"/>' : '';
+        return '<div class="ttl"><span>' + opts.title + '</span><span><i style="background:' + opts.color + '"></i>now ' + opts.fmt(last[1]) +
+            ' &nbsp; <i style="background:' + wxCss('--text-muted') + '"></i>avg ' + opts.fmt(mean) + ' &nbsp; ' + opts.fmt(Math.min.apply(null, ys)) + ' – ' + opts.fmt(Math.max.apply(null, ys)) + '</span></div>' +
+            '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + bands + zero +
+            '<line x1="0" x2="' + W + '" y1="' + y(mean) + '" y2="' + y(mean) + '" stroke="' + wxCss('--text-secondary') + '" stroke-dasharray="2 5" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
+            '<path d="' + d + '" fill="none" stroke="' + opts.color + '" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' +
+            '<circle cx="' + x(last[0]) + '" cy="' + y(last[1]) + '" r="3" fill="' + opts.color + '"/></svg>' +
+            '<div class="ticks"><span>' + opts.left + '</span><span>' + opts.right + '</span></div>';
+    }
+
+    function renderWxDetail(st, data) {
+        var box = document.getElementById('wx-detail'), readings = data.readings || [], nowIso = data.now || new Date().toISOString();
+        var nowD = new Date(nowIso), NOW = nowD.getHours(), MIN = nowD.getMinutes(), hours = wxHours(readings, nowIso);
+        var v = st.values || {}, hasT = readings.some(function (r) { return r.temperature != null; }), hasH = readings.some(function (r) { return r.humidity != null; });
+        var nowT = nowD.getTime(), day = readings.filter(function (r) { return nowT - new Date(r.ts).getTime() <= 864e5; });
+        var tDay = day.map(function (r) { return r.temperature; }).filter(function (t) { return t != null; });
+        var tAll = readings.map(function (r) { return r.temperature; }).filter(function (t) { return t != null; });
+        var avg = function (a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; };
+        var mn = function (a) { return a.length ? Math.min.apply(null, a) : null; }, mx = function (a) { return a.length ? Math.max.apply(null, a) : null; };
+        var daysHeard = {};
+        readings.forEach(function (r) { daysHeard[r.ts.slice(0, 10)] = 1; });
+        var kv = function (k, val, cls) { return '<div class="wx-kv"><span>' + k + '</span><span' + (cls ? ' class="' + cls + '"' : '') + '>' + val + '</span></div>'; };
+        var nowRows = '';
+        if (v.temperature != null) nowRows += kv('Temperature', wxT(v.temperature));
+        if (v.humidity != null) nowRows += kv('Humidity', Math.round(v.humidity) + ' %');
+        if (v.moisture != null) nowRows += kv('Soil moisture', Math.round(v.moisture) + ' %');
+        if (v.wind != null) nowRows += kv('Wind', v.wind.toFixed(1) + (v.gust != null ? ' / ' + v.gust.toFixed(1) : '') + ' km/h');
+        if (v.wind_dir != null) nowRows += kv('Direction', Math.round(v.wind_dir) + '°');
+        if (v.rain != null) nowRows += kv('Rain total', v.rain.toFixed(1) + ' mm');
+        if (v.pressure != null) nowRows += kv('Pressure', Math.round(v.pressure) + ' hPa');
+        if (v.battery_ok != null) nowRows += kv('Battery', v.battery_ok ? 'ok' : '<b style="color:var(--accent-red)">low</b>');
+        nowRows += kv('Signal', st.rssi != null ? Number(st.rssi).toFixed(1) + ' dB' : '–') + kv('Last heard', escapeHtml(wxAgo(st.last_seen)));
+        box.innerHTML =
+            '<div class="wx-dhead"><div class="t">' + escapeHtml(wxName(st)) + '<span>' + escapeHtml(wxSub(st)) + '</span></div>' +
+            '<a href="/#device=' + encodeURIComponent(st.key) + '">Device details &rarr;</a></div>' +
+            '<div class="wx-grid">' +
+            (hasT ? '<div><div class="wx-ring"><svg viewBox="0 0 320 320" role="img" aria-label="Temperature by hour, last 24 h and the 7 days before"></svg>' +
+                '<div class="wx-center"><div><div class="v"></div><div class="l"></div></div></div></div></div>' : '<div class="wx-empty">No temperature from this sensor.</div>') +
+            '<div><div class="wx-cards">' +
+            '<div class="wx-c" style="--kc:var(--k1)"><div class="cap">Now</div>' + nowRows + '</div>' +
+            '<div class="wx-c" style="--kc:var(--k3)"><div class="cap wx-hcap"></div><div class="wx-hour"></div></div>' +
+            '<div class="wx-c" style="--kc:var(--k2)"><div class="cap">Last 24 h</div>' + kv('Lowest', wxT(mn(tDay))) + kv('Highest', wxT(mx(tDay))) + kv('Average', wxT(avg(tDay))) +
+                (hasH ? kv('Humidity', st.h_min != null ? Math.round(st.h_min) + '–' + Math.round(st.h_max) + ' %' : '–') : '') + kv('Readings', day.length) + '</div>' +
+            '<div class="wx-c" style="--kc:var(--k4)"><div class="cap">7 days</div>' + kv('Lowest', wxT(mn(tAll))) + kv('Highest', wxT(mx(tAll))) + kv('Average', wxT(avg(tAll))) +
+                kv('Days heard', Object.keys(daysHeard).length) + kv('First heard', escapeHtml(new Date(st.first_seen).toLocaleDateString([], {month: 'short', day: 'numeric'}))) + '</div>' +
+            '</div></div></div>' +
+            '<div class="wx-charts"></div>' +
+            (hasT ? '<div class="wx-legend"><span><i style="background:linear-gradient(90deg,' + WX_STOPS.map(function (s) { return wxColor(s[0]); }).join(',') + ')"></i>-20° &rarr; 28°</span>' +
+                '<span>outer ring: last 24 h &middot; inner rings: the 7 days before</span><span>hover an hour &middot; click to lock</span></div>' : '');
+
+        // Charts: temperature and humidity 24 h, temperature 7 days.
+        var series = function (key, since) { return readings.filter(function (r) { return nowT - new Date(r.ts).getTime() <= since; }).map(function (r) { return [new Date(r.ts).getTime(), r[key]]; }); };
+        var fmtT = function (t) { return wxT(t); }, fmtP = function (h) { return Math.round(h) + ' %'; };
+        var charts = '', recent = day.length >= 2;
+        if (hasT && recent) charts += '<div class="wx-ch">' + wxChart(series('temperature', 864e5), {title: 'Temperature · 24 h', t0: nowT - 864e5, t1: nowT, gap: 1800e3, color: wxColor(v.temperature), fmt: fmtT, left: '24 h ago', right: 'now', zero: true}) + '</div>';
+        if (!recent) {}
+        else if (hasH) charts += '<div class="wx-ch">' + wxChart(series('humidity', 864e5), {title: 'Humidity · 24 h', t0: nowT - 864e5, t1: nowT, gap: 1800e3, color: wxCss('--k5'), fmt: fmtP, left: '24 h ago', right: 'now', minSpan: 10}) + '</div>';
+        else if (readings.some(function (r) { return r.moisture != null; })) charts += '<div class="wx-ch">' + wxChart(series('moisture', 864e5), {title: 'Soil moisture · 24 h', t0: nowT - 864e5, t1: nowT, gap: 1800e3, color: wxCss('--k2'), fmt: fmtP, left: '24 h ago', right: 'now', minSpan: 10}) + '</div>';
+        if (hasT) {
+            var wk = function (d) { return new Date(d).toLocaleDateString([], {weekday: 'short', day: 'numeric'}); };
+            charts += '<div class="wx-ch wide">' + wxChart(series('temperature', 7 * 864e5), {title: 'Temperature · 7 days', t0: nowT - 7 * 864e5, t1: nowT, gap: 3 * 3600e3, color: wxColor(avg(tAll)), fmt: fmtT, left: wk(nowT - 7 * 864e5), right: 'now', bands: 7, zero: true}) + '</div>';
+        }
+        box.querySelector('.wx-charts').innerHTML = charts;
+        if (!hasT) { box.querySelector('.wx-hcap').parentNode.remove(); return; }
+
+        // The ring: same geometry as the device's day ring in Device details.
+        var svg = box.querySelector('.wx-ring svg'), C = 160, R0 = 108, R1 = 146;
+        function pt(a, r) { return [C + r * Math.cos(a), C + r * Math.sin(a)]; }
+        function ang(h) { return (h / 24) * 2 * Math.PI - Math.PI / 2; }
+        function seg(h, r0, r1, extra) { var a0 = ang(h) + .022, a1 = ang(h + 1) - .022, p0 = pt(a0, r0), p1 = pt(a1, r0), p2 = pt(a1, r1), p3 = pt(a0, r1);
+            return '<path ' + extra + ' d="M' + p0 + ' A' + r0 + ' ' + r0 + ' 0 0 1 ' + p1 + ' L' + p2 + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p3 + ' Z"/>'; }
+        function draw(active) {
+            var track = wxCss('--ui-track') || wxCss('--bg-tertiary'), faint = wxCss('--text-muted'), acc = wxCss('--ui-accent'), out = '';
+            hours.forEach(function (o) {
+                var on = active == null || active === o.h;
+                out += seg(o.h, R0, R1, 'fill="' + track + '" opacity=".6"');
+                if (o.temp != null) out += seg(o.h, R0, R1, 'fill="' + wxColor(o.temp) + '" opacity="' + (on ? .9 : .3) + '"');
+                o.dayT.forEach(function (t, w) { var r0 = 96 - w * 8;
+                    out += seg(o.h, r0, r0 + 5, 'fill="' + track + '" opacity=".45"');
+                    if (t != null) out += seg(o.h, r0, r0 + 5, 'fill="' + wxColor(t) + '" opacity="' + (on ? .85 : .25) + '"'); });
+                if (active === o.h) out += seg(o.h, 40, R1 + 4, 'fill="none" stroke="' + acc + '" stroke-width="1.5"');
+            });
+            for (var h = 0; h < 24; h += 3) { var t = pt(ang(h), R1 + 12); out += '<text x="' + t[0] + '" y="' + (t[1] + 4) + '" text-anchor="middle" font-size="10" fill="' + faint + '" font-family="ui-monospace,monospace">' + wxHh(h) + '</text>'; }
+            var na = ang(NOW + MIN / 60), n0 = pt(na, 40), n1 = pt(na, R1 + 3);
+            out += '<line x1="' + n0[0] + '" y1="' + n0[1] + '" x2="' + n1[0] + '" y2="' + n1[1] + '" stroke="' + wxCss('--k3') + '" stroke-width="2.5"/>';
+            hours.forEach(function (o) { out += seg(o.h, 38, R1 + 16, 'fill="transparent" class="wx-hit" data-h="' + o.h + '" tabindex="0" role="button" aria-label="' + wxHh(o.h) + ':00" style="cursor:pointer;outline:none"'); });
+            svg.innerHTML = out;
+            svg.querySelectorAll('.wx-hit').forEach(function (el) { var hr = +el.getAttribute('data-h');
+                el.addEventListener('mouseenter', function () { if (wxPinned == null) show(hr); });
+                el.addEventListener('focus', function () { show(hr); });
+                el.addEventListener('click', function (e) { e.stopPropagation(); wxPinned = wxPinned === hr ? null : hr; show(wxPinned); }); });
+        }
+        function show(h) {
+            var o = hours[h == null ? NOW : h];
+            var big = h == null ? v.temperature : o.temp;
+            box.querySelector('.wx-center .v').textContent = wxT(big);
+            box.querySelector('.wx-center .v').style.color = wxColor(big);
+            var fresh = Date.now() - new Date(st.last_seen).getTime() < 3600e3;
+            box.querySelector('.wx-center .l').textContent = h == null ? (fresh ? 'now' : wxAgo(st.last_seen)) + (v.humidity != null ? ' · ' + Math.round(v.humidity) + ' %' : '')
+                : wxHh(o.h) + '–' + wxHh((o.h + 1) % 24) + (o.humidity != null ? ' · ' + Math.round(o.humidity) + ' %' : '');
+            box.querySelector('.wx-hcap').textContent = wxHh(o.h) + ':00–' + wxHh((o.h + 1) % 24) + ':00' + (h == null ? ' (now)' : wxPinned != null ? ' · locked' : '');
+            box.querySelector('.wx-hour').innerHTML = kv('Last 24 h', wxT(o.temp)) + kv('7-day average', wxT(o.avg7)) +
+                kv('7-day range', o.lo != null ? wxT(o.lo) + ' – ' + wxT(o.hi) : '–') + (o.humidity != null ? kv('Humidity', Math.round(o.humidity) + ' %') : '') +
+                kv('Days with data', o.dayT.filter(function (t) { return t != null; }).length + (o.temp != null ? 1 : 0) + '/8');
+            draw(h);
+        }
+        svg.addEventListener('mouseleave', function () { if (wxPinned == null) show(null); });
+        box.querySelector('.wx-grid').addEventListener('click', function () { if (wxPinned != null) { wxPinned = null; show(null); } });
+        show(wxPinned);
+    }
+    loadStations();
+    setInterval(loadStations, 60000);
 </script>
 </body>
 </html>

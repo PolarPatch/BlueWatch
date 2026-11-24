@@ -7,7 +7,7 @@ import logging
 import re
 import statistics
 import aiosqlite
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from dataclasses import dataclass
 
@@ -279,6 +279,17 @@ CREATE TABLE IF NOT EXISTS rf_band (
     decodes INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (freq, bucket)
 ) WITHOUT ROWID;
+
+-- Weather stations (rfstations.py): one climate reading per rtl_433 sensor
+-- per 5-minute bucket, kept 8 days, for the Weather stations box on /rf.
+CREATE TABLE IF NOT EXISTS rf_readings (
+    device_key TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    values_json TEXT NOT NULL,
+    rssi REAL,
+    PRIMARY KEY (device_key, ts)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_rf_readings_ts ON rf_readings(ts);
 
 CREATE TABLE IF NOT EXISTS rf_band_events (
     freq TEXT NOT NULL,
@@ -3578,6 +3589,102 @@ async def get_rf_band_events(limit: int = 30) -> list[dict]:
     ]
 
 
+_rf_readings_pruned = 0.0
+
+
+async def save_rf_reading(device_key: str, values: dict, rssi: Optional[float], now: Optional[datetime] = None) -> None:
+    """One weather-station reading; the newest in each 5-minute bucket wins."""
+    global _rf_readings_pruned
+    from . import rfstations
+    if EXCLUDE.matches(device_key):
+        return
+    now = now or datetime.now()
+    async with _connect() as db:
+        await db.execute(
+            "INSERT OR REPLACE INTO rf_readings (device_key, ts, values_json, rssi) VALUES (?, ?, ?, ?)",
+            (device_key, rfstations.bucket(now).isoformat(), json.dumps(values), rssi),
+        )
+        if time.monotonic() - _rf_readings_pruned > 3600:
+            _rf_readings_pruned = time.monotonic()
+            cutoff = (now - timedelta(days=rfstations.KEEP_DAYS)).isoformat()
+            await db.execute("DELETE FROM rf_readings WHERE ts < ?", (cutoff,))
+        await db.commit()
+
+
+async def get_rf_readings(since: datetime, device_key: Optional[str] = None) -> list[dict]:
+    """Weather-station readings since a time, oldest first."""
+    sql = "SELECT device_key, ts, values_json, rssi FROM rf_readings WHERE ts >= ?"
+    params: list = [since.isoformat()]
+    if device_key is not None:
+        sql += " AND device_key = ?"
+        params.append(device_key)
+    async with _connect() as db:
+        async with db.execute(sql + " ORDER BY ts", params) as cursor:
+            rows = await cursor.fetchall()
+    out = []
+    for key, ts, vj, rssi in rows:
+        try:
+            out.append({"device_key": key, "ts": datetime.fromisoformat(ts), "values": json.loads(vj), "rssi": rssi})
+        except (ValueError, TypeError):
+            continue
+    return out
+
+
+async def get_device_note_titles(macs: list[str]) -> dict:
+    """First line of each device's note, used as a name where a device has
+    no name of its own (weather stations)."""
+    out: dict = {}
+    async with _connect() as db:
+        for start in range(0, len(macs), 400):
+            subset = macs[start:start + 400]
+            async with db.execute(
+                f"SELECT mac, notes FROM devices WHERE notes IS NOT NULL AND mac IN ({', '.join('?' for _ in subset)})",
+                subset,
+            ) as cursor:
+                for mac, notes in await cursor.fetchall():
+                    title = (notes or "").strip().splitlines()[0].strip() if (notes or "").strip() else ""
+                    if title:
+                        out[mac] = title[:40]
+    return out
+
+
+async def backfill_rf_readings() -> int:
+    """Fill rf_readings from the raw RF log once (per BACKFILL version), so
+    stations show up with some history right after an upgrade."""
+    from . import rfstations
+    if await get_raw_setting("rf_readings_backfill") == rfstations.BACKFILL:
+        return 0
+    async with _connect() as db:
+        await db.execute("DELETE FROM rf_readings")
+        async with db.execute("SELECT timestamp, model, device_key, rssi, raw_json FROM rf_log "
+                              "WHERE device_key IS NOT NULL ORDER BY id") as cursor:
+            rows = await cursor.fetchall()
+        cutoff = datetime.now() - timedelta(days=rfstations.KEEP_DAYS)
+        batch = {}
+        for stamp, model, key, rssi, raw_json in rows:
+            if EXCLUDE.matches(key):
+                continue
+            try:
+                raw = json.loads(raw_json)
+                # rf_log.timestamp is SQLite's CURRENT_TIMESTAMP (UTC); store local like everything else.
+                utc = datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc)
+                zone = timefmt.server_zone()
+                when = (utc.astimezone(zone) if zone else utc.astimezone()).replace(tzinfo=None)
+            except (ValueError, TypeError):
+                continue
+            values = rfstations.stored_values(raw)
+            if when < cutoff or not rfstations.is_station(model, values):
+                continue
+            batch[(key, rfstations.bucket(when).isoformat())] = (json.dumps(values), rssi)
+        await db.executemany(
+            "INSERT OR REPLACE INTO rf_readings (device_key, ts, values_json, rssi) VALUES (?, ?, ?, ?)",
+            [(k, ts, vj, r) for (k, ts), (vj, r) in batch.items()],
+        )
+        await db.commit()
+    await set_setting("rf_readings_backfill", rfstations.BACKFILL)
+    return len(batch)
+
+
 async def get_rf_log(limit: int = 200) -> list[dict]:
     """Newest-first raw rtl_433 events for the /rf page."""
     async with _connect() as db:
@@ -5045,7 +5152,8 @@ async def delete_excluded_devices() -> int:
         for table in ("devices", "ear_heard", "hourly_seen", "type_alerts"):
             async with db.execute(f"SELECT DISTINCT mac FROM {table}") as cursor:
                 macs.update(r[0] for r in await cursor.fetchall() if EXCLUDE.matches(r[0]))
-        async with db.execute("SELECT DISTINCT device_key FROM rf_log WHERE device_key IS NOT NULL") as cursor:
+        async with db.execute("SELECT DISTINCT device_key FROM rf_log WHERE device_key IS NOT NULL "
+                              "UNION SELECT DISTINCT device_key FROM rf_readings") as cursor:
             rf_keys = [r[0] for r in await cursor.fetchall() if EXCLUDE.matches(r[0])]
         macs_l = sorted(macs)
         deleted = 0
@@ -5059,5 +5167,6 @@ async def delete_excluded_devices() -> int:
         for start in range(0, len(rf_keys), 400):
             subset = rf_keys[start:start + 400]
             await db.execute(f"DELETE FROM rf_log WHERE device_key IN ({', '.join('?' for _ in subset)})", subset)
+            await db.execute(f"DELETE FROM rf_readings WHERE device_key IN ({', '.join('?' for _ in subset)})", subset)
         await db.commit()
     return deleted
