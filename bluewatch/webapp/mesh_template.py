@@ -283,7 +283,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 <div>
                     <label for="set-sniffers">LoRa listener boards</label>
                     <textarea id="set-sniffers" rows="2" placeholder="tcp:192.168.1.70&#10;/dev/ttyUSB1" style="width:100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem;"></textarea>
-                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware. They only listen, except a reply you send from this page (firmware 0.3+). One per line, USB or tcp:host (port 5050).</div>
+                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware. They only listen, except a reply you send from this page (firmware 0.3+). One board hears one network, or alternates with "hop on". One per line, USB or tcp:host (port 5050).</div>
                 </div>
                 <div>
                     <label for="set-hashtags">MeshCore #hashtag channels</label>
@@ -300,10 +300,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     </details>
 
     <div class="about">
-        <p>BlueWatch only sends when you press Send: one short reply on a public channel, through your LoRa listener board (bluewatch-lora 0.3+, its own LoRa chip), or else your own Meshtastic or MeshCore node. At most one message every 5 seconds and 10 % airtime per hour. The node name, region and preset are in Config &gt; Mesh. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
-        <p>Logged: Meshtastic channels with no key or the published default key, MeshCore's Public channel and #hashtag channels. Needs the optional Python packages: pip install meshtastic and/or meshcore.</p>
-        <p>Nodes heard: from your own Meshtastic node (every packet it hears, and its node list) and MeshCore companion (every packet it logs, and its contacts), and from LoRa listener boards. Every Meshtastic packet names its sender, and names, role and position come from node info on the default channels. A MeshCore node shows up when it sends an advert, and only when the advert's signature checks out. Hops 0 = heard directly; a relayed node is somewhere in the mesh, and its signal is that of the repeater. Positions are what the node gives out about itself. Packets that came over the internet (MQTT) are left out.</p>
-        <p>LoRa listener boards receive, and BlueWatch decrypts the public channels with their published keys. One board hears one setting (Meshtastic LongFast 869.525 MHz or MeshCore EU/UK Narrow 869.618 MHz), so use one per network, or let one alternate with "hop on". A message heard by both a node and a listener is stored once.</p>
+        <p>Sending: only when you press Send or Send advert. One short reply on a public channel, at most one every 5 seconds and 10 % airtime per hour. Your node still sends its own node info or adverts, as its firmware is set. Name, region and preset: Config &gt; Mesh.</p>
+        <p>Logged: Meshtastic channels with no key or the default key, MeshCore Public and #hashtag channels. Needs pip install meshtastic and/or meshcore.</p>
+        <p>Nodes: from your own nodes and LoRa listeners. A MeshCore node counts only with a correctly signed advert, and packets that came over the internet (MQTT) are left out. Hops 0 = heard directly; for a relayed node the signal is that of the last repeater. Positions are what nodes say about themselves.</p>
     </div>
 </div>
 
