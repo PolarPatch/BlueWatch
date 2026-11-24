@@ -187,6 +187,11 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-clock { position: absolute; top: 1rem; left: 1.3rem; pointer-events: none; }
     .mr-time { font: 300 2.6rem var(--font-mono); line-height: 1; color: var(--text-primary); }
     .mr-date { font-size: 0.85rem; letter-spacing: 0.06em; color: var(--text-primary); margin-top: 0.35rem; }
+    .mr-nopos { position: absolute; inset: 0; display: grid; place-content: center; gap: 0.5rem; text-align: center; padding: 2rem; }
+    .mr-nopos[hidden] { display: none; }
+    .mr-nopos b { font-size: 1rem; color: var(--text-primary); }
+    .mr-nopos span { font-size: 0.75rem; color: var(--text-secondary); max-width: 34rem; }
+    .mr-radar.off .mr-clock, .mr-radar.off .mr-count { display: none; }
     .mr-count { position: absolute; bottom: 1rem; left: 1.3rem; font-size: 0.95rem; color: var(--text-primary); pointer-events: none; }
     .mr-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-rows: auto 13rem auto; gap: 0.5rem; min-width: 0; }
     .mr-side .mr-chips, .mr-side .mr-pos { grid-column: 1 / -1; }
@@ -322,7 +327,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
         <div class="mr-grid">
             <div class="mr-radar"><canvas role="img" aria-label="Radar of the nodes around you, by distance and direction; north is up"></canvas>
-                <div class="mr-clock"><div class="mr-time"></div><div class="mr-date"></div></div><div class="mr-count"></div></div>
+                <div class="mr-clock"><div class="mr-time"></div><div class="mr-date"></div></div><div class="mr-count"></div>
+                <div class="mr-nopos" hidden><b>The radar needs to know where you are</b><span>Write your position in the field under the radar (latitude, longitude), or give your own MeshCore or Meshtastic node a position. Then the nodes around you show up here, by distance and direction.</span></div></div>
             <div class="mr-side">
                 <div class="mr-chips"></div>
                 <div class="mr-sel"></div>
@@ -930,14 +936,26 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
 
         function load() {
             var p = DEMO ? Promise.resolve(demo()) : fetch('/api/mesh/radar').then(function (r) { return r.json(); });
-            p.then(function (d) { data = d; render(); }).catch(function () {});
+            p.then(function (d) {
+                // a node heard again since the last look sends a ping
+                (d.nodes || []).forEach(function (n) { var k = key(n), t = DEMO ? (n.age_s < 600 && Math.random() < 0.5 ? Date.now() : 0) : Date.parse(n.last_seen || 0) || 0;
+                    if (lastSeen[k] != null && t > lastSeen[k]) pings.push({k: k, t0: performance.now() + Math.random() * 1500});
+                    lastSeen[k] = Math.max(lastSeen[k] || 0, t); });
+                data = d; render();
+            }).catch(function () {});
         }
 
 
         // ---- the radar screen, drawn every frame: dotted rings, a turning sweep
         // with a fading tail, pulse rings from the centre, and a blip with the
         // node's name each time the sweep passes a node. After the T-Pager.
-        var plots = [], blips = [], pulses = [], lastAng = null, running = false, visible = true, SWEEP_MS = 4200;
+        // After wadamesh's Constellation screensaver (behaviour only, own code).
+        var plots = [], flares = {}, pings = [], sonar = [], lastAng = null, running = false, visible = true, SWEEP_MS = 6000;
+        var clutter = [];
+        (function () { var r0 = 11; for (var i = 0; i < 70; i++) { r0 = (r0 * 16807) % 2147483647; var a = r0 / 2147483647 * 360; r0 = (r0 * 16807) % 2147483647; clutter.push({a: a, r: 0.12 + 0.86 * Math.sqrt(r0 / 2147483647)}); } })();
+        // How solid a node is by when it was last heard: under 10 min solid, over 6 h a ghost.
+        function levelA(age) { return age == null ? 0.2 : age < 600 ? 1 : age < 3600 ? 0.62 : age < 21600 ? 0.42 : 0.2; }
+        var lastSeen = {};
         var canvas = card.querySelector('.mr-radar canvas'), ctx = canvas.getContext('2d');
         var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         function rgb(c) { ctx.fillStyle = '#000'; ctx.fillStyle = c || '#888'; var v = ctx.fillStyle;
@@ -945,81 +963,84 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             var m = v.match(/[\d.]+/g) || [136, 136, 136]; return [+m[0], +m[1], +m[2]]; }
         function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; }
         function frame(now) {
+            if (!data || !data.here) { running = false; return; }
             var W = canvas.clientWidth, H = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
-            if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+            if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx.clearRect(0, 0, W, H);
             var CX = W / 2, C = H / 2, R = Math.min(H / 2 - 10, W / 2 - 10), acc = rgb(css('--ui-accent')), txt = rgb(css('--text-primary')), mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
-            // dotted rings
+            var rad = function (deg) { return (deg - 90) * Math.PI / 180; }, RING_A = 0.38;
+            // range rings: dotted and faint, a scale rather than content
             ctx.lineCap = 'round';
-            [0.36, 0.68, 1].forEach(function (f, i) {
-                ctx.beginPath(); ctx.setLineDash([0.01, i === 2 ? 6 : 5]); ctx.lineWidth = 1.8;
-                ctx.strokeStyle = rgba(acc, 0.55); ctx.arc(CX, C, R * f, 0, Math.PI * 2); ctx.stroke();
+            [0.36, 0.68, 1].forEach(function (f) {
+                ctx.beginPath(); ctx.setLineDash([0.01, 6]); ctx.lineWidth = 1.8;
+                ctx.strokeStyle = rgba(acc, RING_A); ctx.arc(CX, C, R * f, 0, Math.PI * 2); ctx.stroke();
             });
             ctx.setLineDash([]);
-            // pulse rings from the centre every few seconds
-            if (!still && (!pulses.length || now - pulses[pulses.length - 1] > 3200)) pulses.push(now);
-            pulses = pulses.filter(function (t0) { return now - t0 < 2600; });
-            pulses.forEach(function (t0) { var p = (now - t0) / 2600;
-                ctx.beginPath(); ctx.lineWidth = 2.2 * (1 - p) + 0.6; ctx.strokeStyle = rgba(acc, 0.55 * (1 - p));
-                ctx.arc(CX, C, R * (0.1 + 0.95 * p), 0, Math.PI * 2); ctx.stroke(); });
-            // sweep: north up, clockwise; a bright leading edge and a tail that fades out
-            var ang = still ? 40 : ((now % SWEEP_MS) / SWEEP_MS) * 360, rad = function (deg) { return (deg - 90) * Math.PI / 180; };
-            for (var i = 0; i < 36; i++) {
-                var a0 = ang - (i + 1) * 1.2, a1 = ang - i * 1.2;
-                ctx.beginPath(); ctx.moveTo(CX, C); ctx.arc(CX, C, R * 1.02, rad(a0), rad(a1)); ctx.closePath();
-                ctx.fillStyle = rgba(acc, 0.42 * Math.pow(1 - i / 36, 2.2)); ctx.fill();
+            // the beam: one turn in six seconds, a 40 degree afterglow behind it
+            var ang = still ? 40 : ((now % SWEEP_MS) / SWEEP_MS) * 360;
+            if (lastAng != null && !still && ang < lastAng) sonar.push(now);          // passed north: a ring rolls out
+            for (var i = 0; i < 40; i++) {
+                ctx.beginPath(); ctx.moveTo(CX, C); ctx.arc(CX, C, R, rad(ang - i - 1), rad(ang - i)); ctx.closePath();
+                ctx.fillStyle = rgba(acc, 0.36 * Math.pow(1 - i / 40, 2)); ctx.fill();
             }
-            ctx.beginPath(); ctx.moveTo(CX, C); ctx.lineTo(CX + R * 1.02 * Math.cos(rad(ang)), C + R * 1.02 * Math.sin(rad(ang)));
-            ctx.strokeStyle = rgba(acc, 0.85); ctx.lineWidth = 1.4; ctx.stroke();
-            // a node the sweep just passed lights up
+            ctx.beginPath(); ctx.moveTo(CX, C); ctx.lineTo(CX + R * Math.cos(rad(ang)), C + R * Math.sin(rad(ang)));
+            ctx.strokeStyle = rgba(acc, 0.7); ctx.lineWidth = 1.2; ctx.stroke();
+            // faint returns scattered in the afterglow, like a radar's clutter
+            clutter.forEach(function (c) { var behind = ((ang - c.a) % 360 + 360) % 360; if (behind > 40) return;
+                ctx.beginPath(); ctx.arc(CX + c.r * R * Math.cos(rad(c.a)), C + c.r * R * Math.sin(rad(c.a)), 1.1, 0, Math.PI * 2);
+                ctx.fillStyle = rgba(acc, 0.5 * (1 - behind / 40)); ctx.fill(); });
+            // the sonar ring
+            sonar = sonar.filter(function (t0) { return now - t0 < 1800; });
+            sonar.forEach(function (t0) { var p = (now - t0) / 1800;
+                ctx.beginPath(); ctx.arc(CX, C, R * p, 0, Math.PI * 2); ctx.strokeStyle = rgba(acc, RING_A * (1 - p)); ctx.lineWidth = 1.4; ctx.stroke(); });
+            // a node the beam crosses flares and settles back
             if (lastAng != null && !still) {
                 var from = lastAng, to = ang < lastAng ? ang + 360 : ang;
-                plots.forEach(function (p) { var b = p.ang < from ? p.ang + 360 : p.ang;
-                    if (b > from && b <= to) blips.push({k: p.k, t0: now}); });
+                plots.forEach(function (p) { var b = p.ang < from ? p.ang + 360 : p.ang; if (b > from && b <= to) flares[p.k] = now; });
             }
             lastAng = ang;
-            var BLIP_MS = 1500;
-            blips = blips.filter(function (b) { return now - b.t0 < BLIP_MS; });
-            // lines to nodes heard directly
+            // routes: nodes heard directly, with light running in along the fresh ones
             plots.forEach(function (p) {
                 if (p.n.min_hops !== 0) return;
-                ctx.beginPath(); ctx.moveTo(CX, C); ctx.lineTo(CX + p.x * R, C + p.y * R);
-                ctx.strokeStyle = rgba(acc, sel && sel !== p.k ? 0.12 : 0.45); ctx.lineWidth = 1; ctx.stroke();
-            });
-            // nodes: hollow diamond = repeater, dot = companion, small square = other
-            plots.forEach(function (p) {
-                var x = CX + p.x * R, y = C + p.y * R, col = rgb(css(KIND[p.n.kind][1])), a = (p.fresh ? 0.95 : 0.4) * (sel && sel !== p.k ? 0.35 : 1);
-                ctx.strokeStyle = rgba(col, a); ctx.fillStyle = rgba(col, a); ctx.lineWidth = 1.4;
-                if (p.n.kind === 'repeater') { ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.stroke(); }
-                else if (p.n.kind === 'other') { ctx.strokeRect(x - 3.5, y - 3.5, 7, 7); }
-                else { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
-                if (sel === p.k) { ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.strokeStyle = rgba(acc, 0.9); ctx.stroke(); }
-                if (p.n.kind === 'repeater' && sel !== p.k) {
-                    ctx.font = '10px ' + mono; ctx.fillStyle = rgba(txt, 0.35 * a); ctx.textBaseline = 'middle';
-                    ctx.textAlign = p.x >= 0 ? 'left' : 'right'; ctx.fillText(p.name, x + (p.x >= 0 ? 9 : -9), y);
+                var x = CX + p.x * R, y = C + p.y * R, la = levelA(p.n.age_s) * (sel && sel !== p.k ? 0.3 : 1);
+                ctx.beginPath(); ctx.moveTo(CX, C); ctx.lineTo(x, y); ctx.strokeStyle = rgba(acc, 0.32 * la); ctx.lineWidth = 1; ctx.stroke();
+                if (p.n.age_s != null && p.n.age_s < 600 && !still) {
+                    var len = Math.hypot(x - CX, y - C), off = (now / 1000 * 26) % 14;
+                    ctx.setLineDash([3, 11]); ctx.lineDashOffset = off; ctx.beginPath(); ctx.moveTo(CX, C); ctx.lineTo(x, y);
+                    ctx.strokeStyle = rgba(acc, 0.9); ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
                 }
             });
-            // blips: a few glowing circles that bloom and fade, and the name, big
-            blips.forEach(function (b) {
-                var p = plots.filter(function (q) { return q.k === b.k; })[0]; if (!p) return;
-                var t = (now - b.t0) / BLIP_MS, x = CX + p.x * R, y = C + p.y * R, col = rgb(css(KIND[p.n.kind][1]));
-                // trailing blips behind the node (against the turn), the first one brightest
-                [0, 1, 2].forEach(function (j) { var u = Math.max(0, t - j * 0.08);
-                    var bx = x - j * 8 * Math.cos(rad(p.ang)), by = y - j * 8 * Math.sin(rad(p.ang));
-                    var tx = bx + j * 6 * Math.cos(rad(p.ang - 90)), ty = by + j * 6 * Math.sin(rad(p.ang - 90));
-                    ctx.beginPath(); ctx.arc(j ? tx : x, j ? ty : y, (j ? 4 : 5) + 4 * u, 0, Math.PI * 2);
-                    ctx.fillStyle = rgba(col, (j ? 0.35 : 0.8) * Math.pow(1 - t, 1.5)); ctx.fill(); });
-                if (t < 0.7) { ctx.beginPath(); ctx.arc(x, y, 4 + 18 * t / 0.7, 0, Math.PI * 2); ctx.strokeStyle = rgba(col, 0.6 * (1 - t / 0.7)); ctx.lineWidth = 1.2; ctx.stroke(); }
-                ctx.font = '600 15px ' + mono; ctx.textBaseline = 'middle'; ctx.textAlign = p.x >= 0 ? 'left' : 'right';
-                ctx.fillStyle = rgba(txt, Math.pow(1 - t, 1.3)); ctx.fillText(p.name, x + (p.x >= 0 ? 13 : -13), y);
+            // pings: a packet came in from this node; never brighter than the rings
+            pings = pings.filter(function (g) { return now - g.t0 < 1600; });
+            pings.forEach(function (g) { if (now < g.t0) return; var p = plots.filter(function (q) { return q.k === g.k; })[0]; if (!p) return;
+                var u = (now - g.t0) / 1600;
+                ctx.beginPath(); ctx.arc(CX + p.x * R, C + p.y * R, 4 + 20 * u, 0, Math.PI * 2);
+                ctx.strokeStyle = rgba(acc, RING_A * (1 - u)); ctx.lineWidth = 1.3; ctx.stroke(); });
+            // the nodes: dot = companion, hollow diamond = repeater, hollow square = room or sensor
+            plots.forEach(function (p) {
+                var x = CX + p.x * R, y = C + p.y * R, col = rgb(css(KIND[p.n.kind][1]));
+                var fl = flares[p.k] != null ? Math.max(0, 1 - (now - flares[p.k]) / 1400) : 0;
+                var a = Math.min(1, levelA(p.n.age_s) + 0.6 * fl) * (sel && sel !== p.k ? 0.35 : 1);
+                if (fl > 0) { ctx.beginPath(); ctx.arc(x, y, 5 + 5 * fl, 0, Math.PI * 2); ctx.fillStyle = rgba(col, 0.28 * fl); ctx.fill(); }
+                ctx.strokeStyle = rgba(col, a); ctx.fillStyle = rgba(col, a); ctx.lineWidth = 1.4;
+                var s2 = 1 + 0.35 * fl;
+                if (p.n.kind === 'repeater') { ctx.beginPath(); ctx.moveTo(x, y - 5 * s2); ctx.lineTo(x + 5 * s2, y); ctx.lineTo(x, y + 5 * s2); ctx.lineTo(x - 5 * s2, y); ctx.closePath(); ctx.stroke(); }
+                else if (p.n.kind === 'other') { ctx.strokeRect(x - 3.5 * s2, y - 3.5 * s2, 7 * s2, 7 * s2); }
+                else { ctx.beginPath(); ctx.arc(x, y, 3 * s2, 0, Math.PI * 2); ctx.fill(); }
+                if (sel === p.k) { ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.strokeStyle = rgba(acc, 0.9); ctx.lineWidth = 1.2; ctx.stroke(); }
+                // names: repeaters and the selected node always, others while they flare
+                var show = sel === p.k ? 1 : Math.max(p.n.kind === 'repeater' ? 0.45 * levelA(p.n.age_s) : 0, fl);
+                if (show > 0.02) {
+                    ctx.font = (sel === p.k || fl > 0.3 ? '600 13px ' : '11px ') + mono; ctx.textBaseline = 'middle'; ctx.textAlign = p.x >= 0 ? 'left' : 'right';
+                    ctx.fillStyle = rgba(txt, show); ctx.fillText(p.name, x + (p.x >= 0 ? 11 : -11), y + (p.stack || 0) * 15);
+                }
             });
-            if (sel) plots.forEach(function (p) { if (p.k !== sel) return; var x = CX + p.x * R, y = C + p.y * R;
-                ctx.font = '600 13px ' + mono; ctx.textBaseline = 'middle'; ctx.textAlign = p.x >= 0 ? 'left' : 'right';
-                ctx.fillStyle = rgba(txt, 0.95); ctx.fillText(p.name, x + (p.x >= 0 ? 14 : -14), y); });
-            // you, in the middle
-            ctx.beginPath(); ctx.arc(CX, C, 7, 0, Math.PI * 2); ctx.strokeStyle = rgba(acc, 0.95); ctx.lineWidth = 1.6; ctx.stroke();
-            ctx.beginPath(); ctx.arc(CX, C, 2.6, 0, Math.PI * 2); ctx.fillStyle = rgba(acc, 0.95); ctx.fill();
+            // you: a core that pulses, with a ring
+            var pulse = still ? 0.5 : 0.5 + 0.5 * Math.sin(now / 900);
+            ctx.beginPath(); ctx.arc(CX, C, 8 + 3 * pulse, 0, Math.PI * 2); ctx.fillStyle = rgba(acc, 0.12 + 0.1 * pulse); ctx.fill();
+            ctx.beginPath(); ctx.arc(CX, C, 7, 0, Math.PI * 2); ctx.strokeStyle = rgba(acc, 0.9); ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.beginPath(); ctx.arc(CX, C, 2.8, 0, Math.PI * 2); ctx.fillStyle = rgba(acc, 1); ctx.fill();
             var clk = new Date(), pad = function (n) { return String(n).padStart(2, '0'); };
             card.querySelector('.mr-time').textContent = pad(clk.getHours()) + ':' + pad(clk.getMinutes());
             card.querySelector('.mr-date').textContent = clk.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'}).toUpperCase();
@@ -1051,8 +1072,26 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 return {n: n, k: key(n), ang: (n.bearing % 360 + 360) % 360, x: f * Math.cos(a), y: f * Math.sin(a),
                         name: String(n.name || n.short_name || n.node).slice(0, 22), fresh: n.age_s != null && n.age_s < 86400};
             });
+            // Nodes standing (almost) on the same spot: spread them in a small
+            // fan around the spot and stack their names, so nothing overlaps.
+            var done = {};
+            plots.forEach(function (p, i) {
+                if (done[i]) return;
+                var group = [i];
+                for (var j = i + 1; j < plots.length; j++) if (!done[j] && Math.abs(plots[j].x - p.x) < 0.045 && Math.abs(plots[j].y - p.y) < 0.045) group.push(j);
+                if (group.length < 2) { p.stack = 0; return; }
+                var cx = 0, cy = 0;
+                group.forEach(function (g) { cx += plots[g].x; cy += plots[g].y; done[g] = true; });
+                cx /= group.length; cy /= group.length;
+                group.forEach(function (g, k) { var a = -Math.PI / 2 + k * 2 * Math.PI / group.length, q = plots[g];
+                    q.x = cx + 0.035 * Math.cos(a); q.y = cy + 0.035 * Math.sin(a); q.stack = k - (group.length - 1) / 2; q.group = group.length; });
+            });
             card.querySelector('.mr-count').textContent = plots.length + (plots.length === 1 ? ' node' : ' nodes');
-            if (!running) frame(performance.now());
+            var noPos = card.querySelector('.mr-nopos');
+            noPos.hidden = !!d.here;
+            card.querySelector('.mr-radar').classList.toggle('off', !d.here);
+            if (!d.here) { running = false; ctx.clearRect(0, 0, canvas.width, canvas.height); }
+            if (d.here && !running) frame(performance.now());
 
             // side: chips, selected node, list by distance
             var counts = {companion: 0, repeater: 0, other: 0};
@@ -1095,7 +1134,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 .catch(function () { msg.textContent = 'Not saved'; });
         });
         load();
-        setInterval(function () { if (!document.hidden) load(); }, 30000);
+        setInterval(function () { if (!document.hidden) load(); }, 8000);
     })();
 
     load(false);

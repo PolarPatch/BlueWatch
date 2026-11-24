@@ -555,5 +555,9 @@ copied.
 - [ALLFATHER-BV/wadamesh](https://github.com/ALLFATHER-BV/wadamesh) (GPL-3.0,
   idea only, no code taken): the Mesh page's node radar, nodes placed by
   distance and bearing from your own position with a list sorted by distance
-  (`meshradar.py`), after wadamesh's Nearby app and its radar on the LilyGo
-  T-Pager.
+  (`meshradar.py`), after wadamesh's Nearby app, and the radar's look and
+  behaviour after its Constellation screensaver on the LilyGo T-Pager (a beam
+  turning once in six seconds with a 40 degree afterglow, a sonar ring each
+  time it passes north, nodes that flare when the beam crosses them, a ping
+  ring when a packet comes in, nodes fading with how long ago they were
+  heard). Redrawn from that description in our own code (canvas), not ported.
