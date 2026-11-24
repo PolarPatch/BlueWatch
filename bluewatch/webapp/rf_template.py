@@ -157,6 +157,7 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     .wx-dhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.4rem 1rem; margin-bottom: 0.6rem; }
     .wx-dhead .t { font-size: 0.85rem; font-weight: 700; }
     .wx-dhead .t span { font-weight: 400; color: var(--text-muted); font-size: 0.7rem; margin-left: 0.5rem; }
+    .wx-dhead .t .wx-silent { color: var(--accent-amber); }
     .wx-dhead a { font-size: 0.65rem; color: var(--ui-accent, var(--accent-blue)); text-decoration: none; }
     .wx-grid { display: grid; grid-template-columns: minmax(220px, 290px) 1fr; gap: 1.2rem; align-items: start; }
     .wx-ring { position: relative; }
@@ -798,8 +799,12 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         if (hi - lo < (opts.minSpan || 4)) { var m = (hi + lo) / 2; lo = Math.floor(m - (opts.minSpan || 4) / 2); hi = Math.ceil(m + (opts.minSpan || 4) / 2); }
         var x = function (t) { return ((t - opts.t0) / (opts.t1 - opts.t0) * W).toFixed(1); };
         var y = function (v) { return (H - 8 - (v - lo) / (hi - lo) * (H - 16)).toFixed(1); };
-        var d = '', prev = null;
-        pts.forEach(function (p) { d += (prev && p[0] - prev[0] <= opts.gap ? ' L' : ' M') + x(p[0]) + ' ' + y(p[1]); prev = p; });
+        var d = '', dots = '';
+        pts.forEach(function (p, i) {
+            var joinPrev = i > 0 && p[0] - pts[i - 1][0] <= opts.gap, joinNext = i < pts.length - 1 && pts[i + 1][0] - p[0] <= opts.gap;
+            d += (joinPrev ? ' L' : ' M') + x(p[0]) + ' ' + y(p[1]);
+            if (!joinPrev && !joinNext) dots += '<line x1="' + x(p[0]) + '" x2="' + x(p[0]) + '" y1="' + y(p[1]) + '" y2="' + y(p[1]) + '" stroke="' + opts.color + '" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+        });
         var mean = ys.reduce(function (a, b) { return a + b; }, 0) / ys.length, last = pts[pts.length - 1];
         var bands = '', track = wxCss('--ui-track') || wxCss('--bg-tertiary'), n = opts.bands || 6;
         for (var b = 0; b < n; b++) bands += '<rect x="' + (b * W / n + 3) + '" y="0" width="' + (W / n - 6) + '" height="' + H + '" fill="' + track + '" opacity=".55"/>';
@@ -808,8 +813,8 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
             ' &nbsp; <i style="background:' + wxCss('--text-muted') + '"></i>avg ' + opts.fmt(mean) + ' &nbsp; ' + opts.fmt(Math.min.apply(null, ys)) + ' – ' + opts.fmt(Math.max.apply(null, ys)) + '</span></div>' +
             '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + bands + zero +
             '<line x1="0" x2="' + W + '" y1="' + y(mean) + '" y2="' + y(mean) + '" stroke="' + wxCss('--text-secondary') + '" stroke-dasharray="2 5" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
-            '<path d="' + d + '" fill="none" stroke="' + opts.color + '" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' +
-            '<circle cx="' + x(last[0]) + '" cy="' + y(last[1]) + '" r="3" fill="' + opts.color + '"/></svg>' +
+            '<path d="' + d + '" fill="none" stroke="' + opts.color + '" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>' + dots +
+            '<line x1="' + x(last[0]) + '" x2="' + x(last[0]) + '" y1="' + y(last[1]) + '" y2="' + y(last[1]) + '" stroke="' + opts.color + '" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>' +
             '<div class="ticks"><span>' + opts.left + '</span><span>' + opts.right + '</span></div>';
     }
 
@@ -836,7 +841,9 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         if (v.battery_ok != null) nowRows += kv('Battery', v.battery_ok ? 'ok' : '<b style="color:var(--accent-red)">low</b>');
         nowRows += kv('Signal', st.rssi != null ? Number(st.rssi).toFixed(1) + ' dB' : '–') + kv('Last heard', escapeHtml(wxAgo(st.last_seen)));
         box.innerHTML =
-            '<div class="wx-dhead"><div class="t">' + escapeHtml(wxName(st)) + '<span>' + escapeHtml(wxSub(st)) + '</span></div>' +
+            '<div class="wx-dhead"><div class="t">' + escapeHtml(wxName(st)) + '<span>' + escapeHtml(wxSub(st)) + '</span>' +
+            (Date.now() - new Date(st.last_seen).getTime() > 3 * 3600e3 ? '<span class="wx-silent">silent since ' + escapeHtml(new Date(st.last_seen).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})) +
+                (v.battery_ok === 0 ? ' &middot; battery low, change it' : '') + '</span>' : '') + '</div>' +
             '<a href="/#device=' + encodeURIComponent(st.key) + '">Device details &rarr;</a></div>' +
             '<div class="wx-grid">' +
             (hasT ? '<div><div class="wx-ring"><svg viewBox="0 0 320 320" role="img" aria-label="Temperature by hour, last 24 h and the 7 days before"></svg>' +
@@ -863,7 +870,10 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         else if (readings.some(function (r) { return r.moisture != null; })) charts += '<div class="wx-ch">' + wxChart(series('moisture', 864e5), {title: 'Soil moisture · 24 h', t0: nowT - 864e5, t1: nowT, gap: 1800e3, color: wxCss('--k2'), fmt: fmtP, left: '24 h ago', right: 'now', minSpan: 10}) + '</div>';
         if (hasT) {
             var wk = function (d) { return new Date(d).toLocaleDateString([], {weekday: 'short', day: 'numeric'}); };
-            charts += '<div class="wx-ch wide">' + wxChart(series('temperature', 7 * 864e5), {title: 'Temperature · 7 days', t0: nowT - 7 * 864e5, t1: nowT, gap: 3 * 3600e3, color: wxColor(avg(tAll)), fmt: fmtT, left: wk(nowT - 7 * 864e5), right: 'now', bands: 7, zero: true}) + '</div>';
+            var hourly = {}, hourlyPts = [];
+            series('temperature', 7 * 864e5).forEach(function (p) { if (p[1] == null) return; var k = Math.floor(p[0] / 3600e3); (hourly[k] = hourly[k] || []).push(p[1]); });
+            Object.keys(hourly).sort(function (a, b) { return a - b; }).forEach(function (k) { hourlyPts.push([(+k + 0.5) * 3600e3, avg(hourly[k])]); });
+            charts += '<div class="wx-ch wide">' + wxChart(hourlyPts, {title: 'Temperature · 7 days, hourly', t0: nowT - 7 * 864e5, t1: nowT, gap: 3 * 3600e3, color: wxColor(avg(tAll)), fmt: fmtT, left: wk(nowT - 7 * 864e5), right: 'now', bands: 7, zero: true}) + '</div>';
         }
         box.querySelector('.wx-charts').innerHTML = charts;
         if (!hasT) { box.querySelector('.wx-hcap').parentNode.remove(); return; }
