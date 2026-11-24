@@ -842,11 +842,11 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 side.innerHTML = '<div class="md-hour" style="--kc:' + css('--ui-accent') + '"><div class="cap">' + hh(hr) + ':00–' + hh((hr + 1) % 24) + ':00' + (h == null ? ' (now)' : pinned != null ? ' · locked' : '') + '</div>' +
                     '<div class="rd-counts">' + KINDS.map(function (c) { return '<span style="--cc:' + col(c.k) + '"><i></i>' + (o[c.k] || 0) + ' ' + c.label.toLowerCase() + '</span>'; }).join('') +
                     '<span style="--cc:' + css('--text-secondary') + '"><i></i>' + (o.packets || 0) + ' packets</span></div>' +
-                    (ms.length ? ms.slice(0, 7).map(msgRow).join('') + (ms.length > 7 ? '<div class="md-empty">+ ' + (ms.length - 7) + ' more</div>' : '') : '<div class="md-empty">No messages this hour.</div>') + '</div>' +
-                    '<div style="--kc:' + col('message') + '"><div class="cap">Most active · 24 h</div>' + (d.senders.length ? d.senders.slice(0, 6).map(function (s) {
+                    (ms.length ? ms.map(msgRow).join('') : '<div class="md-empty">No messages this hour.</div>') + '</div>' +
+                    '<div style="--kc:' + col('message') + '"><div class="cap">Most active · 24 h</div>' + (d.senders.length ? d.senders.map(function (s) {
                         return row(col(s.network), s.messages + '×', netTag(s.network) + esc(s.name), s.hops != null ? '~' + s.hops + ' hops' : '', agoTxt(s.last)); }).join('') : '<div class="md-empty">No messages in the last 24 h.</div>') + '</div>' +
                     '<div style="--kc:' + col('repeater') + '"><div class="cap">Repeaters heard · 24 h</div>' + (function () { var rp = d.nodes.filter(function (n) { return n.kind === 'repeater'; });
-                        return rp.length ? rp.slice(0, 6).map(nodeRow).join('') : '<div class="md-empty">None heard in the last 24 h.</div>'; })() + '</div>';
+                        return rp.length ? rp.map(nodeRow).join('') : '<div class="md-empty">None heard in the last 24 h.</div>'; })() + '</div>';
             }
             function focused(h) {
                 var when = h == null ? 'last 24 h' : hh(h) + ':00–' + hh((h + 1) % 24) + ':00' + (pinned != null ? ' · locked' : '');

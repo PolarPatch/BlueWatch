@@ -1203,9 +1203,9 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
             ev.sort(function (a, b) { return new Date(b[0]) - new Date(a[0]); });
             panel.innerHTML = '<div class="cap">' + wxHh(hr) + ':00–' + wxHh((hr + 1) % 24) + ':00' + (h == null ? ' (now)' : rdPinned != null ? ' · locked' : '') + '</div>' +
                 '<div class="rd-counts">' + RD_CATS.map(function (c) { return '<span style="--cc:' + rdCol(c.k) + '"><i></i>' + (o3[c.k] || 0) + ' ' + c.label.toLowerCase() + '</span>'; }).join('') + '</div>' +
-                (ev.length ? '<div class="rd-events">' + ev.slice(0, 8).map(function (e) {
+                (ev.length ? '<div class="rd-events">' + ev.map(function (e) {
                     return '<div class="rd-ev" style="--cc:' + rdCol(e[1]) + '"><span class="tm">' + rdTime(e[0]) + '</span><span class="nm">' + e[2] + '</span><span class="tg">' + e[3] + '</span><span class="dt">' + e[4] + '</span></div>';
-                }).join('') + (ev.length > 8 ? '<div class="wx-empty">+ ' + (ev.length - 8) + ' more</div>' : '') + '</div>' : '<div class="wx-empty">No cars or remote presses this hour.</div>');
+                }).join('') + '</div>' : '<div class="wx-empty">No cars or remote presses this hour.</div>');
             draw(h);
         }
         var side = box.querySelector('.rd-side');
@@ -1249,11 +1249,11 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         }
         if (rdFocus) { rdShow = show; show(rdPinned); return; }
         if (!side.querySelector('.rd-hour')) side.innerHTML = '<div class="rd-hour"></div><div class="rd-regulars"></div><div class="rd-remotes"></div>';
-        box.querySelector('.rd-regulars').innerHTML = '<div class="cap">Cars that come back</div>' + (d.regulars.length ? d.regulars.slice(0, 6).map(function (c) {
+        box.querySelector('.rd-regulars').innerHTML = '<div class="cap">Cars that come back</div>' + (d.regulars.length ? d.regulars.map(function (c) {
             return '<div class="rd-ev" style="--cc:' + rdCol('car') + '"><span class="tm">' + (c.usual_hour != null ? '~' + wxHh(c.usual_hour) + ':00' : '') + '</span><span class="nm">' + escapeHtml(c.model) + '</span>' +
                 '<span class="tg">' + c.days + ' days · ' + c.passes + '×</span><span class="dt">' + escapeHtml(wxAgo(c.last)) + '</span></div>';
         }).join('') : '<div class="wx-empty">None yet. A car counts when its tyre sensors are heard on two different days.</div>');
-        box.querySelector('.rd-remotes').innerHTML = '<div class="cap">Remotes and buttons</div>' + (d.remotes.length ? d.remotes.slice(0, 6).map(function (r) {
+        box.querySelector('.rd-remotes').innerHTML = '<div class="cap">Remotes and buttons</div>' + (d.remotes.length ? d.remotes.map(function (r) {
             return '<div class="rd-ev" style="--cc:' + rdCol('remote') + '"><span class="tm">' + rdTime(r.last) + '</span><span class="nm">' + escapeHtml(r.model) + '</span>' +
                 '<span class="tg">' + escapeHtml(r.info || 'pressed') + '</span><span class="dt">' + r.presses_24h + '× 24 h</span></div>';
         }).join('') : '<div class="wx-empty">No presses heard.</div>');
