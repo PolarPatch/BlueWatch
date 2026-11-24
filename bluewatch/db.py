@@ -401,10 +401,16 @@ CREATE TABLE IF NOT EXISTS mesh_hits (
     PRIMARY KEY (network, node, ts)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_mesh_hits_ts ON mesh_hits(ts);
-CREATE TABLE IF NOT EXISTS mesh_traffic (
+CREATE TABLE IF NOT EXISTS mesh_signal (
     network TEXT NOT NULL,
     ts TEXT NOT NULL,
     packets INTEGER NOT NULL DEFAULT 0,
+    rssi_sum REAL NOT NULL DEFAULT 0,
+    rssi_n INTEGER NOT NULL DEFAULT 0,
+    rssi_min REAL,
+    rssi_max REAL,
+    snr_sum REAL NOT NULL DEFAULT 0,
+    snr_n INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (network, ts)
 ) WITHOUT ROWID;
 
@@ -3510,11 +3516,16 @@ async def save_mesh_activity(hits: list[tuple], traffic: list[tuple]) -> None:
         return
     async with _connect() as db:
         await db.executemany("INSERT OR IGNORE INTO mesh_hits (network, node, ts) VALUES (?, ?, ?)", hits)
-        await db.executemany("INSERT INTO mesh_traffic (network, ts, packets) VALUES (?, ?, ?) "
-                             "ON CONFLICT(network, ts) DO UPDATE SET packets = packets + excluded.packets", traffic)
+        await db.executemany(
+            "INSERT INTO mesh_signal (network, ts, packets, rssi_sum, rssi_n, rssi_min, rssi_max, snr_sum, snr_n) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(network, ts) DO UPDATE SET "
+            "packets = packets + excluded.packets, rssi_sum = rssi_sum + excluded.rssi_sum, rssi_n = rssi_n + excluded.rssi_n, "
+            "rssi_min = MIN(COALESCE(rssi_min, excluded.rssi_min), COALESCE(excluded.rssi_min, rssi_min)), "
+            "rssi_max = MAX(COALESCE(rssi_max, excluded.rssi_max), COALESCE(excluded.rssi_max, rssi_max)), "
+            "snr_sum = snr_sum + excluded.snr_sum, snr_n = snr_n + excluded.snr_n", traffic)
         cutoff = (datetime.now() - timedelta(days=MESH_ACTIVITY_DAYS)).isoformat()
         await db.execute("DELETE FROM mesh_hits WHERE ts < ?", (cutoff,))
-        await db.execute("DELETE FROM mesh_traffic WHERE ts < ?", (cutoff,))
+        await db.execute("DELETE FROM mesh_signal WHERE ts < ?", (cutoff,))
         await db.commit()
 
 
@@ -3524,8 +3535,11 @@ async def get_mesh_activity(since: datetime) -> dict:
     async with _connect() as db:
         async with db.execute("SELECT network, node, ts FROM mesh_hits WHERE ts >= ? ORDER BY ts", (since.isoformat(),)) as c:
             out["hits"] = [{"network": n, "node": node, "ts": datetime.fromisoformat(ts)} for n, node, ts in await c.fetchall()]
-        async with db.execute("SELECT network, ts, packets FROM mesh_traffic WHERE ts >= ? ORDER BY ts", (since.isoformat(),)) as c:
-            out["traffic"] = [{"network": n, "ts": datetime.fromisoformat(ts), "packets": p} for n, ts, p in await c.fetchall()]
+        async with db.execute("SELECT network, ts, packets, rssi_sum, rssi_n, rssi_min, rssi_max, snr_sum, snr_n FROM mesh_signal "
+                              "WHERE ts >= ? ORDER BY ts", (since.isoformat(),)) as c:
+            out["traffic"] = [{"network": n, "ts": datetime.fromisoformat(ts), "packets": p, "rssi_sum": rs, "rssi_n": rn,
+                               "rssi_min": rmin, "rssi_max": rmax, "snr_sum": ss, "snr_n": sn}
+                              for n, ts, p, rs, rn, rmin, rmax, ss, sn in await c.fetchall()]
         async with db.execute("SELECT received_at, network, channel, sender_id, sender_name, rssi, snr, hops FROM mesh_messages "
                               "WHERE received_at >= ? ORDER BY received_at", (since.isoformat(),)) as c:
             for ts, n, ch, sid, sname, rssi, snr, hops in await c.fetchall():

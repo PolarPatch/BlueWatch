@@ -146,8 +146,11 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .rd-chip.on { outline: 1px solid var(--cc); outline-offset: -1px; }
     .rd-chip.on::after { height: 4px; }
     .rd-chip.dim { opacity: 0.45; }
-    .md-side { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-    .md-side > div { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; min-width: 0; }
+    /* Fixed heights, so the panel never jumps with how much is in it; long lists scroll. */
+    .md-side { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 11.5rem 11rem; gap: 0.5rem; }
+    .md-side > div { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; min-width: 0; overflow-y: auto; }
+    .md-side.focus > .rd-focus { grid-row: 1 / -1; display: flex; flex-direction: column; overflow: hidden; }
+    .md-side.focus .rd-list { flex: 1; max-height: none; min-height: 0; }
     .md-side > div::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
     .md-side .md-hour, .md-side .rd-focus { grid-column: 1 / -1; }
     .md-side .cap { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--kc); margin-bottom: 0.35rem; }
@@ -177,7 +180,24 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .rd-now { animation: rd-blink 2s steps(1) infinite; }
     @media (prefers-reduced-motion: reduce) { .rd-now { animation: none; } }
     @media (max-width: 900px) { .md-grid { grid-template-columns: 1fr; } .md-ring { max-width: 340px; margin: 0 auto 1rem; width: 100%; } }
-    @media (max-width: 560px) { .md-chips { grid-template-columns: 1fr 1fr; } .md-side { grid-template-columns: 1fr; } .rd-ev { grid-template-columns: 3rem minmax(0, 1fr) auto; } .rd-ev .dt { display: none; } }
+    .md-sig-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+    .md-sig-col { min-width: 0; }
+    .md-sig-h { font-size: 0.75rem; font-weight: 700; margin-bottom: 0.5rem; }
+    .md-sig-h span { font-weight: 400; font-size: 0.62rem; color: var(--text-muted); margin-left: 0.4rem; }
+    .md-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; margin-bottom: 0.6rem; }
+    .md-tile { position: relative; display: flex; align-items: baseline; gap: 0.4rem; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.45rem 0.55rem; min-width: 0; }
+    .md-tile::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
+    .md-tile b { font: 700 1.05rem var(--font-mono); color: var(--kc); }
+    .md-tile span { font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .md-ch { margin-bottom: 0.6rem; }
+    .md-ch-t { font-size: 0.6rem; color: var(--text-secondary); margin-bottom: 0.25rem; }
+    .md-ch svg { display: block; width: 100%; height: 100px; background: var(--ui-card-2, var(--bg-tertiary)); }
+    .md-leg { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.2rem 0.8rem; font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 0.25rem; }
+    .md-leg i { display: inline-block; width: 7px; height: 7px; margin-right: 0.3rem; }
+    .md-ticks { display: flex; justify-content: space-between; font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-top: 0.2rem; }
+    .md-wait { height: 100px; display: grid; place-items: center; background: var(--ui-card-2, var(--bg-tertiary)); }
+    @media (max-width: 900px) { .md-sig-cols { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { .md-chips { grid-template-columns: 1fr 1fr; } .md-side { grid-template-columns: 1fr; grid-template-rows: 12rem 11rem 11rem; } .md-side.focus { grid-template-rows: 24rem; } .md-tiles { grid-template-columns: 1fr 1fr; } .rd-ev { grid-template-columns: 3rem minmax(0, 1fr) auto; } .rd-ev .dt { display: none; } }
 </style>
 </head>
 <body>
@@ -237,6 +257,14 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <span>dots deeper in: more hops away</span>
             <span>inner rings: the 7 days before</span>
         </div>
+    </div>
+
+    <div class="md-card md-sig" id="md-sig" hidden>
+        <div class="md-head">
+            <span class="cap2">Reception</span>
+            <span class="hint">Signal of every packet your node and listeners hear, per network. Bars: packets. A low, flat line with few packets points at the antenna or the radio setting.</span>
+        </div>
+        <div class="md-sig-cols"></div>
     </div>
 
     <div class="chats">
@@ -611,10 +639,70 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             var mt = msgs.filter(function (m) { return m.network === 'meshtastic'; }).length;
             var senders = {};
             msgs.forEach(function (m) { var s = senders[m.sender_name] = senders[m.sender_name] || {name: m.sender_name, network: m.network, messages: 0, hops: m.hops, last: m.ts}; s.messages++; s.last = m.ts; });
-            return {now: now.toISOString(), hours: hours, week: week, messages: msgs, nodes: nodes,
+            var sigDemo = function (base, rate, seed) {
+                var day = [], wk = [], all = [];
+                for (var i = 0; i < 96; i++) { var hr = (now.getHours() + 24 - (95 - i) / 4) % 24, pk = Math.round(busy(Math.floor(hr)) * rate * (0.6 + rnd() * 0.8));
+                    var r = pk ? Math.round((base + 6 * Math.sin((i + seed) / 9) + rnd() * 4) * 10) / 10 : null;
+                    if (r != null) all.push(r);
+                    day.push({packets: pk, rssi: r, lo: r == null ? null : r - 6 - Math.round(rnd() * 8), hi: r == null ? null : r + 4 + Math.round(rnd() * 6), snr: r == null ? null : Math.round((r + 112) / 3 * 10) / 10}); }
+                for (var j = 0; j < 168; j++) { var pk2 = Math.round(busy((now.getHours() + 24 - (167 - j) % 24) % 24) * rate * 4 * (0.5 + rnd()));
+                    wk.push({packets: pk2, rssi: pk2 ? Math.round((base + 5 * Math.sin((j + seed) / 13) + rnd() * 3) * 10) / 10 : null}); }
+                all.sort(function (a, b) { return a - b; });
+                return {day: day, week: wk, packets_24h: day.reduce(function (s2, d2) { return s2 + d2.packets; }, 0), now: all.length ? day.filter(function (d2) { return d2.rssi != null; }).pop().rssi : null,
+                    median: all[all.length >> 1], floor: all[0] - 9, peak: all[all.length - 1] + 7, snr: 4.6 + seed / 10};
+            };
+            return {now: now.toISOString(), hours: hours, week: week, messages: msgs, nodes: nodes, signal: {meshtastic: sigDemo(-104, 9, 3), meshcore: sigDemo(-96, 14, 11)},
                 totals: {message: msgs.length, companion: 7, repeater: 4, other: 2}, known: {companion: 23, repeater: 9, other: 4},
                 senders: Object.keys(senders).map(function (k) { return senders[k]; }).sort(function (a, b) { return b.messages - a.messages; }),
                 stats: {per_network: {meshtastic: mt, meshcore: msgs.length - mt}, packets_24h: hours.reduce(function (s, o) { return s + o.packets; }, 0), busiest_hour: 20, avg_hops: 1.8, max_hops: 4, new_nodes: 2}};
+        }
+
+        // ---------- Reception per network (like Device details' signal charts) ----------
+        function sigChart(pts, opts) {
+            // pts: [{rssi, lo, hi, packets}] evenly spaced, oldest first; null rssi = nothing heard.
+            var W = 600, H = 110, n = pts.length, vals = [];
+            pts.forEach(function (p) { if (p.rssi != null) vals.push(p.rssi); if (p.lo != null) vals.push(p.lo); if (p.hi != null) vals.push(p.hi); });
+            if (vals.length < 2) return '<div class="md-empty md-wait">Nothing heard ' + opts.span + '</div>';
+            var lo = Math.floor((Math.min.apply(null, vals) - 3) / 5) * 5, hi = Math.ceil((Math.max.apply(null, vals) + 3) / 5) * 5;
+            if (hi - lo < 20) { var mid = (hi + lo) / 2; lo = Math.floor(mid - 10); hi = Math.ceil(mid + 10); }
+            var x = function (i) { return (n > 1 ? i / (n - 1) * W : 0).toFixed(1); }, y = function (v) { return (H - 22 - (v - lo) / (hi - lo) * (H - 30)).toFixed(1); };
+            var line = css('--k1') || '#7c8cf8', track = css('--ui-track') || css('--bg-tertiary'), muted = css('--text-muted'), sec = css('--text-secondary');
+            var out = '', band = '', d = '', prev = false, maxPk = Math.max.apply(null, pts.map(function (p) { return p.packets || 0; }).concat([1]));
+            for (var b = 0; b < 6; b++) out += '<rect x="' + (b * 100 + 3) + '" y="0" width="94" height="' + (H - 16) + '" fill="' + track + '" opacity=".55"/>';
+            pts.forEach(function (p, i) {
+                if (p.lo != null && p.hi != null) band += '<line x1="' + x(i) + '" x2="' + x(i) + '" y1="' + y(p.lo) + '" y2="' + y(p.hi) + '" stroke="' + line + '" stroke-width="2.5" opacity=".22" vector-effect="non-scaling-stroke"/>';
+                if (p.rssi != null) { d += (prev ? ' L' : ' M') + x(i) + ' ' + y(p.rssi); prev = true; } else prev = false;
+                if (p.packets) out += '<rect x="' + (x(i) - 1.5) + '" y="' + (H - 2 - Math.max(1, p.packets / maxPk * 12)).toFixed(1) + '" width="3" height="' + Math.max(1, p.packets / maxPk * 12).toFixed(1) + '" fill="' + sec + '" opacity=".55"/>';
+            });
+            var med = opts.median != null ? opts.median : null;
+            if (med != null) out += '<line x1="0" x2="' + W + '" y1="' + y(med) + '" y2="' + y(med) + '" stroke="' + sec + '" stroke-dasharray="2 5" stroke-width="1.2" vector-effect="non-scaling-stroke"/>';
+            out += band + '<path d="' + d + '" fill="none" stroke="' + line + '" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+            var last = -1; pts.forEach(function (p, i) { if (p.rssi != null) last = i; });
+            if (last >= 0) out += '<line x1="' + x(last) + '" x2="' + x(last) + '" y1="' + y(pts[last].rssi) + '" y2="' + y(pts[last].rssi) + '" stroke="' + line + '" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+            return '<div class="md-leg"><span><i style="background:' + line + '"></i>signal dBm</span><span><i style="background:' + line + ';opacity:.3"></i>weakest–strongest</span>' +
+                (med != null ? '<span><i style="background:' + muted + '"></i>median ' + Math.round(med) + '</span>' : '') + '<span><i style="background:' + sec + '"></i>packets</span></div>' +
+                '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><text x="4" y="11" font-size="9" fill="' + muted + '" font-family="ui-monospace,monospace">' + hi + '</text>' +
+                '<text x="4" y="' + (H - 20) + '" font-size="9" fill="' + muted + '" font-family="ui-monospace,monospace">' + lo + '</text>' + out + '</svg>' +
+                '<div class="md-ticks"><span>' + opts.left + '</span><span>now</span></div>';
+        }
+        function renderSignal() {
+            var box = document.getElementById('md-sig');
+            if (!box || !data || !data.signal) return;
+            var nets = [['meshtastic', 'Meshtastic'], ['meshcore', 'MeshCore']];
+            var any = nets.some(function (n) { var s = data.signal[n[0]]; return s && s.packets_24h; });
+            box.hidden = !any;
+            if (!any) return;
+            var tile = function (v, l, k, dec) { return '<div class="md-tile" style="--kc:var(' + k + ')"><b>' + (v == null ? '–' : dec ? Number(v).toFixed(1) : Math.round(v)) + '</b><span>' + l + '</span></div>'; };
+            box.querySelector('.md-sig-cols').innerHTML = nets.map(function (n) {
+                var s = data.signal[n[0]] || {}, week = s.week || [];
+                var weekPts = [];
+                for (var i = 0; i < week.length; i += 2) { var a = week[i], b = week[i + 1] || {}, rs = [a.rssi, b.rssi].filter(function (v) { return v != null; });
+                    weekPts.push({rssi: rs.length ? rs.reduce(function (p, q) { return p + q; }, 0) / rs.length : null, packets: (a.packets || 0) + (b.packets || 0)}); }
+                return '<div class="md-sig-col"><div class="md-sig-h">' + netTag(n[0]) + n[1] + ' <span>' + (s.packets_24h || 0) + ' packets · 24 h</span></div>' +
+                    '<div class="md-tiles">' + tile(s.now, 'now', '--k1') + tile(s.floor, 'weakest', '--k5') + tile(s.peak, 'strongest', '--k3') + tile(s.snr, 'SNR avg', '--k4', true) + '</div>' +
+                    '<div class="md-ch"><div class="md-ch-t">Reception · 24 h</div>' + sigChart(s.day || [], {left: '24 h ago', median: s.median, span: 'in the last 24 h'}) + '</div>' +
+                    '<div class="md-ch"><div class="md-ch-t">Reception · 7 days</div>' + sigChart(weekPts, {left: new Date(Date.now() - 6 * 864e5).toLocaleDateString([], {day: 'numeric', month: 'short'}), median: s.median, span: 'in 7 days'}) + '</div></div>';
+            }).join('');
         }
 
         function load() {
@@ -624,6 +712,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 var any = d.hours.some(function (o) { return o.message || o.companion || o.repeater || o.other || o.packets; });
                 card.hidden = !any;
                 if (any) render();
+                renderSignal();
             }).catch(function () {});
         }
 
@@ -691,7 +780,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             var stat = function (v, l) { return '<div class="rd-stat"><b>' + v + '</b><span>' + l + '</span></div>'; };
             var msgRow = function (m) { return row(col(m.network), tm(m.ts), netTag(m.network) + esc(m.sender_name || m.sender_id || '?') + ' <i>' + esc(m.channel || '') + '</i>', hopsTxt(m.hops), m.rssi != null ? Math.round(m.rssi) + ' dBm' : ''); };
             var nodeRow = function (n) { return row(col(n.kind), tm(n.last), netTag(n.network) + esc(n.name || n.node) + (n.new ? ' <b class="md-new">new</b>' : '') + ' <i>' + esc(n.role) + '</i>',
-                hopsTxt(n.min_hops), (n.rssi != null ? Math.round(n.rssi) + ' dBm · ' : '') + n.hours_24h + ' h'); };
+                hopsTxt(n.min_hops), (n.rssi != null ? Math.round(n.rssi) + ' dBm · ' : '') + (n.snr != null ? 'SNR ' + Number(n.snr).toFixed(1) + ' · ' : '') + n.hours_24h + ' h'); };
             var inHour = function (iso, h) { return h == null || new Date(iso).getHours() === h; };
 
             function overview(h) {

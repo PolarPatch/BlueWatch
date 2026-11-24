@@ -3,7 +3,7 @@ companions, repeaters and other nodes heard, and all packets, by hour.
 
 Sources: mesh_messages (the message log), mesh_hits (the minutes each node
 was heard, from LoRa listeners and from the operator's own Meshtastic and
-MeshCore nodes) and mesh_traffic (packets per minute, also those that name
+MeshCore nodes) and mesh_signal (packets and their signal per minute, also those that name
 no node). The kind of a node comes from its role (meshnodes.kind).
 """
 
@@ -41,9 +41,12 @@ def day(activity: dict, nodes: list[dict], now: Optional[datetime] = None) -> di
             e["last"] = ts
         elif 0 <= back_of(ts) < 7:
             week[back_of(ts)][ts.hour]["nodes"].add(key)
+    signal = {net: _signal_new() for net in ("meshtastic", "meshcore")}
     for t in activity.get("traffic", []):
         if t["ts"] >= day_ago:
             hours[t["ts"].hour]["packets"] += t["packets"]
+        if t["network"] in signal:
+            _signal_add(signal[t["network"]], t, now)
     msgs, senders, per_net = [], {}, {"meshtastic": 0, "meshcore": 0}
     for m in activity.get("messages", []):
         ts = m["ts"]
@@ -87,9 +90,59 @@ def day(activity: dict, nodes: list[dict], now: Optional[datetime] = None) -> di
         "known": {k: sum(1 for v in kind_of.values() if v == k) for k in ("companion", "repeater", "other")},
         "senders": sorted(({**s, "hops": round(sum(s["hops"]) / len(s["hops"]), 1) if s["hops"] else None}
                            for s in senders.values()), key=lambda s: s["messages"], reverse=True)[:15],
+        "signal": {net: _signal_out(sig) for net, sig in signal.items()},
         "stats": {"per_network": per_net, "packets_24h": sum(o["packets"] for o in hours),
                   "busiest_hour": busiest if hours[busiest]["message"] else None,
                   "avg_hops": round(sum(hop_list) / len(hop_list), 1) if hop_list else None,
                   "max_hops": max(hop_list) if hop_list else None,
                   "new_nodes": sum(1 for n in nodes_24h if n["new"])},
     }
+
+
+# Reception chart per network, like the signal charts in Device details:
+# the last 24 h in 15-minute slots and the last 7 days by hour.
+def _signal_new() -> dict:
+    return {"day": [[0, 0.0, 0, None, None, 0.0, 0] for _ in range(96)],
+            "week": [[0, 0.0, 0, 0.0, 0] for _ in range(168)], "rssi": []}
+
+
+def _signal_add(sig: dict, t: dict, now: datetime) -> None:
+    age = (now - t["ts"]).total_seconds()
+    if not 0 <= age < 7 * 86400:
+        return
+    w = sig["week"][167 - int(age // 3600)]
+    w[0] += t["packets"]
+    w[1] += t.get("rssi_sum") or 0
+    w[2] += t.get("rssi_n") or 0
+    w[3] += t.get("snr_sum") or 0
+    w[4] += t.get("snr_n") or 0
+    if age >= 86400:
+        return
+    d = sig["day"][95 - int(age // 900)]
+    d[0] += t["packets"]
+    d[1] += t.get("rssi_sum") or 0
+    d[2] += t.get("rssi_n") or 0
+    for i, f in ((3, min), (4, max)):
+        v = t.get("rssi_min" if i == 3 else "rssi_max")
+        if v is not None:
+            d[i] = v if d[i] is None else f(d[i], v)
+    d[5] += t.get("snr_sum") or 0
+    d[6] += t.get("snr_n") or 0
+    if t.get("rssi_n"):
+        sig["rssi"].append(t["rssi_sum"] / t["rssi_n"])
+
+
+def _signal_out(sig: dict) -> dict:
+    avg = lambda total, n: round(total / n, 1) if n else None   # noqa: E731
+    day = [{"packets": d[0], "rssi": avg(d[1], d[2]), "lo": d[3], "hi": d[4], "snr": avg(d[5], d[6])} for d in sig["day"]]
+    week = [{"packets": w[0], "rssi": avg(w[1], w[2]), "snr": avg(w[3], w[4])} for w in sig["week"]]
+    vals = sorted(sig["rssi"])
+    heard = [d for d in day if d["rssi"] is not None]
+    snrs = [d["snr"] for d in day if d["snr"] is not None]
+    lows = [d["lo"] for d in day if d["lo"] is not None]
+    highs = [d["hi"] for d in day if d["hi"] is not None]
+    return {"day": day, "week": week, "packets_24h": sum(d["packets"] for d in day),
+            "now": heard[-1]["rssi"] if heard else None,
+            "median": round(vals[len(vals) // 2], 1) if vals else None,
+            "floor": min(lows) if lows else None, "peak": max(highs) if highs else None,
+            "snr": round(sum(snrs) / len(snrs), 1) if snrs else None}

@@ -36,7 +36,7 @@ class BookTests(unittest.TestCase):
         book.count_packet("meshcore", t + timedelta(minutes=3, seconds=20))
         hits, traffic = book.take_activity()
         self.assertEqual(hits, [("meshcore", "aabbccddeeff0011", "2026-11-24T12:03:00")])
-        self.assertEqual(traffic, [("meshcore", "2026-11-24T12:03:00", 2)])
+        self.assertEqual(traffic, [("meshcore", "2026-11-24T12:03:00", 2, 0.0, 0, None, None, 0.0, 0)])
         self.assertEqual(book.take_activity(), ([], []))
 
 
@@ -50,7 +50,8 @@ class DayTests(unittest.TestCase):
                      {"network": "meshcore", "node": "r1", "ts": now - timedelta(hours=1, minutes=-1)},
                      {"network": "meshtastic", "node": "!0000beef", "ts": now - timedelta(hours=2)},
                      {"network": "meshcore", "node": "r1", "ts": now - timedelta(days=2)}],
-            "traffic": [{"network": "meshcore", "ts": now - timedelta(hours=1), "packets": 9}],
+            "traffic": [{"network": "meshcore", "ts": now - timedelta(hours=1), "packets": 9, "rssi_sum": -900.0, "rssi_n": 9,
+                         "rssi_min": -110, "rssi_max": -90, "snr_sum": 45.0, "snr_n": 9}],
             "messages": [{"ts": now - timedelta(hours=2), "network": "meshtastic", "channel": "LongFast", "sender_name": "Fjellrev", "hops": 2},
                          {"ts": now - timedelta(hours=2, minutes=-5), "network": "meshtastic", "channel": "LongFast", "sender_name": "Fjellrev", "hops": 0},
                          {"ts": now - timedelta(days=3), "network": "meshcore", "channel": "Public", "sender_name": "Old"}],
@@ -64,6 +65,10 @@ class DayTests(unittest.TestCase):
         self.assertEqual(d["stats"]["new_nodes"], 1)
         self.assertEqual(sum(c["message"] for c in d["week"][2]), 1)   # 3 days ago
         self.assertEqual(sum(c["nodes"] for c in d["week"][1]), 1)     # 2 days ago
+        mc = d["signal"]["meshcore"]
+        self.assertEqual((mc["now"], mc["median"], mc["floor"], mc["peak"], mc["snr"], mc["packets_24h"]), (-100.0, -100.0, -110, -90, 5.0, 9))
+        self.assertEqual(d["signal"]["meshtastic"]["now"], None)
+        self.assertEqual(sum(w["packets"] for w in mc["week"]), 9)
         ridge = [n for n in d["nodes"] if n["node"] == "r1"][0]
         self.assertEqual((ridge["minutes_24h"], ridge["hours"]), (2, [17]))
 
@@ -74,11 +79,12 @@ class TableTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(db, "DB_PATH", Path(directory) / "m.db"):
             await db.init_db()
             t = datetime.now().replace(second=0, microsecond=0).isoformat()
-            await db.save_mesh_activity([("meshcore", "r1", t)], [("meshcore", t, 3)])
-            await db.save_mesh_activity([("meshcore", "r1", t)], [("meshcore", t, 2)])
+            await db.save_mesh_activity([("meshcore", "r1", t)], [("meshcore", t, 3, -300.0, 3, -110, -95, 15.0, 3)])
+            await db.save_mesh_activity([("meshcore", "r1", t)], [("meshcore", t, 2, -160.0, 2, -85, -75, 4.0, 2)])
             a = await db.get_mesh_activity(datetime.now() - timedelta(hours=1))
             self.assertEqual(len(a["hits"]), 1)
-            self.assertEqual(a["traffic"][0]["packets"], 5)
+            tr = a["traffic"][0]
+            self.assertEqual((tr["packets"], tr["rssi_n"], tr["rssi_min"], tr["rssi_max"]), (5, 5, -110, -75))
 
 
 if __name__ == "__main__":

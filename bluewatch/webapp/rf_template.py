@@ -126,6 +126,20 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     .band-spark .line { fill: none; stroke: var(--accent-blue); stroke-width: 1.2; }
     .band-spark .base { stroke: var(--text-muted); stroke-dasharray: 3 3; stroke-width: 1; }
     .band-spark .limit { stroke: var(--accent-red); stroke-dasharray: 2 4; stroke-width: 1; opacity: 0.6; }
+    .band-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1rem; }
+    .band-col { min-width: 0; }
+    .band-col-h { display: flex; align-items: baseline; gap: 0.5rem; margin-bottom: 0.45rem; font-size: 0.78rem; font-weight: 700; }
+    .band-col-h .sub { font-weight: 400; font-size: 0.6rem; color: var(--text-muted); margin-left: auto; }
+    .band-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; margin-bottom: 0.45rem; }
+    .band-tile { position: relative; display: grid; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.4rem 0.5rem; min-width: 0; }
+    .band-tile::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
+    .band-tile b { font: 700 0.95rem var(--font-mono); color: var(--kc); }
+    .band-tile span { font-size: 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); white-space: nowrap; }
+    .band-chart svg { display: block; width: 100%; height: 96px; background: var(--ui-card-2, var(--bg-tertiary)); }
+    .band-leg, .band-ticks { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; font-size: 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+    .band-leg { justify-content: flex-end; margin-bottom: 0.2rem; }
+    .band-ticks { justify-content: space-between; margin-top: 0.2rem; }
+    .band-leg i { display: inline-block; width: 7px; height: 7px; margin-right: 0.3rem; }
     .band-events { margin-top: 0.6rem; font-size: 0.72rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 0.2rem; }
     .band-events b { color: var(--accent-red); }
     @media (max-width: 700px) {
@@ -167,8 +181,11 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     button.rd-ev { width: 100%; background: none; border-top: 0; border-right: 0; border-bottom: 0; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
     button.rd-ev:hover { background: var(--bg-hover); }
     .rd-chip:hover { background: var(--bg-hover); }
-    .rd-side { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-    .rd-side > div { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; min-width: 0; }
+    /* Fixed heights, so the panel never jumps with how much is in it; long lists scroll. */
+    .rd-side { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 11.5rem 11rem; gap: 0.5rem; }
+    .rd-side > div { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; min-width: 0; overflow-y: auto; }
+    .rd-side.focus > .rd-focus { grid-row: 1 / -1; display: flex; flex-direction: column; overflow: hidden; }
+    .rd-side.focus .rd-list { flex: 1; max-height: none; min-height: 0; }
     .rd-side > div::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
     .rd-side .rd-hour { grid-column: 1 / -1; --kc: var(--ui-accent, var(--accent-blue)); }
     .rd-side .rd-regulars { --kc: var(--k4); }
@@ -187,7 +204,7 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     .rd-now { animation: rd-blink 2s steps(1) infinite; }
     @media (prefers-reduced-motion: reduce) { .rd-now { animation: none; } }
     @media (max-width: 900px) { .rd-grid { grid-template-columns: 1fr; } .rd-ring { max-width: 340px; margin: 0 auto; width: 100%; } }
-    @media (max-width: 560px) { .rd-chips { grid-template-columns: 1fr 1fr; } .rd-side { grid-template-columns: 1fr; } .rd-ev { grid-template-columns: 3rem minmax(0, 1fr) auto; } .rd-ev .dt { display: none; } }
+    @media (max-width: 560px) { .rd-chips { grid-template-columns: 1fr 1fr; } .rd-side { grid-template-columns: 1fr; grid-template-rows: 12rem 11rem 11rem; } .rd-side.focus { grid-template-rows: 24rem; } .rd-ev { grid-template-columns: 3rem minmax(0, 1fr) auto; } .rd-ev .dt { display: none; } }
 
     /* Weather stations: one tile per station, the chosen one opens below
        with a day ring (temperature by hour) and 24 h / 7 day charts. */
@@ -304,7 +321,7 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
             <span class="stat-cap">Band monitor</span>
             <span class="priority-hint" id="band-hint">Noise floor per frequency, last 24 h. A floor that stays far over normal can be a jammer.</span>
         </div>
-        <div class="band-rows" id="band-rows"></div>
+        <div class="band-cols" id="band-rows"></div>
         <div class="band-events" id="band-events"></div>
     </div>
 
@@ -686,6 +703,39 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         }
         return out + '<path class="line" d="' + d + '" vector-effect="non-scaling-stroke"/></svg>';
     }
+    // Noise floor per 5 minutes, last 24 h, like the signal charts in Device
+    // details: average as a line, the loudest moment as a faint band, decodes
+    // as small bars at the bottom, normal and the jamming line dashed.
+    function bandChart(hist, baseline, limit) {
+        var W = 600, H = 96, t1 = Date.now(), t0 = t1 - 864e5, pts = hist.filter(function(r) { return r.avg != null; });
+        if (pts.length < 2) return '<div class="wx-empty" style="height:96px;display:grid;place-items:center">Not enough yet</div>';
+        var vals = [];
+        pts.forEach(function(r) { vals.push(r.avg); if (r.max != null) vals.push(r.max); });
+        if (baseline != null) vals.push(baseline, limit);
+        var lo = Math.floor(Math.min.apply(null, vals) - 1), hi = Math.ceil(Math.max.apply(null, vals) + 1);
+        if (hi - lo < 8) { var m = (hi + lo) / 2; lo = Math.floor(m - 4); hi = Math.ceil(m + 4); }
+        var css = function(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); };
+        var line = css('--k1') || '#7c8cf8', sec = css('--text-secondary'), muted = css('--text-muted'), track = css('--ui-track') || css('--bg-tertiary');
+        var x = function(t) { return ((t - t0) / (t1 - t0) * W).toFixed(1); }, y = function(v) { return (H - 18 - (v - lo) / (hi - lo) * (H - 26)).toFixed(1); };
+        var out = '', d = '', prevT = null, maxDec = Math.max.apply(null, pts.map(function(r) { return r.decodes || 0; }).concat([1]));
+        for (var k = 0; k < 6; k++) out += '<rect x="' + (k * 100 + 3) + '" y="0" width="94" height="' + (H - 14) + '" fill="' + track + '" opacity=".55"/>';
+        if (baseline != null) {
+            out += '<line x1="0" x2="' + W + '" y1="' + y(baseline) + '" y2="' + y(baseline) + '" stroke="' + sec + '" stroke-dasharray="2 5" stroke-width="1.2" vector-effect="non-scaling-stroke"/>';
+            out += '<line x1="0" x2="' + W + '" y1="' + y(limit) + '" y2="' + y(limit) + '" stroke="' + (css('--accent-red') || sec) + '" stroke-dasharray="6 4" stroke-width="1" opacity=".6" vector-effect="non-scaling-stroke"/>';
+        }
+        pts.forEach(function(r) {
+            var t = new Date(r.start).getTime();
+            if (r.max != null) out += '<line x1="' + x(t) + '" x2="' + x(t) + '" y1="' + y(r.avg) + '" y2="' + y(r.max) + '" stroke="' + line + '" stroke-width="2" opacity=".25" vector-effect="non-scaling-stroke"/>';
+            d += (prevT != null && t - prevT <= 15 * 60e3 ? ' L' : ' M') + x(t) + ' ' + y(r.avg); prevT = t;
+            if (r.decodes) { var hb = Math.max(1.5, r.decodes / maxDec * 10); out += '<rect x="' + (x(t) - 1.5) + '" y="' + (H - 1 - hb).toFixed(1) + '" width="3" height="' + hb.toFixed(1) + '" fill="' + sec + '" opacity=".7"/>'; }
+        });
+        out += '<path d="' + d + '" fill="none" stroke="' + line + '" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+        return '<div class="band-leg"><span><i style="background:' + line + '"></i>noise dB</span><span><i style="background:' + line + ';opacity:.3"></i>loudest</span>' +
+            '<span><i style="background:' + muted + '"></i>normal</span><span><i style="background:' + sec + '"></i>decodes</span></div>' +
+            '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><text x="4" y="10" font-size="9" fill="' + muted + '" font-family="ui-monospace,monospace">' + hi + '</text>' +
+            '<text x="4" y="' + (H - 16) + '" font-size="9" fill="' + muted + '" font-family="ui-monospace,monospace">' + lo + '</text>' + out + '</svg>' +
+            '<div class="band-ticks"><span>24 h ago</span><span>now</span></div>';
+    }
     function bandWhen(iso) {
         if (!iso) return '';
         var d = new Date(iso);
@@ -697,16 +747,17 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
             var card = document.getElementById('band-card');
             if (!b.bands || !b.bands.length) { card.hidden = true; return; }
             card.hidden = false;
-            var html = '<span class="h">MHz</span><span class="h">State</span><span class="h num">Now dB</span><span class="h num">Normal</span><span class="h num wide-only">Over</span><span class="h num wide-only">Decodes 1 h</span><span class="h">24 h</span>';
+            var html = '';
             b.bands.forEach(function(band) {
-                var st = band.state || 'idle';
-                html += '<span class="band-freq">' + bandEsc(band.freq) + (band.tuned ? '<span class="tuned" title="Being listened to right now">&#9679;</span>' : '') + '</span>' +
-                    '<span><span class="band-state ' + bandEsc(st) + '">' + bandEsc(BAND_STATE_TEXT[st] || st) + '</span></span>' +
-                    '<span class="num">' + bandDb(band.level) + '</span>' +
-                    '<span class="num">' + bandDb(band.baseline) + '</span>' +
-                    '<span class="num wide-only">' + (band.delta == null ? '-' : (band.delta > 0 ? '+' : '') + Number(band.delta).toFixed(1)) + '</span>' +
-                    '<span class="num wide-only">' + (band.decodes_1h || 0) + '</span>' +
-                    bandSpark(band.history || [], band.baseline, band.baseline != null ? band.baseline + b.threshold_db : null);
+                var st = band.state || 'idle', hist = band.history || [], lim = band.baseline != null ? band.baseline + b.threshold_db : null;
+                var maxes = hist.map(function(r) { return r.max; }).filter(function(v) { return v != null; });
+                var peak = maxes.length ? Math.max.apply(null, maxes) : null, dec = hist.reduce(function(s2, r) { return s2 + (r.decodes || 0); }, 0);
+                var tile = function(v, l, k) { return '<div class="band-tile" style="--kc:var(' + k + ')"><b>' + v + '</b><span>' + l + '</span></div>'; };
+                html += '<div class="band-col"><div class="band-col-h">' + bandEsc(band.freq) + ' MHz' + (band.tuned ? '<span class="tuned" style="color:var(--accent-blue)" title="Being listened to right now">&#9679;</span>' : '') +
+                    '<span class="band-state ' + bandEsc(st) + '">' + bandEsc(BAND_STATE_TEXT[st] || st) + '</span><span class="sub">' + dec + ' decodes · 24 h</span></div>' +
+                    '<div class="band-tiles">' + tile(bandDb(band.level), 'noise now', '--k1') + tile(bandDb(band.baseline), 'normal', '--k5') + tile(bandDb(peak), 'loudest', '--k3') +
+                    tile(band.delta == null ? '-' : (band.delta > 0 ? '+' : '') + Number(band.delta).toFixed(1), 'over normal', '--k4') + '</div>' +
+                    '<div class="band-chart">' + bandChart(hist, band.baseline, lim) + '</div></div>';
             });
             document.getElementById('band-rows').innerHTML = html;
             document.getElementById('band-hint').textContent = 'Noise floor per frequency, last 24 h (dashed: normal and the alert line ' + b.threshold_db + ' dB over it). A floor that stays over the line for ' + b.min_minutes + ' min can be a jammer.' + (b.running ? '' : ' rtl_433 is not running.');

@@ -236,7 +236,7 @@ class MeshtasticSource:
             rssi, snr = packet.get("rxRssi"), packet.get("rxSnr")
 
             def note():
-                meshnodes.BOOK.count_packet(NETWORK_MESHTASTIC)
+                meshnodes.BOOK.count_packet(NETWORK_MESHTASTIC, rssi=rssi, snr=snr)
                 meshnodes.BOOK.note(info, rssi, snr)
             self.loop.call_soon_threadsafe(note)
         except Exception as e:
@@ -305,7 +305,7 @@ class MeshCoreSource:
         if not raw:
             return
         self.rx_packets += 1
-        meshnodes.BOOK.count_packet(NETWORK_MESHCORE)
+        meshnodes.BOOK.count_packet(NETWORK_MESHCORE, rssi=p.get("rssi"), snr=p.get("snr"))
         try:
             meshnodes.BOOK.note(lorasniff.meshcore_advert(raw), p.get("rssi"), p.get("snr"))
         except Exception as e:
@@ -551,6 +551,8 @@ class SnifferSource:
         # network the packet is from, so a packet is never read as the wrong one.
         try:
             from . import lorasniff, meshnodes
+            if net in (NETWORK_MESHTASTIC, NETWORK_MESHCORE):
+                meshnodes.BOOK.count_packet(net, rssi=rssi, snr=snr)
             if net == NETWORK_MESHTASTIC:
                 meshnodes.BOOK.note(self.mt.node(data), rssi, snr)
             elif net == NETWORK_MESHCORE:

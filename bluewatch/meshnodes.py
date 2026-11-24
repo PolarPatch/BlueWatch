@@ -49,7 +49,8 @@ class NodeBook:
         # For the day ring: (network, node, minute) a node was heard, and
         # packets per (network, minute) including those that name no node.
         self.hits: set[tuple[str, str, str]] = set()
-        self.traffic: dict[tuple[str, str], int] = {}
+        # (network, minute) -> [packets, rssi sum, rssi n, rssi min, rssi max, snr sum, snr n]
+        self.traffic: dict[tuple[str, str], list] = {}
 
     def load(self, rows: list[dict]) -> None:
         for r in rows:
@@ -92,10 +93,20 @@ class NodeBook:
                 row["snr"] = snr
         self.dirty.add(key)
 
-    def count_packet(self, network: str, now: Optional[datetime] = None) -> None:
-        """One packet heard on a network, whether or not it names its sender."""
+    def count_packet(self, network: str, now: Optional[datetime] = None, rssi=None, snr=None) -> None:
+        """One packet heard on a network, whether or not it names its sender,
+        with its signal for the Mesh page's reception chart."""
         k = (network, (now or datetime.now()).replace(second=0, microsecond=0).isoformat())
-        self.traffic[k] = self.traffic.get(k, 0) + 1
+        t = self.traffic.setdefault(k, [0, 0.0, 0, None, None, 0.0, 0])
+        t[0] += 1
+        if isinstance(rssi, (int, float)) and -150 < rssi < 10:
+            t[1] += rssi
+            t[2] += 1
+            t[3] = rssi if t[3] is None else min(t[3], rssi)
+            t[4] = rssi if t[4] is None else max(t[4], rssi)
+        if isinstance(snr, (int, float)) and -40 < snr < 40:
+            t[5] += snr
+            t[6] += 1
 
     def learn(self, info: dict, last_seen: Optional[datetime] = None) -> None:
         """What a node's own contact list or node database says about a node:
@@ -120,7 +131,7 @@ class NodeBook:
         self.dirty.add(key)
 
     def take_activity(self) -> tuple[list[tuple], list[tuple]]:
-        hits, traffic = sorted(self.hits), sorted((n, ts, c) for (n, ts), c in self.traffic.items())
+        hits, traffic = sorted(self.hits), sorted((n, ts, *v) for (n, ts), v in self.traffic.items())
         self.hits, self.traffic = set(), {}
         return hits, traffic
 
