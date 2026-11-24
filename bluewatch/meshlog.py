@@ -61,6 +61,17 @@ class MeshMessage:
     received_at: datetime = field(default_factory=datetime.now)
 
 
+def _recent(epoch) -> Optional[datetime]:
+    """A node's "last heard" clock value, when it is plausible (the last 30
+    days, not in the future): a node's clock can be unset or far off."""
+    try:
+        t = datetime.fromtimestamp(int(epoch))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    age = (datetime.now() - t).total_seconds()
+    return t if -300 <= age <= 30 * 86400 else None
+
+
 def parse_target(target: Optional[str], default_port: int) -> Optional[tuple[str, str, int]]:
     """("serial", path, 0) or ("tcp", host, port), or None when off/invalid."""
     t = (target or "").strip()
@@ -143,7 +154,9 @@ class MeshtasticSource:
             except Exception:
                 continue
         pub.subscribe(self._on_text, "meshtastic.receive.text")
+        pub.subscribe(self._on_packet, "meshtastic.receive")
         pub.subscribe(self._on_lost, "meshtastic.connection.lost")
+        self._learn_nodes()
         logger.info(f"Mesh log: Meshtastic connected ({self.where}), public channels: {self.public or 'none'}")
 
     async def send(self, channel: str, text: str) -> str:
@@ -162,6 +175,72 @@ class MeshtasticSource:
     def _on_lost(self, interface=None, **_):
         if interface is None or interface is self.iface:
             self.lost = True
+
+    def _my_num(self) -> Optional[int]:
+        try:
+            return int(self.iface.myInfo.my_node_num)
+        except Exception:
+            return None
+
+    def _learn_nodes(self) -> None:
+        """The node's own node database: names, roles, positions and when each
+        was last heard, for the node list and the day ring (meshnodes.py)."""
+        from . import meshnodes
+        mine = self._my_num()
+        for nid, n in list((self.iface.nodes or {}).items()):
+            try:
+                if n.get("num") == mine:
+                    continue
+                user, pos = n.get("user") or {}, n.get("position") or {}
+                info = {"network": NETWORK_MESHTASTIC, "node": str(user.get("id") or nid),
+                        "name": _clean(user.get("longName"))[:40] or None, "short_name": _clean(user.get("shortName"))[:8] or None,
+                        "role": meshnodes.MESHTASTIC_ROLE_NAMES.get(str(user.get("role") or "CLIENT"), "client"),
+                        "hops": n.get("hopsAway") if isinstance(n.get("hopsAway"), int) else None}
+                if isinstance(pos.get("latitude"), (int, float)) and isinstance(pos.get("longitude"), (int, float)):
+                    from .lorasniff import _place
+                    place = _place(pos["latitude"], pos["longitude"])
+                    if place:
+                        info["lat"], info["lon"] = place
+                self.loop.call_soon_threadsafe(meshnodes.BOOK.learn, info, _recent(n.get("lastHeard")))
+            except Exception as e:
+                logger.debug(f"Mesh nodes: Meshtastic node skipped: {e}")
+
+    def _on_packet(self, packet=None, interface=None, **_):
+        """Every packet the node hears: who sent it, for the node list and
+        the day ring. Nothing is stored from direct messages but the sender."""
+        if interface is not self.iface or not packet or packet.get("viaMqtt"):
+            return
+        try:
+            from . import meshnodes
+            sender = packet.get("from")
+            if not isinstance(sender, int) or sender in (0, 0xFFFFFFFF) or sender == self._my_num():
+                return
+            hops = None
+            if packet.get("hopStart") is not None and packet.get("hopLimit") is not None:
+                hops = int(packet["hopStart"]) - int(packet["hopLimit"])
+                hops = hops if 0 <= hops < 8 else None
+            info: dict = {"network": NETWORK_MESHTASTIC, "node": f"!{sender:08x}", "packet": (sender, packet.get("id")), "hops": hops}
+            decoded = packet.get("decoded") or {}
+            port = decoded.get("portnum")
+            if port == "NODEINFO_APP":
+                user = decoded.get("user") or {}
+                info.update({"name": _clean(user.get("longName"))[:40] or None, "short_name": _clean(user.get("shortName"))[:8] or None,
+                             "role": meshnodes.MESHTASTIC_ROLE_NAMES.get(str(user.get("role") or "CLIENT"), "client")})
+            elif port == "POSITION_APP":
+                pos = decoded.get("position") or {}
+                if isinstance(pos.get("latitude"), (int, float)) and isinstance(pos.get("longitude"), (int, float)):
+                    from .lorasniff import _place
+                    place = _place(pos["latitude"], pos["longitude"])
+                    if place:
+                        info["lat"], info["lon"] = place
+            rssi, snr = packet.get("rxRssi"), packet.get("rxSnr")
+
+            def note():
+                meshnodes.BOOK.count_packet(NETWORK_MESHTASTIC)
+                meshnodes.BOOK.note(info, rssi, snr)
+            self.loop.call_soon_threadsafe(note)
+        except Exception as e:
+            logger.debug(f"Mesh nodes: Meshtastic packet skipped: {e}")
 
     def _on_text(self, packet=None, interface=None, **_):
         if interface is not self.iface or not packet:
@@ -197,6 +276,7 @@ class MeshtasticSource:
         try:
             from pubsub import pub
             pub.unsubscribe(self._on_text, "meshtastic.receive.text")
+            pub.unsubscribe(self._on_packet, "meshtastic.receive")
             pub.unsubscribe(self._on_lost, "meshtastic.connection.lost")
         except Exception:
             pass
@@ -210,6 +290,57 @@ class MeshCoreSource:
         self.kind, self.where, self.port, self.queue = kind, where, port, queue
         self.mc = None
         self.public: dict[int, str] = {}
+        self._contacts_task: Optional[asyncio.Task] = None
+        self.rx_packets = 0
+
+    async def _on_rx_log(self, event) -> None:
+        """Every packet the node hears (the companion firmware's RX log): a
+        signed advert names its node, the rest only counts as traffic."""
+        from . import lorasniff, meshnodes
+        p = event.payload or {}
+        try:
+            raw = bytes.fromhex(str(p.get("payload") or ""))
+        except ValueError:
+            return
+        if not raw:
+            return
+        self.rx_packets += 1
+        meshnodes.BOOK.count_packet(NETWORK_MESHCORE)
+        try:
+            meshnodes.BOOK.note(lorasniff.meshcore_advert(raw), p.get("rssi"), p.get("snr"))
+        except Exception as e:
+            logger.debug(f"Mesh nodes: MeshCore packet skipped: {e}")
+
+    async def _contacts_loop(self) -> None:
+        """The node's contact list every 10 minutes: companions, repeaters,
+        room servers and sensors it has heard adverts from."""
+        from meshcore import EventType
+        from . import lorasniff, meshnodes
+        while self.mc is not None:
+            try:
+                ev = await self.mc.commands.get_contacts()
+                if ev is not None and ev.type == EventType.CONTACTS:
+                    for key, c in (ev.payload or {}).items():
+                        key = str(c.get("public_key") or key)
+                        if len(key) < 16:
+                            continue
+                        info = {"network": NETWORK_MESHCORE, "node": key[:16], "public_key": key,
+                                "name": _clean(c.get("adv_name"))[:32] or None,
+                                "role": lorasniff.MESHCORE_ROLES.get(c.get("type"), "")}
+                        plen = c.get("out_path_len")
+                        if isinstance(plen, int) and 0 <= plen < 64:
+                            info["hops"] = plen
+                        lat, lon = c.get("adv_lat"), c.get("adv_lon")
+                        if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+                            place = lorasniff._place(lat, lon)
+                            if place:
+                                info["lat"], info["lon"] = place
+                        meshnodes.BOOK.learn(info, _recent(c.get("last_advert")))
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.debug(f"Mesh nodes: MeshCore contacts: {e}")
+            await asyncio.sleep(600)
 
     async def start(self) -> None:
         from meshcore import EventType, MeshCore
@@ -231,7 +362,9 @@ class MeshCoreSource:
             if name and meshcore_channel_is_public(name, (ev.payload or {}).get("channel_secret")):
                 self.public[idx] = name
         self.mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_channel_msg)
+        self.mc.subscribe(EventType.RX_LOG_DATA, self._on_rx_log)
         await self.mc.start_auto_message_fetching()
+        self._contacts_task = asyncio.create_task(self._contacts_loop())
         logger.info(f"Mesh log: MeshCore connected ({self.where}), public channels: {self.public or 'none'}")
 
     async def send(self, channel: str, text: str) -> str:
@@ -288,6 +421,9 @@ class MeshCoreSource:
         return self.mc is not None and bool(getattr(self.mc, "is_connected", True))
 
     async def stop(self) -> None:
+        if self._contacts_task is not None:
+            self._contacts_task.cancel()
+            self._contacts_task = None
         if self.mc is not None:
             mc, self.mc = self.mc, None
             try:

@@ -392,6 +392,22 @@ CREATE TABLE IF NOT EXISTS mesh_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_mesh_messages_time ON mesh_messages(received_at);
 
+-- Mesh page day ring (meshactivity.py): the minutes each node was heard,
+-- and packets per minute and network (also those naming no node). 30 days.
+CREATE TABLE IF NOT EXISTS mesh_hits (
+    network TEXT NOT NULL,
+    node TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    PRIMARY KEY (network, node, ts)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_mesh_hits_ts ON mesh_hits(ts);
+CREATE TABLE IF NOT EXISTS mesh_traffic (
+    network TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    packets INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (network, ts)
+) WITHOUT ROWID;
+
 -- Mesh nodes heard by a LoRa sniffer (meshnodes.py), one row per node.
 CREATE TABLE IF NOT EXISTS mesh_nodes (
     network TEXT NOT NULL,
@@ -3483,6 +3499,42 @@ async def get_mesh_nodes(limit: int = 5000) -> list[dict]:
         db.row_factory = aiosqlite.Row
         async with db.execute("SELECT * FROM mesh_nodes ORDER BY last_seen DESC LIMIT ?", (limit,)) as cursor:
             return [dict(r) for r in await cursor.fetchall()]
+
+
+MESH_ACTIVITY_DAYS = 30
+
+
+async def save_mesh_activity(hits: list[tuple], traffic: list[tuple]) -> None:
+    """meshnodes.BOOK.take_activity() to the database; drops rows over 30 days."""
+    if not hits and not traffic:
+        return
+    async with _connect() as db:
+        await db.executemany("INSERT OR IGNORE INTO mesh_hits (network, node, ts) VALUES (?, ?, ?)", hits)
+        await db.executemany("INSERT INTO mesh_traffic (network, ts, packets) VALUES (?, ?, ?) "
+                             "ON CONFLICT(network, ts) DO UPDATE SET packets = packets + excluded.packets", traffic)
+        cutoff = (datetime.now() - timedelta(days=MESH_ACTIVITY_DAYS)).isoformat()
+        await db.execute("DELETE FROM mesh_hits WHERE ts < ?", (cutoff,))
+        await db.execute("DELETE FROM mesh_traffic WHERE ts < ?", (cutoff,))
+        await db.commit()
+
+
+async def get_mesh_activity(since: datetime) -> dict:
+    """Hits, traffic and messages since a time, oldest first, for the day ring."""
+    out: dict = {"hits": [], "traffic": [], "messages": []}
+    async with _connect() as db:
+        async with db.execute("SELECT network, node, ts FROM mesh_hits WHERE ts >= ? ORDER BY ts", (since.isoformat(),)) as c:
+            out["hits"] = [{"network": n, "node": node, "ts": datetime.fromisoformat(ts)} for n, node, ts in await c.fetchall()]
+        async with db.execute("SELECT network, ts, packets FROM mesh_traffic WHERE ts >= ? ORDER BY ts", (since.isoformat(),)) as c:
+            out["traffic"] = [{"network": n, "ts": datetime.fromisoformat(ts), "packets": p} for n, ts, p in await c.fetchall()]
+        async with db.execute("SELECT received_at, network, channel, sender_id, sender_name, rssi, snr, hops FROM mesh_messages "
+                              "WHERE received_at >= ? ORDER BY received_at", (since.isoformat(),)) as c:
+            for ts, n, ch, sid, sname, rssi, snr, hops in await c.fetchall():
+                try:
+                    out["messages"].append({"ts": datetime.fromisoformat(str(ts)), "network": n, "channel": ch, "sender_id": sid,
+                                            "sender_name": sname, "rssi": rssi, "snr": snr, "hops": hops})
+                except ValueError:
+                    continue
+    return out
 
 
 async def prune_mesh_nodes(keep_days: int) -> int:

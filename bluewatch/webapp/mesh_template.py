@@ -124,6 +124,60 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     @media (max-width: 900px) { .node { grid-template-columns: 1fr auto; } .node .opt { display: none; } .node.h { display: none; } }
     .about { margin-top: 0.75rem; color: var(--text-muted); font-size: 0.72rem; max-width: 60rem; }
     .about p + p { margin-top: 0.4rem; }
+
+    /* Day ring (meshactivity.py): same build as the RF log's Around the clock. */
+    .md-card { margin-bottom: 0.75rem; background: var(--ui-card, var(--bg-panel)); border: 1px solid var(--border-color); padding: 0.8rem 1rem; }
+    .md-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 0.75rem; margin-bottom: 0.6rem; }
+    .md-head .cap2 { font-size: 0.55rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
+    .md-head .hint { font-size: 0.65rem; color: var(--text-muted); }
+    .md-grid { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 1.4rem; align-items: start; }
+    .md-ring { position: relative; margin: 0.4rem 0.6rem 1rem; }
+    .md-ring svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .md-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+    .md-center .v { font: 700 2.1rem var(--font-mono); line-height: 1; }
+    .md-center .l { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.35; white-space: pre-line; color: var(--text-secondary); margin-top: 0.25rem; }
+    .md-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; margin-bottom: 0.6rem; }
+    .rd-chip { position: relative; display: grid; text-align: left; gap: 0.05rem; background: var(--ui-card-2, var(--bg-tertiary)); border: 0; color: var(--text-primary); padding: 0.5rem 0.6rem; cursor: pointer; font: inherit; min-width: 0; }
+    .rd-chip::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--cc); }
+    .rd-chip b { font: 600 1.25rem var(--font-mono); color: var(--cc); }
+    .rd-chip span { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rd-chip i { font-style: normal; font-size: 0.56rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rd-chip:hover { background: var(--bg-hover); }
+    .rd-chip.on { outline: 1px solid var(--cc); outline-offset: -1px; }
+    .rd-chip.on::after { height: 4px; }
+    .rd-chip.dim { opacity: 0.45; }
+    .md-side { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .md-side > div { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; min-width: 0; }
+    .md-side > div::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
+    .md-side .md-hour, .md-side .rd-focus { grid-column: 1 / -1; }
+    .md-side .cap { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--kc); margin-bottom: 0.35rem; }
+    .rd-focus .cap { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+    .rd-back { background: none; border: 0; color: var(--text-muted); font: inherit; font-size: 0.55rem; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; padding: 0; }
+    .rd-back:hover { color: var(--text-primary); }
+    .rd-counts { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-size: 0.68rem; color: var(--text-secondary); margin-bottom: 0.35rem; }
+    .rd-counts i { display: inline-block; width: 7px; height: 7px; background: var(--cc); margin-right: 0.35rem; }
+    .rd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: 0.4rem; margin: 0.2rem 0 0.6rem; }
+    .rd-stat { display: grid; background: var(--ui-card, var(--bg-panel)); padding: 0.4rem 0.55rem; min-width: 0; }
+    .rd-stat b { font: 600 1.05rem var(--font-mono); color: var(--kc); white-space: nowrap; }
+    .rd-stat span { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+    .rd-list { max-height: 19rem; overflow-y: auto; padding-right: 0.3rem; }
+    .rd-list .rd-sub { margin: 0.7rem 0 0.35rem; }
+    .rd-ev { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto auto; gap: 0.6rem; align-items: baseline; font-size: 0.68rem; padding: 0.16rem 0 0.16rem 0.5rem; border-left: 2px solid var(--cc); margin-bottom: 0.2rem; }
+    .rd-ev .tm { font-family: var(--font-mono); color: var(--text-secondary); }
+    .rd-ev .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rd-ev .nm i { font-style: normal; color: var(--text-muted); font-size: 0.6rem; margin-left: 0.3rem; }
+    .rd-ev .tg { color: var(--cc); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
+    .rd-ev .dt { color: var(--text-muted); font-size: 0.6rem; white-space: nowrap; text-align: right; }
+    .md-net { display: inline-block; font-size: 0.52rem; font-weight: 700; color: var(--nc); border: 1px solid var(--nc); padding: 0 0.2rem; margin-right: 0.4rem; letter-spacing: 0.04em; vertical-align: 1px; }
+    .md-new { font-size: 0.52rem; text-transform: uppercase; color: var(--k3); letter-spacing: 0.06em; }
+    .md-empty { font-size: 0.7rem; color: var(--text-muted); }
+    .md-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin-top: 0.6rem; font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
+    .md-legend svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 0.3rem; }
+    @keyframes rd-blink { 50% { opacity: 0.25; } }
+    .rd-now { animation: rd-blink 2s steps(1) infinite; }
+    @media (prefers-reduced-motion: reduce) { .rd-now { animation: none; } }
+    @media (max-width: 900px) { .md-grid { grid-template-columns: 1fr; } .md-ring { max-width: 340px; margin: 0 auto 1rem; width: 100%; } }
+    @media (max-width: 560px) { .md-chips { grid-template-columns: 1fr 1fr; } .md-side { grid-template-columns: 1fr; } .rd-ev { grid-template-columns: 3rem minmax(0, 1fr) auto; } .rd-ev .dt { display: none; } }
 </style>
 </head>
 <body>
@@ -164,6 +218,26 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
 
     <div class="card" id="sniffer-card" style="display:none; margin-bottom: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
 
+
+    <div class="md-card" id="md-card" hidden>
+        <div class="md-head">
+            <span class="cap2">Around the clock</span>
+            <span class="hint">Messages and nodes heard, last 24 h. Hover an hour, click to lock. Click a box for more about that kind.</span>
+        </div>
+        <div class="md-grid">
+            <div><div class="md-ring"><svg viewBox="0 0 360 360" role="img" aria-label="Mesh activity by hour: messages, companions, repeaters and other nodes"></svg>
+                <div class="md-center"><div><div class="v"></div><div class="l"></div></div></div></div></div>
+            <div><div class="md-chips"></div><div class="md-side"></div></div>
+        </div>
+        <div class="md-legend">
+            <span><svg viewBox="0 0 12 12"><rect x="1" y="3" width="10" height="6" fill="var(--k1)"/></svg>bars: last 24 h, stacked</span>
+            <span><svg viewBox="0 0 12 12"><rect x="1" y="4" width="10" height="4" fill="var(--text-secondary)"/></svg>outer band: all packets</span>
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k2)"/></svg>Meshtastic message</span>
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k4)"/></svg>MeshCore message</span>
+            <span>dots deeper in: more hops away</span>
+            <span>inner rings: the 7 days before</span>
+        </div>
+    </div>
 
     <div class="chats">
         <section class="chat" data-chat="meshtastic">
@@ -228,7 +302,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     <div class="about">
         <p>BlueWatch only sends when you press Send: one short reply on a public channel, through your LoRa listener board (bluewatch-lora 0.3+, its own LoRa chip), or else your own Meshtastic or MeshCore node. At most one message every 5 seconds and 10 % airtime per hour. The node name, region and preset are in Config &gt; Mesh. The node itself still does what its firmware is set to do: a Meshtastic node sends its own node info and a MeshCore companion its adverts.</p>
         <p>Logged: Meshtastic channels with no key or the published default key, MeshCore's Public channel and #hashtag channels. Needs the optional Python packages: pip install meshtastic and/or meshcore.</p>
-        <p>Nodes heard: every Meshtastic packet names its sender, and names, role and position come from node info on the default channels. A MeshCore node shows up when it sends an advert, and only when the advert's signature checks out. Hops 0 = heard directly; a relayed node is somewhere in the mesh, and its signal is that of the repeater. Positions are what the node gives out about itself. Packets that came over the internet (MQTT) are left out.</p>
+        <p>Nodes heard: from your own Meshtastic node (every packet it hears, and its node list) and MeshCore companion (every packet it logs, and its contacts), and from LoRa listener boards. Every Meshtastic packet names its sender, and names, role and position come from node info on the default channels. A MeshCore node shows up when it sends an advert, and only when the advert's signature checks out. Hops 0 = heard directly; a relayed node is somewhere in the mesh, and its signal is that of the repeater. Positions are what the node gives out about itself. Packets that came over the internet (MQTT) are left out.</p>
         <p>LoRa listener boards receive, and BlueWatch decrypts the public channels with their published keys. One board hears one setting (Meshtastic LongFast 869.525 MHz or MeshCore EU/UK Narrow 869.618 MHz), so use one per network, or let one alternate with "hop on". A message heard by both a node and a listener is stored once.</p>
     </div>
 </div>
@@ -473,7 +547,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             var day = rows.filter(function(n) { return Date.now() - new Date(n.last_seen) < 86400000; }).length;
             var direct = rows.filter(function(n) { return n.min_hops === 0; }).length;
             document.getElementById('nodes-sum').textContent = rows.length ? d.total + ' in all, ' + day + ' last 24 h, ' + direct + ' heard directly' : '';
-            if (!rows.length) { box.appendChild(el('div', 'empty', 'No nodes yet. They come from a LoRa listener board (Node connection below).')); return; }
+            if (!rows.length) { box.appendChild(el('div', 'empty', 'No nodes yet. They come from your own Meshtastic or MeshCore node, or a LoRa listener board (Node connection below).')); return; }
             var h = el('div', 'node h');
             ['Node', 'Network', 'Role', 'Hops', 'Signal', 'Packets', 'Position', 'Heard'].forEach(function(t, i) { h.appendChild(el('span', i ? 'opt' : '', t)); });
             box.appendChild(h);
@@ -487,6 +561,194 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             loadNodes();
         });
     });
+
+
+    // ---------- Mesh day ring: messages and nodes around the clock ----------
+    (function () {
+        var card = document.getElementById('md-card');
+        if (!card) return;
+        var DEMO = /[?&]demo=1/.test(location.search) || (function () { try { return localStorage.getItem('bluewatch_demo_mode') === 'true'; } catch (e) { return false; } })();
+        var KINDS = [
+            {k: 'message', label: 'Messages', unit: 'public channels', col: '--k1'},
+            {k: 'companion', label: 'Companions', unit: 'heard 24 h', col: '--k5'},
+            {k: 'repeater', label: 'Repeaters', unit: 'heard 24 h', col: '--k3'},
+            {k: 'other', label: 'Rooms & sensors', unit: 'and other nodes', col: '--k6'}
+        ];
+        var NET_COL = {meshtastic: '--k2', meshcore: '--k4'};
+        var data = null, pinned = null, focus = null, shownH, showFn = function () {};
+        function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+        function col(k) { var c = KINDS.filter(function (x) { return x.k === k; })[0]; return css(c ? c.col : NET_COL[k]) || '#888'; }
+        function hh(n) { return String(n).padStart(2, '0'); }
+        function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+        function tm(iso) { var d = new Date(iso); return hh(d.getHours()) + ':' + hh(d.getMinutes()); }
+        function agoTxt(iso) { var s = (Date.now() - new Date(iso)) / 1000; return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'; }
+        function hopsTxt(h) { return h == null ? '' : h === 0 ? 'direct' : h + (h === 1 ? ' hop' : ' hops'); }
+        function netTag(n) { return '<span class="md-net" style="--nc:' + col(n) + '">' + (n === 'meshcore' ? 'MC' : 'MT') + '</span>'; }
+
+        function demo() {
+            var now = new Date(), nowT = now.getTime(), rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(7);
+            var hours = [], week = [], msgs = [], nodes = [];
+            var names = ['Fjellrev', 'Nordlys Base', 'Hiker-07', 'Kystvakt', 'Solar Node 2', 'Tromsø-Rpt', 'Ridge Repeater', 'Harbour Room', 'Weather-3', 'Ferry 12', 'LA9XYZ', 'Cabin'];
+            var kinds = ['companion', 'companion', 'companion', 'companion', 'repeater', 'repeater', 'repeater', 'other', 'other', 'companion', 'companion', 'repeater'];
+            var roles = {companion: 'companion', repeater: 'repeater', other: 'room server'};
+            var busy = function (h) { return Math.max(0.05, Math.sin((h - 6) / 24 * 2 * Math.PI) * 0.8 + (h >= 18 && h <= 22 ? 0.6 : 0)); };
+            for (var h = 0; h < 24; h++) hours.push({message: 0, companion: 0, repeater: 0, other: 0, packets: Math.round(40 + busy(h) * 120 + rnd() * 30), meshtastic: 0, meshcore: 0});
+            for (var i = 0; i < 70; i++) {
+                var t = nowT - rnd() * 864e5, dh = new Date(t).getHours();
+                if (rnd() > busy(dh)) continue;
+                var who = Math.floor(rnd() * 6), net = rnd() < 0.55 ? 'meshcore' : 'meshtastic';
+                msgs.push({ts: new Date(t).toISOString(), network: net, channel: net === 'meshcore' ? 'Public' : 'LongFast', sender_name: names[who], hops: Math.floor(rnd() * 5), rssi: -80 - Math.round(rnd() * 40), snr: Math.round(rnd() * 20 - 8)});
+                hours[dh].message++; hours[dh][net]++;
+            }
+            msgs.sort(function (a, b) { return new Date(a.ts) - new Date(b.ts); });
+            names.forEach(function (n, k) {
+                var kind = kinds[k], last = nowT - rnd() * (k > 9 ? 864e5 : 6 * 3600e3), hrs = 0;
+                for (var h2 = 0; h2 < 24; h2++) if (kind === 'repeater' ? rnd() < 0.85 : rnd() < busy(h2) * 0.6) { hours[h2][kind]++; hrs++; }
+                var hl = []; for (var h5 = 0; h5 < 24; h5++) if (kind === 'repeater' || (h5 + k) % 3 === 0) hl.push(h5);
+                nodes.push({network: k % 3 === 0 ? 'meshtastic' : 'meshcore', node: (0x1a2b3c4d + k * 7919).toString(16), name: n, role: roles[kind], kind: kind, last: new Date(last).toISOString(), hours: hl,
+                    minutes_24h: hrs * 3, hours_24h: hrs, hops: k % 4, min_hops: k % 4 === 3 ? 1 : k % 4, rssi: -70 - k * 4, snr: 9 - k, new: k === 11 || k === 8, first_seen: new Date(nowT - (k === 11 ? 3 : 200) * 3600e3).toISOString()});
+            });
+            for (var w = 0; w < 7; w++) { var row = []; for (var h3 = 0; h3 < 24; h3++) row.push({message: rnd() < busy(h3) * 0.5 ? Math.ceil(rnd() * 4) : 0, nodes: Math.round(busy(h3) * 8 * rnd())}); week.push(row); }
+            var mt = msgs.filter(function (m) { return m.network === 'meshtastic'; }).length;
+            var senders = {};
+            msgs.forEach(function (m) { var s = senders[m.sender_name] = senders[m.sender_name] || {name: m.sender_name, network: m.network, messages: 0, hops: m.hops, last: m.ts}; s.messages++; s.last = m.ts; });
+            return {now: now.toISOString(), hours: hours, week: week, messages: msgs, nodes: nodes,
+                totals: {message: msgs.length, companion: 7, repeater: 4, other: 2}, known: {companion: 23, repeater: 9, other: 4},
+                senders: Object.keys(senders).map(function (k) { return senders[k]; }).sort(function (a, b) { return b.messages - a.messages; }),
+                stats: {per_network: {meshtastic: mt, meshcore: msgs.length - mt}, packets_24h: hours.reduce(function (s, o) { return s + o.packets; }, 0), busiest_hour: 20, avg_hops: 1.8, max_hops: 4, new_nodes: 2}};
+        }
+
+        function load() {
+            var p = DEMO ? Promise.resolve(demo()) : fetch('/api/mesh/day').then(function (r) { return r.json(); });
+            p.then(function (d) {
+                data = d;
+                var any = d.hours.some(function (o) { return o.message || o.companion || o.repeater || o.other || o.packets; });
+                card.hidden = !any;
+                if (any) render();
+            }).catch(function () {});
+        }
+
+        function render() {
+            var d = data, nowD = new Date(d.now), NOW = nowD.getHours(), MIN = nowD.getMinutes();
+            card.querySelector('.md-chips').innerHTML = KINDS.map(function (c) {
+                return '<button type="button" class="rd-chip' + (focus === c.k ? ' on' : focus ? ' dim' : '') + '" data-kind="' + c.k + '" aria-pressed="' + (focus === c.k) + '" title="' + (focus === c.k ? 'Back to all' : 'Show more about ' + c.label.toLowerCase()) + '" style="--cc:' + col(c.k) + '">' +
+                    '<b>' + (d.totals[c.k] || 0) + '</b><span>' + c.label + '</span><i>' + (c.k === 'message' ? c.unit : (d.known[c.k] || 0) + ' known · ' + c.unit) + '</i></button>';
+            }).join('');
+            var svg = card.querySelector('.md-ring svg'), C = 180;
+            function pt(a, r) { return [(C + r * Math.cos(a)).toFixed(1), (C + r * Math.sin(a)).toFixed(1)]; }
+            function ang(h) { return (h / 24) * 2 * Math.PI - Math.PI / 2; }
+            function seg(h0, h1, r0, r1, extra) { var a0 = ang(h0), a1 = ang(h1), p0 = pt(a0, r0), p1 = pt(a1, r0), p2 = pt(a1, r1), p3 = pt(a0, r1);
+                return '<path ' + extra + ' d="M' + p0 + ' A' + r0 + ' ' + r0 + ' 0 0 1 ' + p1 + ' L' + p2 + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p3 + ' Z"/>'; }
+            var lit = function (k) { return !focus || focus === k; };
+            var weight = function (o, k) { return Math.log(1 + (o[k] || 0)); };
+            var maxStack = Math.max.apply(null, d.hours.map(function (o) { return KINDS.reduce(function (s, c) { return s + weight(o, c.k); }, 0); }).concat([Math.log(21)]));
+            var maxPk = Math.max.apply(null, d.hours.map(function (o) { return o.packets || 0; }).concat([1]));
+            var weekKey = focus === 'message' ? 'message' : focus ? 'nodes' : null, weekMax = {message: 1, nodes: 1};
+            d.week.forEach(function (row) { row.forEach(function (o) { weekMax.message = Math.max(weekMax.message, o.message); weekMax.nodes = Math.max(weekMax.nodes, o.nodes); }); });
+
+            function draw(active) {
+                var track = css('--ui-track') || css('--bg-tertiary'), faint = css('--text-muted'), acc = css('--ui-accent'), out = '';
+                for (var m = 0; m < 120; m++) { var a = m / 120 * 2 * Math.PI - Math.PI / 2, big = m % 5 === 0, q0 = pt(a, big ? 124 : 126), q1 = pt(a, 129);
+                    out += '<line x1="' + q0[0] + '" y1="' + q0[1] + '" x2="' + q1[0] + '" y2="' + q1[1] + '" stroke="' + faint + '" stroke-width="' + (big ? 1.2 : .6) + '" opacity="' + (big ? .7 : .35) + '"/>'; }
+                d.hours.forEach(function (o, h) {
+                    var on = active == null || active === h, r = 132, pad = 0.06;
+                    out += seg(h + pad, h + 1 - pad, 132, 170, 'fill="' + track + '" opacity=".35"');
+                    KINDS.forEach(function (c) { var len = weight(o, c.k) / maxStack * 38;
+                        if (len > 0.3) { out += seg(h + pad, h + 1 - pad, r, r + len, 'fill="' + col(c.k) + '" opacity="' + (!lit(c.k) ? .1 : on ? .92 : .25) + '"'); r += len + 0.8; } });
+                    // all packets heard: a thin outer band, brighter = busier air
+                    if (o.packets) out += seg(h + pad, h + 1 - pad, 173, 177, 'fill="' + css('--text-secondary') + '" opacity="' + ((on ? .15 : .05) + (on ? .75 : .2) * Math.sqrt(o.packets / maxPk)) + '"');
+                    d.week.forEach(function (row, w) { var o2 = row[h], r0 = 86 - w * 7, k2 = weekKey || (o2.message ? 'message' : 'nodes'), v = o2[k2];
+                        out += seg(h + .04, h + .96, r0, r0 + 4.5, 'fill="' + track + '" opacity=".5"');
+                        if (v) out += seg(h + .04, h + .96, r0, r0 + 4.5, 'fill="' + (k2 === 'message' ? col('message') : col(focus && focus !== 'message' ? focus : 'companion')) + '" opacity="' + ((on ? .3 : .1) + (on ? .7 : .2) * Math.sqrt(v / weekMax[k2])) + '"'); });
+                    if (active === h) out += seg(h, h + 1, 36, 180, 'fill="none" stroke="' + acc + '" stroke-width="1.4"');
+                });
+                // messages in orbit at their minute: deeper in = more hops away
+                if (lit('message')) d.messages.forEach(function (msg) {
+                    var t = new Date(msg.ts), a = ang(t.getHours() + t.getMinutes() / 60), c = pt(a, 117 - Math.min(msg.hops == null ? 0 : msg.hops, 5) * 4.5);
+                    var on = active == null || active === t.getHours();
+                    out += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="2.7" fill="' + col(msg.network) + '" opacity="' + (on ? .95 : .2) + '"/>';
+                });
+                for (var h4 = 0; h4 < 24; h4 += 3) { var tp = pt(ang(h4), 190); out += '<text x="' + tp[0] + '" y="' + (Number(tp[1]) + 4) + '" text-anchor="middle" font-size="10" fill="' + faint + '" font-family="ui-monospace,monospace">' + hh(h4) + '</text>'; }
+                var na = ang(NOW + MIN / 60), n0 = pt(na, 36), n1 = pt(na, 180);
+                out += '<line x1="' + n0[0] + '" y1="' + n0[1] + '" x2="' + n1[0] + '" y2="' + n1[1] + '" stroke="' + css('--k3') + '" stroke-width="2.2"/>' +
+                    '<rect class="rd-now" x="' + (Number(n1[0]) - 3.5) + '" y="' + (Number(n1[1]) - 3.5) + '" width="7" height="7" fill="' + css('--k3') + '"/>';
+                var vis = svg.querySelector('.md-vis');
+                if (!vis) {
+                    var hits = '';
+                    for (var x = 0; x < 24; x++) hits += seg(x, x + 1, 34, 188, 'fill="transparent" class="md-hit" data-h="' + x + '" tabindex="0" role="button" aria-label="' + hh(x) + ':00" style="cursor:pointer;outline:none"');
+                    svg.innerHTML = '<g class="md-vis"></g><g>' + hits + '</g>';
+                    vis = svg.querySelector('.md-vis');
+                    svg.querySelectorAll('.md-hit').forEach(function (el) { var hr = +el.getAttribute('data-h');
+                        el.addEventListener('mouseenter', function () { if (pinned == null && shownH !== hr) showFn(hr); });
+                        el.addEventListener('focus', function () { showFn(hr); });
+                        el.addEventListener('click', function (e) { e.stopPropagation(); pinned = pinned === hr ? null : hr; showFn(pinned); }); });
+                    svg.addEventListener('mouseleave', function () { if (pinned == null) showFn(null); });
+                }
+                vis.innerHTML = out;
+            }
+
+            var side = card.querySelector('.md-side');
+            var row = function (cc, t, nm, tg, dt) { return '<div class="rd-ev" style="--cc:' + cc + '"><span class="tm">' + t + '</span><span class="nm">' + nm + '</span><span class="tg">' + tg + '</span><span class="dt">' + dt + '</span></div>'; };
+            var stat = function (v, l) { return '<div class="rd-stat"><b>' + v + '</b><span>' + l + '</span></div>'; };
+            var msgRow = function (m) { return row(col(m.network), tm(m.ts), netTag(m.network) + esc(m.sender_name || m.sender_id || '?') + ' <i>' + esc(m.channel || '') + '</i>', hopsTxt(m.hops), m.rssi != null ? Math.round(m.rssi) + ' dBm' : ''); };
+            var nodeRow = function (n) { return row(col(n.kind), tm(n.last), netTag(n.network) + esc(n.name || n.node) + (n.new ? ' <b class="md-new">new</b>' : '') + ' <i>' + esc(n.role) + '</i>',
+                hopsTxt(n.min_hops), (n.rssi != null ? Math.round(n.rssi) + ' dBm · ' : '') + n.hours_24h + ' h'); };
+            var inHour = function (iso, h) { return h == null || new Date(iso).getHours() === h; };
+
+            function overview(h) {
+                var hr = h == null ? NOW : h, o = d.hours[hr];
+                var ms = d.messages.filter(function (m) { return inHour(m.ts, hr); }).reverse();
+                side.innerHTML = '<div class="md-hour" style="--kc:' + css('--ui-accent') + '"><div class="cap">' + hh(hr) + ':00–' + hh((hr + 1) % 24) + ':00' + (h == null ? ' (now)' : pinned != null ? ' · locked' : '') + '</div>' +
+                    '<div class="rd-counts">' + KINDS.map(function (c) { return '<span style="--cc:' + col(c.k) + '"><i></i>' + (o[c.k] || 0) + ' ' + c.label.toLowerCase() + '</span>'; }).join('') +
+                    '<span style="--cc:' + css('--text-secondary') + '"><i></i>' + (o.packets || 0) + ' packets</span></div>' +
+                    (ms.length ? ms.slice(0, 7).map(msgRow).join('') + (ms.length > 7 ? '<div class="md-empty">+ ' + (ms.length - 7) + ' more</div>' : '') : '<div class="md-empty">No messages this hour.</div>') + '</div>' +
+                    '<div style="--kc:' + col('message') + '"><div class="cap">Most active · 24 h</div>' + (d.senders.length ? d.senders.slice(0, 6).map(function (s) {
+                        return row(col(s.network), s.messages + '×', netTag(s.network) + esc(s.name), s.hops != null ? '~' + s.hops + ' hops' : '', agoTxt(s.last)); }).join('') : '<div class="md-empty">No messages in the last 24 h.</div>') + '</div>' +
+                    '<div style="--kc:' + col('repeater') + '"><div class="cap">Repeaters heard · 24 h</div>' + (function () { var rp = d.nodes.filter(function (n) { return n.kind === 'repeater'; });
+                        return rp.length ? rp.slice(0, 6).map(nodeRow).join('') : '<div class="md-empty">None heard in the last 24 h.</div>'; })() + '</div>';
+            }
+            function focused(h) {
+                var when = h == null ? 'last 24 h' : hh(h) + ':00–' + hh((h + 1) % 24) + ':00' + (pinned != null ? ' · locked' : '');
+                var label = KINDS.filter(function (c) { return c.k === focus; })[0].label, html = '', list = '';
+                if (focus === 'message') {
+                    var ms = d.messages.filter(function (m) { return inHour(m.ts, h); }).reverse(), st = d.stats;
+                    html = stat(ms.length, 'messages') + stat((st.per_network.meshtastic || 0) + ' / ' + (st.per_network.meshcore || 0), 'Meshtastic / MeshCore') +
+                        stat(st.avg_hops != null ? st.avg_hops : '–', 'average hops') + stat(st.max_hops != null ? st.max_hops : '–', 'most hops') + stat(st.busiest_hour != null ? hh(st.busiest_hour) + ':00' : '–', 'busiest hour');
+                    list = ms.map(msgRow).join('');
+                    if (d.senders.length) list += '<div class="cap rd-sub">Who writes · 24 h</div>' + d.senders.map(function (s) {
+                        return row(col(s.network), s.messages + '×', netTag(s.network) + esc(s.name), s.hops != null ? '~' + s.hops + ' hops' : '', agoTxt(s.last)); }).join('');
+                } else {
+                    var ns = d.nodes.filter(function (n) { return n.kind === focus && (h == null || (n.hours || []).indexOf(h) >= 0); });
+                    var direct = ns.filter(function (n) { return n.min_hops === 0; }).length, nw = ns.filter(function (n) { return n.new; }).length;
+                    html = stat(ns.length, 'heard ' + (h == null ? '24 h' : 'this hour')) + stat(d.known[focus] || 0, 'known in all') + stat(direct, 'heard directly') + stat(nw, 'new today') +
+                        stat(ns.filter(function (n) { return n.network === 'meshcore'; }).length + ' / ' + ns.filter(function (n) { return n.network === 'meshtastic'; }).length, 'MeshCore / Meshtastic');
+                    list = ns.map(nodeRow).join('');
+                }
+                side.innerHTML = '<div class="rd-focus" style="--kc:' + col(focus) + '"><div class="cap">' + label + ' · ' + when + '<button type="button" class="rd-back">all kinds &times;</button></div>' +
+                    '<div class="rd-stats">' + html + '</div><div class="rd-list">' + (list || '<div class="md-empty">Nothing ' + (h == null ? 'in the last 24 h.' : 'this hour.') + '</div>') + '</div></div>';
+            }
+            function show(h) {
+                shownH = h;
+                var fk = focus || 'message', big = card.querySelector('.md-center .v'), lbl = card.querySelector('.md-center .l');
+                var word = {message: 'messages', companion: 'companions', repeater: 'repeaters', other: 'other nodes'}[fk];
+                big.style.color = col(fk);
+                big.textContent = h == null ? (d.totals[fk] || 0) : (d.hours[h][fk] || 0);
+                lbl.textContent = word + '\n' + (h == null ? '24 h' : hh(h) + '–' + hh((h + 1) % 24));
+                side.classList.toggle('focus', !!focus);
+                if (focus) focused(h); else overview(h);
+                draw(h);
+            }
+            showFn = show;
+            show(pinned);
+        }
+        card.addEventListener('click', function (e) {
+            var chip = e.target.closest('.rd-chip');
+            if (chip || e.target.closest('.rd-back')) { focus = chip && focus !== chip.dataset.kind ? chip.dataset.kind : null; render(); return; }
+            if (pinned != null && !e.target.closest('.md-hit')) { pinned = null; render(); }
+        });
+        load();
+        setInterval(function () { if (!document.hidden) load(); }, 60000);
+    })();
 
     load(false);
     loadNodes();

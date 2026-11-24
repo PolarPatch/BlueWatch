@@ -20,12 +20,36 @@ from typing import Optional
 MAX_NODES = 5000
 KEEP_FIELDS = ("name", "short_name", "role", "lat", "lon", "public_key")
 
+# Kinds for the Mesh page's day ring (meshactivity.py).
+_REPEATER_ROLES = {"repeater", "router", "router + client", "router (late)"}
+_COMPANION_ROLES = {"companion", "client", "client (mute)", "client (hidden)", "client (base)", "TAK"}
+
+# Meshtastic's role names as the Python library gives them (User.role).
+MESHTASTIC_ROLE_NAMES = {
+    "CLIENT": "client", "CLIENT_MUTE": "client (mute)", "ROUTER": "router", "ROUTER_CLIENT": "router + client",
+    "REPEATER": "repeater", "TRACKER": "tracker", "SENSOR": "sensor", "TAK": "TAK", "CLIENT_HIDDEN": "client (hidden)",
+    "LOST_AND_FOUND": "lost and found", "TAK_TRACKER": "TAK tracker", "ROUTER_LATE": "router (late)", "CLIENT_BASE": "client (base)",
+}
+
+
+def kind(role: Optional[str]) -> str:
+    """companion, repeater or other (room servers, sensors, trackers, unknown)."""
+    if role in _REPEATER_ROLES:
+        return "repeater"
+    if role in _COMPANION_ROLES:
+        return "companion"
+    return "other"
+
 
 class NodeBook:
     def __init__(self) -> None:
         self.nodes: dict[tuple[str, str], dict] = {}
         self.dirty: set[tuple[str, str]] = set()
         self._packets: dict = {}   # packet key -> None: copies of one packet count once
+        # For the day ring: (network, node, minute) a node was heard, and
+        # packets per (network, minute) including those that name no node.
+        self.hits: set[tuple[str, str, str]] = set()
+        self.traffic: dict[tuple[str, str], int] = {}
 
     def load(self, rows: list[dict]) -> None:
         for r in rows:
@@ -53,6 +77,7 @@ class NodeBook:
             if info.get(f) not in (None, ""):
                 row[f] = info[f]
         row["last_seen"] = now.isoformat()
+        self.hits.add((key[0], key[1], now.replace(second=0, microsecond=0).isoformat()))
         if not repeat:
             row["packets"] = (row.get("packets") or 0) + 1
             hops = info.get("hops")
@@ -66,6 +91,38 @@ class NodeBook:
             if snr is not None:
                 row["snr"] = snr
         self.dirty.add(key)
+
+    def count_packet(self, network: str, now: Optional[datetime] = None) -> None:
+        """One packet heard on a network, whether or not it names its sender."""
+        k = (network, (now or datetime.now()).replace(second=0, microsecond=0).isoformat())
+        self.traffic[k] = self.traffic.get(k, 0) + 1
+
+    def learn(self, info: dict, last_seen: Optional[datetime] = None) -> None:
+        """What a node's own contact list or node database says about a node:
+        name, role, position, key. Counts no packet. A node not in the book is
+        added only with a time it was last heard."""
+        if not info or not info.get("node"):
+            return
+        key = (info["network"], info["node"])
+        row = self.nodes.get(key)
+        if row is None:
+            if last_seen is None:
+                return
+            row = self.nodes[key] = {"network": key[0], "node": key[1], "first_seen": last_seen.isoformat(),
+                                     "last_seen": last_seen.isoformat(), "packets": 0, "best_rssi": None, "min_hops": None}
+        elif last_seen is not None and last_seen.isoformat() > (row.get("last_seen") or ""):
+            row["last_seen"] = last_seen.isoformat()
+        for f in KEEP_FIELDS:
+            if info.get(f) not in (None, ""):
+                row[f] = info[f]
+        if info.get("hops") is not None and row.get("min_hops") is None:
+            row["min_hops"] = row["hops"] = info["hops"]
+        self.dirty.add(key)
+
+    def take_activity(self) -> tuple[list[tuple], list[tuple]]:
+        hits, traffic = sorted(self.hits), sorted((n, ts, c) for (n, ts), c in self.traffic.items())
+        self.hits, self.traffic = set(), {}
+        return hits, traffic
 
     def take_dirty(self) -> list[dict]:
         rows = [dict(self.nodes[k]) for k in self.dirty if k in self.nodes]

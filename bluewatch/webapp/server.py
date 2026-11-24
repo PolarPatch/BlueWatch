@@ -362,6 +362,7 @@ class WebServer:
         self.app.router.add_get("/api/crowd", self.api_crowd)
         self.app.router.add_get("/mesh", self.mesh_page)
         self.app.router.add_get("/api/mesh/messages", self.api_mesh_messages)
+        self.app.router.add_get("/api/mesh/day", self.api_mesh_day)
         self.app.router.add_get("/api/mesh/nodes", self.api_mesh_nodes)
         self.app.router.add_get("/api/mesh/settings", self.api_get_mesh_settings)
         self.app.router.add_post("/api/mesh/settings", self.api_set_mesh_settings)
@@ -2234,6 +2235,14 @@ class WebServer:
         except Exception:
             pass  # keep the in-memory list
         return json_response(snap)
+
+    async def api_mesh_day(self, request: web.Request) -> web.Response:
+        """The Mesh page's day ring: messages, companions, repeaters and other
+        nodes heard and packets, by hour for 24 h, with the 7 days before."""
+        from .. import meshactivity, meshnodes
+        now = datetime.now()
+        activity = await db.get_mesh_activity(now - timedelta(days=8))
+        return json_response(meshactivity.day(activity, meshnodes.BOOK.rows(), now))
 
     async def api_rf_day(self, request: web.Request) -> web.Response:
         """The RF day ring: last 24 h by hour and category, the 7 days before,

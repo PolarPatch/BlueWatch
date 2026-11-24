@@ -347,6 +347,7 @@ class BlueWatchDaemon:
                 await asyncio.sleep(30)
                 try:
                     await db.save_mesh_nodes(meshnodes.BOOK.take_dirty())
+                    await db.save_mesh_activity(*meshnodes.BOOK.take_activity())
                 except Exception as e:
                     logger.debug(f"Mesh nodes save: {e}")
 
@@ -364,6 +365,7 @@ class BlueWatchDaemon:
             saver.cancel()
             try:
                 await db.save_mesh_nodes(meshnodes.BOOK.take_dirty())
+                await db.save_mesh_activity(*meshnodes.BOOK.take_activity())
             except Exception:
                 pass
 
