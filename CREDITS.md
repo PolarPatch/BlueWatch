@@ -552,3 +552,8 @@ copied.
   signature, Meshtastic NodeInfo role and Position, hop count and the MQTT flag
   (`lorasniff.py`). Checked against Meshtastic's `mesh.proto` and MeshCore's
   `payloads.md`.
+- [ALLFATHER-BV/wadamesh](https://github.com/ALLFATHER-BV/wadamesh) (GPL-3.0,
+  idea only, no code taken): the Mesh page's node radar, nodes placed by
+  distance and bearing from your own position with a list sorted by distance
+  (`meshradar.py`), after wadamesh's Nearby app and its radar on the LilyGo
+  T-Pager.

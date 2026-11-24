@@ -363,6 +363,8 @@ class WebServer:
         self.app.router.add_get("/mesh", self.mesh_page)
         self.app.router.add_get("/api/mesh/messages", self.api_mesh_messages)
         self.app.router.add_get("/api/mesh/day", self.api_mesh_day)
+        self.app.router.add_get("/api/mesh/radar", self.api_mesh_radar)
+        self.app.router.add_post("/api/mesh/radar-position", self.api_mesh_radar_position)
         self.app.router.add_get("/api/mesh/nodes", self.api_mesh_nodes)
         self.app.router.add_get("/api/mesh/settings", self.api_get_mesh_settings)
         self.app.router.add_post("/api/mesh/settings", self.api_set_mesh_settings)
@@ -2235,6 +2237,39 @@ class WebServer:
         except Exception:
             pass  # keep the in-memory list
         return json_response(snap)
+
+    async def api_mesh_radar(self, request: web.Request) -> web.Response:
+        """Nodes with a position, by distance and bearing from here."""
+        from .. import meshnodes, meshradar
+        set_pos = meshradar.parse_position(await db.get_raw_setting("mesh_radar_position"))
+        here = (set_pos[0], set_pos[1], "set on this page") if set_pos else (
+            meshlog.MANAGER.own_position() if meshlog.MANAGER is not None else None)
+        out = meshradar.radar(here, meshnodes.BOOK.rows())
+        out["position_text"] = f"{set_pos[0]}, {set_pos[1]}" if set_pos else ""
+        out["own_name"] = await self._mesh_own_name()
+        return json_response(out)
+
+    async def _mesh_own_name(self) -> Optional[str]:
+        node = meshlog.MANAGER.meshcore_node() if meshlog.MANAGER is not None else None
+        if node is not None and node.node_name:
+            return node.node_name
+        try:
+            return (await db.get_mesh_config()).get("node_name") or None
+        except Exception:
+            return None
+
+    async def api_mesh_radar_position(self, request: web.Request) -> web.Response:
+        """Set (or clear, with an empty text) the radar's own position."""
+        from .. import meshradar
+        try:
+            body = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text="JSON body expected")
+        text = str(body.get("position") or "").strip()
+        if text and meshradar.parse_position(text) is None:
+            return json_response({"ok": False, "error": "Write it as latitude, longitude, for example 69.6492, 18.9553"}, status=400)
+        await db.set_setting("mesh_radar_position", text)
+        return json_response({"ok": True})
 
     async def api_mesh_day(self, request: web.Request) -> web.Response:
         """The Mesh page's day ring: messages, companions, repeaters and other

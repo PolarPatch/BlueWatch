@@ -180,6 +180,37 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .rd-now { animation: rd-blink 2s steps(1) infinite; }
     @media (prefers-reduced-motion: reduce) { .rd-now { animation: none; } }
     @media (max-width: 900px) { .md-grid { grid-template-columns: 1fr; } .md-ring { max-width: 340px; margin: 0 auto 1rem; width: 100%; } }
+    /* Node radar: own code after wadamesh's Nearby app and the T-Pager radar */
+    .mr-grid { display: grid; grid-template-columns: minmax(280px, 440px) 1fr; gap: 1.4rem; align-items: start; }
+    .mr-radar svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .mr-sweep { transform-origin: 200px 200px; animation: mr-turn 8s linear infinite; }
+    @keyframes mr-turn { to { transform: rotate(360deg); } }
+    .mr-ping { transform-box: fill-box; transform-origin: center; animation: mr-ping 2.4s ease-out infinite; }
+    @keyframes mr-ping { from { transform: scale(1); opacity: 0.9; } to { transform: scale(3.2); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .mr-sweep, .mr-ping { animation: none; } }
+    .mr-side { display: grid; grid-template-rows: auto 7.6rem 17rem auto; gap: 0.5rem; min-width: 0; }
+    .mr-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+    .mr-chips .btn.on { border-color: var(--ui-accent, var(--accent-blue)); color: var(--text-primary); }
+    .mr-zoom { margin-left: auto; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; font-size: 0.7rem; padding: 0.25rem 0.4rem; }
+    .mr-dot { display: inline-block; width: 10px; height: 10px; margin-right: 0.4rem; vertical-align: -1px; }
+    .mr-sel { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; overflow: hidden; }
+    .mr-sel-h { font-size: 0.78rem; font-weight: 700; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mr-sel-h span { font-weight: 400; font-size: 0.62rem; color: var(--text-muted); margin-left: 0.3rem; }
+    .mr-kv { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 0.15rem 0.7rem; font-size: 0.68rem; }
+    .mr-kv span { color: var(--text-muted); }
+    .mr-kv b { font-weight: 400; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mr-kv a { color: var(--ui-accent, var(--accent-blue)); text-decoration: none; }
+    .mr-list { overflow-y: auto; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.3rem; }
+    .mr-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 4.2rem 4.4rem 3.6rem 5rem; gap: 0.5rem; align-items: baseline; width: 100%; background: none; border: 0; color: var(--text-primary); font: inherit; font-size: 0.68rem; text-align: left; padding: 0.22rem 0.35rem; cursor: pointer; }
+    .mr-row:hover, .mr-row.on { background: var(--bg-hover); }
+    .mr-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mr-row .dist, .mr-row .brg { font-family: var(--font-mono); text-align: right; }
+    .mr-row .hp, .mr-row .ag { color: var(--text-muted); font-size: 0.6rem; text-align: right; white-space: nowrap; }
+    .mr-pos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.65rem; color: var(--text-muted); }
+    .mr-pos input { flex: 1; min-width: 12rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
+    .mr-pos-msg { font-size: 0.62rem; }
+    @media (max-width: 900px) { .mr-grid { grid-template-columns: 1fr; } .mr-radar { max-width: 420px; margin: 0 auto; width: 100%; } }
+    @media (max-width: 560px) { .mr-row { grid-template-columns: auto minmax(0, 1fr) 4rem 4.2rem; } .mr-row .hp, .mr-row .ag { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
     .md-sig-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
     .md-sig-col { min-width: 0; }
     .md-sig-h { font-size: 0.75rem; font-weight: 700; margin-bottom: 0.5rem; }
@@ -282,6 +313,28 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </section>
     </div>
     <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
+
+    <div class="md-card" id="mr-card">
+        <div class="md-head">
+            <span class="cap2">Node radar</span>
+            <span class="hint mr-sum"></span>
+        </div>
+        <div class="mr-grid">
+            <div class="mr-radar"><svg viewBox="0 0 400 400" role="img" aria-label="Nodes by distance and bearing from here; north is up"></svg></div>
+            <div class="mr-side">
+                <div class="mr-chips"></div>
+                <div class="mr-sel"></div>
+                <div class="mr-list"></div>
+                <form class="mr-pos"><label>Your position</label><input placeholder="latitude, longitude (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-pos-msg"></span></form>
+            </div>
+        </div>
+        <div class="md-legend">
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="var(--k5)"/></svg>companion</span>
+            <span><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" transform="rotate(45 6 6)" fill="var(--k3)"/></svg>repeater</span>
+            <span><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" fill="var(--k6)"/></svg>room server, sensor, other</span>
+            <span>line: heard directly</span><span>faded: not heard for a day</span><span>distance grows by the square root, so near nodes get room</span>
+        </div>
+    </div>
 
     <div class="nodes-head">
         <div><b>Nodes heard</b> <span class="sub" id="nodes-sum"></span></div>
@@ -836,6 +889,138 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         });
         load();
         setInterval(function () { if (!document.hidden) load(); }, 60000);
+    })();
+
+
+    // ---------- Node radar: nodes with a position, by distance and bearing from here ----------
+    (function () {
+        var card = document.getElementById('mr-card');
+        if (!card) return;
+        var DEMO = /[?&]demo=1/.test(location.search) || (function () { try { return localStorage.getItem('bluewatch_demo_mode') === 'true'; } catch (e) { return false; } })();
+        var KIND = {companion: ['Companions', '--k5'], repeater: ['Repeaters', '--k3'], other: ['Rooms & sensors', '--k6']};
+        var data = null, sel = null, filter = '', zoom = 0;
+        try { zoom = +localStorage.getItem('bluewatch_mesh_radar_zoom') || 0; } catch (e) {}
+        function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+        function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+        function km(m) { return m == null ? '–' : m < 1000 ? Math.round(m) + ' m' : m < 10000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 1000) + ' km'; }
+        function age(s) { return s == null ? '' : s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' d ago'; }
+        function hops(h) { return h == null ? '' : h === 0 ? 'direct' : h + (h === 1 ? ' hop' : ' hops'); }
+        function key(n) { return n.network + ':' + n.node; }
+        function dot(kind) {
+            var c = 'var(' + KIND[kind][1] + ')', sh = kind === 'repeater' ? '<rect x="2.5" y="2.5" width="7" height="7" transform="rotate(45 6 6)" fill="' + c + '"/>'
+                : kind === 'other' ? '<rect x="2" y="2" width="8" height="8" fill="' + c + '"/>' : '<circle cx="6" cy="6" r="4" fill="' + c + '"/>';
+            return '<svg class="mr-dot" viewBox="0 0 12 12">' + sh + '</svg>';
+        }
+
+        function demo() {
+            var rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(19);
+            var names = ['Ridge Repeater', 'Harbour Room', 'Fjellrev', 'Solar Node 2', 'Kystvakt', 'Tromsø-Rpt', 'Hiker-07', 'Cabin', 'Ferry 12', 'Weather-3', 'Nordlys Base', 'Island Rpt'];
+            var roles = ['repeater', 'room server', 'companion', 'repeater', 'companion', 'repeater', 'companion', 'companion', 'client', 'sensor', 'companion', 'router'];
+            var kinds = {repeater: 'repeater', router: 'repeater', 'room server': 'other', sensor: 'other', companion: 'companion', client: 'companion'};
+            var nodes = names.map(function (n, i) {
+                var d = Math.round(300 + Math.pow(rnd(), 1.6) * 38000), b = Math.round(rnd() * 3600) / 10;
+                return {network: i % 3 ? 'meshcore' : 'meshtastic', node: 'demo' + i, name: n, role: roles[i], kind: kinds[roles[i]], distance_m: d, bearing: b,
+                    cardinal: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.floor((b + 22.5) / 45) % 8], min_hops: i % 4 === 0 ? 0 : i % 3, hops: i % 3,
+                    rssi: -70 - Math.round(d / 900), snr: Math.round((9 - d / 5000) * 10) / 10, age_s: i < 4 ? 120 + i * 200 : Math.round(rnd() * 200000), lat: null, lon: null};
+            }).sort(function (a, b) { return a.distance_m - b.distance_m; });
+            return {here: {lat: 0, lon: 0, source: 'MeshCore node'}, own_name: 'BlueWatch Demo', nodes: nodes, unplaced: 9, position_text: ''};
+        }
+
+        function load() {
+            var p = DEMO ? Promise.resolve(demo()) : fetch('/api/mesh/radar').then(function (r) { return r.json(); });
+            p.then(function (d) { data = d; render(); }).catch(function () {});
+        }
+
+        function niceRings(max) {
+            var steps = [100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
+            var out = steps.filter(function (s) { return s <= max * 1.001; });
+            return out.slice(-4);
+        }
+
+        function render() {
+            var d = data, svg = card.querySelector('.mr-radar svg');
+            var nodes = (d.nodes || []).filter(function (n) { return n.distance_m != null && (!filter || n.kind === filter); });
+            var far = nodes.map(function (n) { return n.distance_m; });
+            var auto = far.length ? Math.max(1000, far.slice().sort(function (a, b) { return a - b; })[Math.max(0, Math.ceil(far.length * 0.95) - 1)] * 1.12) : 5000;
+            var maxD = zoom || auto, C = 200, R = 168;
+            // Square root, so near nodes get room; nothing closer than 16 px, where "you" sit.
+            var rOf = function (m) { return 16 + (R - 16) * Math.sqrt(Math.min(m, maxD) / maxD); };
+            var pt = function (deg, r) { var a = (deg - 90) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
+            var faint = css('--text-muted'), sec = css('--text-secondary'), track = css('--ui-track') || css('--bg-tertiary'), acc = css('--ui-accent'), me = css('--k3');
+            var out = '<circle cx="' + C + '" cy="' + C + '" r="' + R + '" fill="' + track + '" opacity=".35"/>';
+            niceRings(maxD).concat([maxD]).forEach(function (m, i, arr) {
+                var r = rOf(m), last = i === arr.length - 1;
+                out += '<circle cx="' + C + '" cy="' + C + '" r="' + r.toFixed(1) + '" fill="none" stroke="' + faint + '" stroke-width="' + (last ? 1 : .8) + '" stroke-dasharray="' + (last ? '' : '1.5 4') + '" opacity=".7"/>';
+                if (!last) out += '<text x="' + (C + 3) + '" y="' + (C - r - 3).toFixed(1) + '" font-size="8.5" fill="' + faint + '" font-family="ui-monospace,monospace">' + km(m) + '</text>';
+            });
+            for (var deg = 0; deg < 360; deg += 10) { var big = deg % 90 === 0, q0 = pt(deg, R), q1 = pt(deg, R + (big ? 9 : deg % 30 === 0 ? 6 : 3));
+                out += '<line x1="' + q0[0].toFixed(1) + '" y1="' + q0[1].toFixed(1) + '" x2="' + q1[0].toFixed(1) + '" y2="' + q1[1].toFixed(1) + '" stroke="' + (big ? sec : faint) + '" stroke-width="' + (big ? 1.4 : .8) + '"/>'; }
+            [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(function (c) { var t = pt(c[1], R + 19); out += '<text x="' + t[0].toFixed(1) + '" y="' + (t[1] + 4).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + (c[0] === 'N' ? acc : sec) + '" font-family="ui-monospace,monospace">' + c[0] + '</text>'; });
+            // sweep: a slow turning wedge, like a radar screen
+            var w0 = pt(-28, R), w1 = pt(0, R);
+            out += '<g class="mr-sweep"><path d="M' + C + ' ' + C + ' L' + w0[0].toFixed(1) + ' ' + w0[1].toFixed(1) + ' A' + R + ' ' + R + ' 0 0 1 ' + w1[0].toFixed(1) + ' ' + w1[1].toFixed(1) + ' Z" fill="' + acc + '" opacity=".09"/>' +
+                '<line x1="' + C + '" y1="' + C + '" x2="' + w1[0].toFixed(1) + '" y2="' + w1[1].toFixed(1) + '" stroke="' + acc + '" stroke-width="1.2" opacity=".55"/></g>';
+            // lines to nodes heard directly
+            nodes.forEach(function (n) { if (n.min_hops === 0) { var p = pt(n.bearing, rOf(n.distance_m));
+                out += '<line x1="' + C + '" y1="' + C + '" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) + '" stroke="' + css(KIND[n.kind][1]) + '" stroke-width="1" opacity="' + (sel && sel !== key(n) ? .15 : .5) + '"/>'; } });
+            var labelAll = nodes.length <= 14;
+            nodes.forEach(function (n) {
+                var p = pt(n.bearing, rOf(n.distance_m)), x = p[0].toFixed(1), y = p[1].toFixed(1), c = css(KIND[n.kind][1]);
+                var op = n.age_s == null ? .5 : n.age_s < 3600 ? 1 : n.age_s < 86400 ? .75 : .35, on = !sel || sel === key(n), k = esc(key(n));
+                if (sel && !on) op *= .35;
+                var shape = n.kind === 'repeater' ? '<rect x="' + (x - 4) + '" y="' + (y - 4) + '" width="8" height="8" transform="rotate(45 ' + x + ' ' + y + ')" fill="' + c + '"/>'
+                    : n.kind === 'other' ? '<rect x="' + (x - 3.6) + '" y="' + (y - 3.6) + '" width="7.2" height="7.2" fill="' + c + '"/>'
+                    : '<circle cx="' + x + '" cy="' + y + '" r="4.2" fill="' + c + '"/>';
+                if (n.age_s != null && n.age_s < 300) out += '<circle class="mr-ping" cx="' + x + '" cy="' + y + '" r="5" fill="none" stroke="' + c + '" stroke-width="1.2"/>';
+                if (sel === key(n)) out += '<circle cx="' + x + '" cy="' + y + '" r="9" fill="none" stroke="' + acc + '" stroke-width="1.4"/>';
+                out += '<g class="mr-node" data-k="' + k + '" opacity="' + op + '" style="cursor:pointer">' + shape + '<circle cx="' + x + '" cy="' + y + '" r="11" fill="transparent"/>' +
+                    (labelAll || sel === key(n) ? '<text x="' + (+x + (p[0] > C ? 8 : -8)) + '" y="' + (+y + 3.5) + '" text-anchor="' + (p[0] > C ? 'start' : 'end') + '" font-size="9.5" fill="' + css('--text-primary') + '" font-family="ui-monospace,monospace">' + esc(String(n.name || n.short_name || n.node).slice(0, 18)) + '</text>' : '') + '</g>';
+            });
+            out += '<rect x="' + (C - 5) + '" y="' + (C - 5) + '" width="10" height="10" fill="' + me + '"><title>' + esc(d.own_name || 'you') + '</title></rect>';
+            svg.innerHTML = out;
+
+            // side: chips, selected node, list by distance
+            var counts = {companion: 0, repeater: 0, other: 0};
+            (d.nodes || []).forEach(function (n) { if (n.distance_m != null) counts[n.kind]++; });
+            card.querySelector('.mr-chips').innerHTML = '<button type="button" class="btn' + (!filter ? ' on' : '') + '" data-f="">All ' + (counts.companion + counts.repeater + counts.other) + '</button>' +
+                Object.keys(KIND).map(function (k) { return '<button type="button" class="btn' + (filter === k ? ' on' : '') + '" data-f="' + k + '">' + dot(k) + '' + KIND[k][0] + ' ' + counts[k] + '</button>'; }).join('') +
+                '<select class="mr-zoom" title="Range">' + [[0, 'auto range'], [2000, '2 km'], [5000, '5 km'], [20000, '20 km'], [50000, '50 km'], [150000, '150 km']].map(function (z) { return '<option value="' + z[0] + '"' + (zoom === z[0] ? ' selected' : '') + '>' + z[1] + '</option>'; }).join('') + '</select>';
+            var s = (d.nodes || []).filter(function (n) { return key(n) === sel; })[0];
+            card.querySelector('.mr-sel').innerHTML = s ? '<div class="mr-sel-h">' + dot(s.kind) + '' + esc(s.name || s.node) + ' <span>' + esc(s.role || '') + ' · ' + (s.network === 'meshcore' ? 'MeshCore' : 'Meshtastic') + '</span></div>' +
+                '<div class="mr-kv"><span>Distance</span><b>' + km(s.distance_m) + '</b><span>Bearing</span><b>' + Math.round(s.bearing) + '° ' + esc(s.cardinal) + '</b><span>Hops</span><b>' + (hops(s.min_hops) || '–') + '</b>' +
+                '<span>Signal</span><b>' + (s.rssi != null ? Math.round(s.rssi) + ' dBm' : '–') + (s.snr != null ? ' · SNR ' + Number(s.snr).toFixed(1) : '') + '</b><span>Heard</span><b>' + (age(s.age_s) || '–') + '</b>' +
+                (s.lat != null ? '<span>Map</span><b><a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=' + encodeURIComponent(s.lat) + '&mlon=' + encodeURIComponent(s.lon) + '#map=13/' + encodeURIComponent(s.lat) + '/' + encodeURIComponent(s.lon) + '">' + Number(s.lat).toFixed(4) + ', ' + Number(s.lon).toFixed(4) + '</a></b>' : '') + '</div>'
+                : '<div class="md-empty">Click a node on the radar or in the list.</div>';
+            card.querySelector('.mr-list').innerHTML = nodes.length ? nodes.map(function (n) {
+                return '<button type="button" class="mr-row' + (sel === key(n) ? ' on' : '') + '" data-k="' + esc(key(n)) + '">' + dot(n.kind) + '<span class="nm">' + esc(n.name || n.short_name || n.node) + '</span>' +
+                    '<span class="dist">' + km(n.distance_m) + '</span><span class="brg">' + esc(n.cardinal) + ' ' + Math.round(n.bearing) + '°</span><span class="hp">' + hops(n.min_hops) + '</span><span class="ag">' + age(n.age_s) + '</span></button>';
+            }).join('') : '<div class="md-empty">' + (d.here ? 'No node with a position yet.' : 'Set your position below, or give your own node one.') + '</div>';
+            card.querySelector('.mr-sum').textContent = (d.here ? 'Centre: ' + (d.own_name ? d.own_name + ', ' : '') + 'position from ' + d.here.source : 'No position for the centre yet') + ' · ' + nodes.length + ' on the radar' + (d.unplaced ? ' · ' + d.unplaced + ' without a position' : '');
+            var inp = card.querySelector('.mr-pos input');
+            if (inp && document.activeElement !== inp) inp.value = d.position_text || '';
+        }
+        card.addEventListener('click', function (e) {
+            var n = e.target.closest('[data-k]');
+            if (n) { sel = sel === n.dataset.k ? null : n.dataset.k; render(); return; }
+            var f = e.target.closest('[data-f]');
+            if (f) { filter = f.dataset.f; render(); }
+        });
+        card.addEventListener('change', function (e) {
+            if (!e.target.classList.contains('mr-zoom')) return;
+            zoom = +e.target.value;
+            try { localStorage.setItem('bluewatch_mesh_radar_zoom', String(zoom)); } catch (er) {}
+            render();
+        });
+        card.querySelector('.mr-pos').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var msg = card.querySelector('.mr-pos-msg');
+            if (DEMO) { msg.textContent = 'Not saved in demo mode'; return; }
+            fetch('/api/mesh/radar-position', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({position: card.querySelector('.mr-pos input').value})})
+                .then(function (r) { return r.json(); }).then(function (r) { msg.textContent = r.ok ? 'Saved' : (r.error || 'Not saved'); if (r.ok) load(); })
+                .catch(function () { msg.textContent = 'Not saved'; });
+        });
+        load();
+        setInterval(function () { if (!document.hidden) load(); }, 30000);
     })();
 
     load(false);

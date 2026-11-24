@@ -760,6 +760,30 @@ class MeshLogManager:
                     n += 1
         return n
 
+    def own_position(self) -> Optional[tuple[float, float, str]]:
+        """Where the operator's own node says it is: the MeshCore companion's
+        advert position, else the Meshtastic node's position. (lat, lon, source)."""
+        from .lorasniff import _place
+        mc = self._sources.get(NETWORK_MESHCORE)
+        info = getattr(getattr(mc, "mc", None), "self_info", None) or {}
+        lat, lon = info.get("adv_lat"), info.get("adv_lon")
+        if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+            place = _place(lat, lon)
+            if place:
+                return place[0], place[1], "MeshCore node"
+        mt = self._sources.get(NETWORK_MESHTASTIC)
+        iface = getattr(mt, "iface", None)
+        try:
+            me = (iface.nodesByNum or {}).get(iface.myInfo.my_node_num) or {}
+            pos = me.get("position") or {}
+            if isinstance(pos.get("latitude"), (int, float)) and isinstance(pos.get("longitude"), (int, float)):
+                place = _place(pos["latitude"], pos["longitude"])
+                if place:
+                    return place[0], place[1], "Meshtastic node"
+        except Exception:
+            pass
+        return None
+
     def meshcore_node(self) -> Optional["MeshCoreSource"]:
         node = self._sources.get(NETWORK_MESHCORE)
         return node if isinstance(node, MeshCoreSource) and node.alive else None
