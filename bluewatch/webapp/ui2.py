@@ -631,11 +631,15 @@ UI2_JS = r"""
       data.hours.forEach(function (o) { out += seg(o.h, 38, R1 + 16, 'fill="transparent" class="dd-hit" data-h="' + o.h + '" tabindex="0" role="button" aria-label="' + hh(o.h) + ':00" style="cursor:pointer;outline:none"'); });
       svg.innerHTML = out;
       svg.querySelectorAll('.dd-hit').forEach(function (el) { var hr = +el.getAttribute('data-h');
-        el.addEventListener('mouseenter', function () { if (pinned == null) show(hr); });
+        // Redrawing puts a new target under a resting pointer; without this
+        // check that re-fires mouseenter and the ring redraws non-stop.
+        el.addEventListener('mouseenter', function () { if (pinned == null && shown !== hr) show(hr); });
         el.addEventListener('focus', function () { show(hr); });
         el.addEventListener('click', function (e) { e.stopPropagation(); pinned = pinned === hr ? null : hr; show(pinned); }); });
     }
+    var shown;
     function show(h) {
+      shown = h;
       var o = data.hours[h == null ? NOW : h], set = function (s, v) { q(s).textContent = v; };
       set('.dd-big', h == null ? hh(NOW) + ':' + hh(data.minute) : Math.round(o.days / N * 100) + '%');
       set('.dd-lbl', h == null ? 'now' : hh(o.h) + '–' + hh((o.h + 1) % 24) + ' · ' + o.days + '/' + N + ' days');

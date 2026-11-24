@@ -133,6 +133,48 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         .band-rows .wide-only { display: none; }
     }
 
+    /* RF day ring: every rtl_433 device around the clock. Outer bars: the
+       last 24 h by hour, stacked per category. Dots in orbit: car passes at
+       their minute (filled = a car that comes back). Spokes: remote
+       presses. Thin inner rings: the 7 days before. */
+    .rd-card { margin-bottom: 0.75rem; background: var(--ui-card, var(--bg-panel)); border: 1px solid var(--border-color); padding: 0.8rem 1rem; }
+    .rd-grid { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 1.4rem; align-items: start; }
+    .rd-ring { position: relative; margin: 0.4rem 0.6rem 1rem; }
+    .rd-ring svg { display: block; width: 100%; height: auto; overflow: visible; }
+    .rd-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+    .rd-center .v { font: 700 2.1rem var(--font-mono); line-height: 1; }
+    .rd-center .l { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.35; white-space: pre-line; color: var(--text-secondary); margin-top: 0.25rem; }
+    .rd-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; margin-bottom: 0.6rem; }
+    .rd-chip { position: relative; display: grid; text-align: left; gap: 0.05rem; background: var(--ui-card-2, var(--bg-tertiary)); border: 0; color: var(--text-primary); padding: 0.5rem 0.6rem; cursor: pointer; font: inherit; min-width: 0; }
+    .rd-chip::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--cc); }
+    .rd-chip b { font: 600 1.25rem var(--font-mono); color: var(--cc); }
+    .rd-chip span { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cc); }
+    .rd-chip i { font-style: normal; font-size: 0.56rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rd-chip.off { opacity: 0.35; }
+    .rd-chip.off::after { background: var(--text-muted); }
+    .rd-chip:hover { background: var(--bg-hover); }
+    .rd-side { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .rd-side > div { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; min-width: 0; }
+    .rd-side > div::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
+    .rd-side .rd-hour { grid-column: 1 / -1; --kc: var(--ui-accent, var(--accent-blue)); }
+    .rd-side .rd-regulars { --kc: var(--k4); }
+    .rd-side .rd-remotes { --kc: var(--k3); }
+    .rd-side .cap { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--kc); margin-bottom: 0.35rem; }
+    .rd-counts { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-size: 0.68rem; color: var(--text-secondary); margin-bottom: 0.35rem; }
+    .rd-counts i { display: inline-block; width: 7px; height: 7px; background: var(--cc); margin-right: 0.35rem; }
+    .rd-ev { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto auto; gap: 0.6rem; align-items: baseline; font-size: 0.68rem; padding: 0.16rem 0 0.16rem 0.5rem; border-left: 2px solid var(--cc); margin-bottom: 0.2rem; }
+    .rd-ev .tm { font-family: var(--font-mono); color: var(--text-secondary); }
+    .rd-ev .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rd-ev .tg { color: var(--cc); font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
+    .rd-ev .dt { color: var(--text-muted); font-size: 0.6rem; white-space: nowrap; text-align: right; }
+    .rd-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin-top: 0.6rem; font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
+    .rd-legend svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 0.3rem; }
+    @keyframes rd-blink { 50% { opacity: 0.25; } }
+    .rd-now { animation: rd-blink 2s steps(1) infinite; }
+    @media (prefers-reduced-motion: reduce) { .rd-now { animation: none; } }
+    @media (max-width: 900px) { .rd-grid { grid-template-columns: 1fr; } .rd-ring { max-width: 340px; margin: 0 auto; width: 100%; } }
+    @media (max-width: 560px) { .rd-chips { grid-template-columns: 1fr 1fr; } .rd-side { grid-template-columns: 1fr; } .rd-ev { grid-template-columns: 3rem minmax(0, 1fr) auto; } .rd-ev .dt { display: none; } }
+
     /* Weather stations: one tile per station, the chosen one opens below
        with a day ring (temperature by hour) and 24 h / 7 day charts. */
     .wx-card { margin-bottom: 0.75rem; background: var(--ui-card, var(--bg-panel)); border: 1px solid var(--border-color); padding: 0.8rem 1rem; }
@@ -278,6 +320,28 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
                 <button type="button" class="priority-clear" id="priority-clear-all" onclick="dismissAllTpms()" hidden>Dismiss all</button>
             </div>
             <div class="priority-list" id="priority-list"></div>
+        </div>
+    </div>
+
+    <div class="rd-card" id="rd-card" hidden>
+        <div class="wx-head">
+            <span class="stat-cap">Around the clock</span>
+            <span class="priority-hint">Everything heard on 433/868 MHz, last 24 h. Hover an hour, click to lock. Click a box to hide that kind.</span>
+        </div>
+        <div class="rd-grid">
+            <div><div class="rd-ring"><svg viewBox="0 0 360 360" role="img" aria-label="RF activity by hour: cars, remotes, weather and other"></svg>
+                <div class="rd-center"><div><div class="v"></div><div class="l"></div></div></div></div></div>
+            <div>
+                <div class="rd-chips"></div>
+                <div class="rd-side"><div class="rd-hour"></div><div class="rd-regulars"></div><div class="rd-remotes"></div></div>
+            </div>
+        </div>
+        <div class="rd-legend">
+            <span><svg viewBox="0 0 12 12"><rect x="1" y="3" width="10" height="6" fill="var(--k4)"/></svg>bars: last 24 h, stacked</span>
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k4)"/></svg>car that comes back</span>
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="none" stroke="var(--k4)" stroke-width="1.3"/></svg>new car</span>
+            <span><svg viewBox="0 0 12 12"><rect x="5" y="1" width="2.4" height="10" fill="var(--k3)"/></svg>remote press</span>
+            <span>inner rings: the 7 days before</span>
         </div>
     </div>
 
@@ -925,6 +989,173 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     }
     loadStations();
     setInterval(loadStations, 60000);
+
+    // ---------- RF day ring: everything heard, around the clock ----------
+    var RD_CATS = [
+        {k: 'car', label: 'Cars', unit: 'passes', col: '--k4'},
+        {k: 'remote', label: 'Remotes', unit: 'presses', col: '--k3'},
+        {k: 'weather', label: 'Weather', unit: 'stations', col: '--k2'},
+        {k: 'other', label: 'Other', unit: 'devices', col: '--k6'}
+    ];
+    var rdData = null, rdPinned = null, rdHidden = {}, rdShown, rdShow = function () {};
+    try { rdHidden = JSON.parse(localStorage.getItem('bluewatch_rf_ring_hidden') || '{}') || {}; } catch (e) {}
+    function rdCol(k) { var c = RD_CATS.filter(function (x) { return x.k === k; })[0]; return wxCss(c.col) || '#888'; }
+    function rdTime(iso) { var d = new Date(iso); return wxHh(d.getHours()) + ':' + wxHh(d.getMinutes()); }
+
+    function rdDemo() {
+        var now = new Date(), nowT = now.getTime(), hours = [], week = [], passes = [], presses = [];
+        var rnd = (function (s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })(42);
+        var busy = function (h) { return Math.max(0, Math.sin((h - 5) / 24 * 2 * Math.PI) + (h === 7 || h === 8 || h === 16 || h === 17 ? 0.9 : 0)); };
+        for (var h = 0; h < 24; h++) hours.push({car: 0, remote: 0, weather: 12, other: Math.round(rnd() * 3), devices: 0});
+        var models = ['Toyota', 'Renault', 'Hyundai-VDO', 'Citroen', 'Ford', 'Schrader'];
+        for (var i = 0; i < 46; i++) {
+            var t = nowT - rnd() * 864e5, hh = new Date(t).getHours();
+            if (rnd() > busy(hh) * 0.8 + 0.08) continue;
+            var reg = rnd() < 0.35;
+            passes.push({start: new Date(t).toISOString(), model: models[Math.floor(rnd() * models.length)], sensors: 1 + Math.floor(rnd() * 4), regular: reg, days: reg ? 2 + Math.floor(rnd() * 12) : 1, car: 'c' + i});
+            hours[hh].car++;
+        }
+        [[7.2, 'ON'], [7.3, 'OFF'], [16.9, 'ON'], [22.4, 'OFF'], [12.1, 'button=1'], [18.6, 'ring']].forEach(function (p, i) {
+            var d = new Date(now); d.setHours(Math.floor(p[0]), Math.round((p[0] % 1) * 60), 0, 0); if (d > now) d = new Date(d.getTime() - 864e5);
+            presses.push({ts: d.toISOString(), model: i === 5 ? 'Doorbell' : 'Nexa-Security', info: p[1], id: i === 5 ? '771' : '1224'});
+            hours[d.getHours()].remote++;
+        });
+        for (var w = 0; w < 7; w++) { var row = []; for (var h2 = 0; h2 < 24; h2++) row.push({car: Math.round(busy(h2) * 3 * rnd()), remote: rnd() < 0.08 ? 1 : 0, other: rnd() < 0.2 ? 1 : 0}); week.push(row); }
+        return {now: now.toISOString(), hours: hours, week: week, passes: passes, presses: presses,
+            totals: {car: passes.length, remote: presses.length, weather: 3, other: 4},
+            regulars: [{model: 'Toyota', days: 12, passes: 23, sensors: ['a1', 'a2', 'a3', 'a4'], usual_hour: 7, last: new Date(nowT - 5400e3).toISOString()},
+                {model: 'Renault', days: 6, passes: 9, sensors: ['b1', 'b2'], usual_hour: 16, last: new Date(nowT - 4 * 3600e3).toISOString()},
+                {model: 'Ford', days: 3, passes: 3, sensors: ['c1'], usual_hour: 12, last: new Date(nowT - 30 * 3600e3).toISOString()}],
+            remotes: [{id: '771', model: 'Doorbell', info: 'ring', presses_24h: 1, last: presses[5].ts}, {id: '1224', model: 'Nexa-Security', info: 'OFF', presses_24h: 5, last: presses[3].ts}]};
+    }
+
+    function loadRfDay() {
+        var p = WX_DEMO ? Promise.resolve(rdDemo()) : fetch('/api/rf-day').then(function (r) { return r.json(); });
+        p.then(function (d) {
+            rdData = d;
+            var any = d.hours.some(function (o) { return o.car || o.remote || o.weather || o.other; });
+            document.getElementById('rd-card').hidden = !any;
+            if (any) renderRfDay();
+        }).catch(function () {});
+    }
+
+    function renderRfDay() {
+        var d = rdData, box = document.getElementById('rd-card');
+        var nowD = new Date(d.now), NOW = nowD.getHours(), MIN = nowD.getMinutes();
+        box.querySelector('.rd-chips').innerHTML = RD_CATS.map(function (c) {
+            return '<button type="button" class="rd-chip' + (rdHidden[c.k] ? ' off' : '') + '" data-cat="' + c.k + '" style="--cc:' + rdCol(c.k) + '">' +
+                '<b>' + (d.totals[c.k] || 0) + '</b><span>' + c.label + '</span><i>' + c.unit + ' 24 h</i></button>';
+        }).join('');
+        var svg = box.querySelector('.rd-ring svg'), C = 180;
+        function pt(a, r) { return [(C + r * Math.cos(a)).toFixed(1), (C + r * Math.sin(a)).toFixed(1)]; }
+        function ang(h) { return (h / 24) * 2 * Math.PI - Math.PI / 2; }
+        function seg(h0, h1, r0, r1, extra) { var a0 = ang(h0), a1 = ang(h1), p0 = pt(a0, r0), p1 = pt(a1, r0), p2 = pt(a1, r1), p3 = pt(a0, r1);
+            return '<path ' + extra + ' d="M' + p0 + ' A' + r0 + ' ' + r0 + ' 0 0 1 ' + p1 + ' L' + p2 + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p3 + ' Z"/>'; }
+        var shown = RD_CATS.filter(function (c) { return !rdHidden[c.k]; });
+        var weight = function (o, k) { return Math.log(1 + (o[k] || 0)); };
+        // A full bar means 20 or more in that hour, so one lone press stays small.
+        var maxStack = Math.max.apply(null, d.hours.map(function (o) { return shown.reduce(function (s, c) { return s + weight(o, c.k); }, 0); }).concat([Math.log(21)]));
+        var weekMax = 1;
+        d.week.forEach(function (row) { row.forEach(function (o) { weekMax = Math.max(weekMax, (rdHidden.car ? 0 : o.car) + (rdHidden.remote ? 0 : o.remote) + (rdHidden.other ? 0 : o.other)); }); });
+
+        function draw(active) {
+            var track = wxCss('--ui-track') || wxCss('--bg-tertiary'), faint = wxCss('--text-muted'), acc = wxCss('--ui-accent'), out = '';
+            // minute dial: 120 fine ticks, longer every hour
+            for (var m = 0; m < 120; m++) { var a = m / 120 * 2 * Math.PI - Math.PI / 2, big = m % 5 === 0, q0 = pt(a, big ? 124 : 126), q1 = pt(a, 129);
+                out += '<line x1="' + q0[0] + '" y1="' + q0[1] + '" x2="' + q1[0] + '" y2="' + q1[1] + '" stroke="' + faint + '" stroke-width="' + (big ? 1.2 : .6) + '" opacity="' + (big ? .7 : .35) + '"/>'; }
+            d.hours.forEach(function (o, h) {
+                var on = active == null || active === h, r = 132, pad = 0.06;
+                out += seg(h + pad, h + 1 - pad, 132, 174, 'fill="' + track + '" opacity=".35"');
+                shown.forEach(function (c) { var len = weight(o, c.k) / maxStack * 42;
+                    if (len > 0.3) { out += seg(h + pad, h + 1 - pad, r, r + len, 'fill="' + rdCol(c.k) + '" opacity="' + (on ? .92 : .25) + '"'); r += len + 0.8; } });
+                d.week.forEach(function (row, w) { var o2 = row[h], tot = (rdHidden.car ? 0 : o2.car) + (rdHidden.remote ? 0 : o2.remote) + (rdHidden.other ? 0 : o2.other), r0 = 86 - w * 7;
+                    out += seg(h + .04, h + .96, r0, r0 + 4.5, 'fill="' + track + '" opacity=".5"');
+                    if (tot) { var dom = ['car', 'remote', 'other'].filter(function (k) { return !rdHidden[k]; }).sort(function (a, b) { return o2[b] - o2[a]; })[0];
+                        out += seg(h + .04, h + .96, r0, r0 + 4.5, 'fill="' + rdCol(dom) + '" opacity="' + ((on ? .3 : .1) + (on ? .7 : .2) * Math.sqrt(tot / weekMax)) + '"'); } });
+                if (active === h) out += seg(h, h + 1, 36, 178, 'fill="none" stroke="' + acc + '" stroke-width="1.4"');
+            });
+            // car passes: dots in orbit at their minute; a car that comes back is filled
+            if (!rdHidden.car) {
+                var lastA = -9, lane = 0;
+                d.passes.slice().sort(function (a, b) { return new Date(a.start) - new Date(b.start); }).forEach(function (p) {
+                    var t = new Date(p.start), a = ang(t.getHours() + t.getMinutes() / 60);
+                    lane = a - lastA < 0.07 ? (lane + 1) % 3 : 0; lastA = a;
+                    var c = pt(a, 116 - lane * 6), col = rdCol('car'), on = active == null || active === t.getHours();
+                    out += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="' + (p.regular ? 3 : 2.6) + '" fill="' + (p.regular ? col : 'none') + '" stroke="' + col + '" stroke-width="1.3" opacity="' + (on ? 1 : .25) + '"/>';
+                });
+            }
+            // remote presses: short spokes at their minute
+            if (!rdHidden.remote) d.presses.forEach(function (p) {
+                var t = new Date(p.ts), a = ang(t.getHours() + t.getMinutes() / 60), q0 = pt(a, 94), q1 = pt(a, 104), on = active == null || active === t.getHours();
+                out += '<line x1="' + q0[0] + '" y1="' + q0[1] + '" x2="' + q1[0] + '" y2="' + q1[1] + '" stroke="' + rdCol('remote') + '" stroke-width="2.4" stroke-linecap="square" opacity="' + (on ? 1 : .25) + '"/>';
+            });
+            for (var hh = 0; hh < 24; hh += 3) { var tp = pt(ang(hh), 188); out += '<text x="' + tp[0] + '" y="' + (Number(tp[1]) + 4) + '" text-anchor="middle" font-size="10" fill="' + faint + '" font-family="ui-monospace,monospace">' + wxHh(hh) + '</text>'; }
+            var na = ang(NOW + MIN / 60), n0 = pt(na, 36), n1 = pt(na, 178);
+            out += '<line x1="' + n0[0] + '" y1="' + n0[1] + '" x2="' + n1[0] + '" y2="' + n1[1] + '" stroke="' + wxCss('--k3') + '" stroke-width="2.2"/>' +
+                '<rect class="rd-now" x="' + (Number(n1[0]) - 3.5) + '" y="' + (Number(n1[1]) - 3.5) + '" width="7" height="7" fill="' + wxCss('--k3') + '"/>';
+            // Only the picture is redrawn; the hover targets stay, so the
+            // pointer never lands on a fresh element and re-triggers itself.
+            var vis = svg.querySelector('.rd-vis');
+            if (!vis) {
+                var hits = '';
+                for (var hit = 0; hit < 24; hit++) hits += seg(hit, hit + 1, 34, 186, 'fill="transparent" class="rd-hit" data-h="' + hit + '" tabindex="0" role="button" aria-label="' + wxHh(hit) + ':00" style="cursor:pointer;outline:none"');
+                svg.innerHTML = '<g class="rd-vis"></g><g>' + hits + '</g>';
+                vis = svg.querySelector('.rd-vis');
+                svg.querySelectorAll('.rd-hit').forEach(function (el) { var hr = +el.getAttribute('data-h');
+                    el.addEventListener('mouseenter', function () { if (rdPinned == null && rdShown !== hr) rdShow(hr); });
+                    el.addEventListener('focus', function () { rdShow(hr); });
+                    el.addEventListener('click', function (e) { e.stopPropagation(); rdPinned = rdPinned === hr ? null : hr; rdShow(rdPinned); }); });
+                svg.addEventListener('mouseleave', function () { if (rdPinned == null) rdShow(null); });
+            }
+            vis.innerHTML = out;
+        }
+        function show(h) {
+            rdShown = h;
+            var big = box.querySelector('.rd-center .v'), lbl = box.querySelector('.rd-center .l'), panel = box.querySelector('.rd-hour');
+            if (h == null) {
+                big.textContent = d.totals.car || 0; big.style.color = rdCol('car');
+                lbl.textContent = 'cars\n24 h';
+            } else {
+                var o = d.hours[h];
+                big.textContent = o.car || 0; big.style.color = rdCol('car');
+                lbl.textContent = 'cars\n' + wxHh(h) + '–' + wxHh((h + 1) % 24);
+            }
+            var hr = h == null ? NOW : h, o3 = d.hours[hr];
+            var ev = [];
+            d.passes.forEach(function (p) { if (new Date(p.start).getHours() === hr) ev.push([p.start, 'car', escapeHtml(p.model), p.regular ? 'back · ' + p.days + ' days' : 'new', p.sensors + (p.sensors === 1 ? ' tyre' : ' tyres')]); });
+            d.presses.forEach(function (p) { if (new Date(p.ts).getHours() === hr) ev.push([p.ts, 'remote', escapeHtml(p.model), escapeHtml(p.info || 'pressed'), 'id ' + escapeHtml(p.id)]); });
+            ev.sort(function (a, b) { return new Date(b[0]) - new Date(a[0]); });
+            panel.innerHTML = '<div class="cap">' + wxHh(hr) + ':00–' + wxHh((hr + 1) % 24) + ':00' + (h == null ? ' (now)' : rdPinned != null ? ' · locked' : '') + '</div>' +
+                '<div class="rd-counts">' + RD_CATS.map(function (c) { return '<span style="--cc:' + rdCol(c.k) + '"><i></i>' + (o3[c.k] || 0) + ' ' + c.label.toLowerCase() + '</span>'; }).join('') + '</div>' +
+                (ev.length ? '<div class="rd-events">' + ev.slice(0, 8).map(function (e) {
+                    return '<div class="rd-ev" style="--cc:' + rdCol(e[1]) + '"><span class="tm">' + rdTime(e[0]) + '</span><span class="nm">' + e[2] + '</span><span class="tg">' + e[3] + '</span><span class="dt">' + e[4] + '</span></div>';
+                }).join('') + (ev.length > 8 ? '<div class="wx-empty">+ ' + (ev.length - 8) + ' more</div>' : '') + '</div>' : '<div class="wx-empty">No cars or remote presses this hour.</div>');
+            draw(h);
+        }
+        box.querySelector('.rd-regulars').innerHTML = '<div class="cap">Cars that come back</div>' + (d.regulars.length ? d.regulars.slice(0, 6).map(function (c) {
+            return '<div class="rd-ev" style="--cc:' + rdCol('car') + '"><span class="tm">' + (c.usual_hour != null ? '~' + wxHh(c.usual_hour) + ':00' : '') + '</span><span class="nm">' + escapeHtml(c.model) + '</span>' +
+                '<span class="tg">' + c.days + ' days · ' + c.passes + '×</span><span class="dt">' + escapeHtml(wxAgo(c.last)) + '</span></div>';
+        }).join('') : '<div class="wx-empty">None yet. A car counts when its tyre sensors are heard on two different days.</div>');
+        box.querySelector('.rd-remotes').innerHTML = '<div class="cap">Remotes and buttons</div>' + (d.remotes.length ? d.remotes.slice(0, 6).map(function (r) {
+            return '<div class="rd-ev" style="--cc:' + rdCol('remote') + '"><span class="tm">' + rdTime(r.last) + '</span><span class="nm">' + escapeHtml(r.model) + '</span>' +
+                '<span class="tg">' + escapeHtml(r.info || 'pressed') + '</span><span class="dt">' + r.presses_24h + '× 24 h</span></div>';
+        }).join('') : '<div class="wx-empty">No presses heard.</div>');
+        rdShow = show;
+        show(rdPinned);
+    }
+    document.getElementById('rd-card').addEventListener('click', function (e) {
+        var chip = e.target.closest('.rd-chip');
+        if (chip) {
+            var k = chip.dataset.cat;
+            if (rdHidden[k]) delete rdHidden[k]; else rdHidden[k] = true;
+            try { localStorage.setItem('bluewatch_rf_ring_hidden', JSON.stringify(rdHidden)); } catch (er) {}
+            renderRfDay();
+            return;
+        }
+        if (rdPinned != null && !e.target.closest('.rd-hit')) { rdPinned = null; renderRfDay(); }
+    });
+    loadRfDay();
+    setInterval(loadRfDay, 60000);
 </script>
 </body>
 </html>

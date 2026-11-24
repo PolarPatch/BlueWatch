@@ -15,7 +15,7 @@ from typing import Optional
 
 import aiohttp
 
-from . import active_scan, crowd, db, ears, livesignal, meshlog, meshnodes, rfband, rfstations, timefmt, wifi, wifi_sniffer, wigle, __version__
+from . import active_scan, crowd, db, ears, livesignal, meshlog, meshnodes, rfactivity, rfband, rfstations, timefmt, wifi, wifi_sniffer, wigle, __version__
 from .classifier import CLASSIFIER_VERSION, is_randomized_mac
 from .config import DATA_DIR, SCAN_INTERVAL, SOCKET_PATH, METRICS_PORT, WEB_PORT, WIFI_IFACE, WIFI_PCAP
 from .scanner import BluetoothScanner, ScannedDevice, list_adapters
@@ -744,6 +744,12 @@ class BlueWatchDaemon:
                 logger.info(f"Weather stations: {n} readings taken over from the RF log")
         except Exception as e:
             logger.debug(f"Weather-station backfill: {e}")
+        try:
+            n = await db.backfill_rf_hits()
+            if n:
+                logger.info(f"RF day ring: {n} entries taken over from the RF log")
+        except Exception as e:
+            logger.debug(f"RF day ring backfill: {e}")
         last_band_settings = 0.0
         last_plan = 0.0
         while self.running:
@@ -819,6 +825,12 @@ class BlueWatchDaemon:
             await db.log_rf_event(model=device.model, device_key=device.key, rssi=device.rssi, raw=device.raw)
         except Exception as e:
             logger.debug(f"rf_log insert failed: {e}")
+        if device.key:
+            cat = rfactivity.category(device.model, device.raw)
+            try:
+                await db.save_rf_hit(device.key, cat, rfactivity.info(cat, device.raw))
+            except Exception as e:
+                logger.debug(f"RF day ring entry not saved: {e}")
         values = rfstations.stored_values(device.raw)
         if device.key and rfstations.is_station(device.model, values):
             try:

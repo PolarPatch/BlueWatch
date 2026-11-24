@@ -16,7 +16,7 @@ from typing import Optional
 
 from aiohttp import web
 
-from .. import archive, crowd, db, ears, livesignal, meshlog, rfband, rfstations, rpa, timefmt, __version__
+from .. import archive, crowd, db, ears, livesignal, meshlog, rfactivity, rfband, rfstations, rpa, timefmt, __version__
 from ..classifier import classify_device, classify_device_detail, get_type_icon, get_type_label, get_all_types, is_randomized_mac, is_macos_uuid, is_mdns_key, get_uuid_names, surveillance_evidence
 from ..config import NTFY_SERVER
 from ..patterns import generate_hourly_heatmap, generate_daily_heatmap
@@ -260,6 +260,7 @@ class WebServer:
         self.app.router.add_get("/api/rf-log", self.api_rf_log)
         self.app.router.add_get("/api/rf-band", self.api_rf_band)
         self.app.router.add_get("/api/rf-stations", self.api_rf_stations)
+        self.app.router.add_get("/api/rf-day", self.api_rf_day)
         self.app.router.add_get("/api/rf-station", self.api_rf_station)
         self.app.router.add_get("/api/radar", self.api_radar)
         self.app.router.add_get("/api/display", self.api_display)
@@ -2233,6 +2234,13 @@ class WebServer:
         except Exception:
             pass  # keep the in-memory list
         return json_response(snap)
+
+    async def api_rf_day(self, request: web.Request) -> web.Response:
+        """The RF day ring: last 24 h by hour and category, the 7 days before,
+        car passes and remote presses at their minute, cars that come back."""
+        now = datetime.now()
+        rows = await db.get_rf_hits(now - timedelta(days=rfactivity.KEEP_DAYS))
+        return json_response(rfactivity.day(rows, now))
 
     async def api_rf_stations(self, request: web.Request) -> web.Response:
         """Weather stations heard in the last 7 days, newest first, with the

@@ -280,6 +280,17 @@ CREATE TABLE IF NOT EXISTS rf_band (
     PRIMARY KEY (freq, bucket)
 ) WITHOUT ROWID;
 
+-- RF day ring (rfactivity.py): one row per rtl_433 device per minute
+-- (weather per 15 minutes) with its category, kept 30 days.
+CREATE TABLE IF NOT EXISTS rf_hits (
+    key TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    cat TEXT NOT NULL,
+    info TEXT,
+    PRIMARY KEY (key, ts)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_rf_hits_ts ON rf_hits(ts);
+
 -- Weather stations (rfstations.py): one climate reading per rtl_433 sensor
 -- per 5-minute bucket, kept 8 days, for the Weather stations box on /rf.
 CREATE TABLE IF NOT EXISTS rf_readings (
@@ -3628,6 +3639,62 @@ async def get_rf_readings(since: datetime, device_key: Optional[str] = None) -> 
         except (ValueError, TypeError):
             continue
     return out
+
+
+_rf_hits_pruned = 0.0
+
+
+async def save_rf_hit(key: str, cat: str, info: Optional[str], now: Optional[datetime] = None) -> None:
+    """One rtl_433 device heard, for the RF day ring; one row per minute."""
+    global _rf_hits_pruned
+    from . import rfactivity
+    now = now or datetime.now()
+    async with _connect() as db:
+        await db.execute("INSERT OR REPLACE INTO rf_hits (key, ts, cat, info) VALUES (?, ?, ?, ?)",
+                         (key, rfactivity.minute(now, cat).isoformat(), cat, info))
+        if time.monotonic() - _rf_hits_pruned > 3600:
+            _rf_hits_pruned = time.monotonic()
+            await db.execute("DELETE FROM rf_hits WHERE ts < ?", ((now - timedelta(days=rfactivity.KEEP_DAYS)).isoformat(),))
+        await db.commit()
+
+
+async def get_rf_hits(since: datetime) -> list[dict]:
+    async with _connect() as db:
+        async with db.execute("SELECT key, ts, cat, info FROM rf_hits WHERE ts >= ? ORDER BY ts", (since.isoformat(),)) as cursor:
+            rows = await cursor.fetchall()
+    out = []
+    for key, ts, cat, info in rows:
+        try:
+            out.append({"key": key, "ts": datetime.fromisoformat(ts), "cat": cat, "info": info})
+        except ValueError:
+            continue
+    return out
+
+
+async def backfill_rf_hits() -> int:
+    """Fill rf_hits from the raw RF log once (per rfactivity.BACKFILL)."""
+    from . import rfactivity
+    if await get_raw_setting("rf_hits_backfill") == rfactivity.BACKFILL:
+        return 0
+    zone = timefmt.server_zone()
+    rows = {}
+    async with _connect() as db:
+        async with db.execute("SELECT timestamp, model, device_key, raw_json FROM rf_log WHERE device_key IS NOT NULL ORDER BY id") as cursor:
+            for stamp, model, key, raw_json in await cursor.fetchall():
+                try:
+                    raw = json.loads(raw_json)
+                    utc = datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc)
+                    when = (utc.astimezone(zone) if zone else utc.astimezone()).replace(tzinfo=None)
+                except (ValueError, TypeError):
+                    continue
+                cat = rfactivity.category(model, raw)
+                rows[(key, rfactivity.minute(when, cat).isoformat())] = (cat, rfactivity.info(cat, raw))
+        await db.execute("DELETE FROM rf_hits")
+        await db.executemany("INSERT OR REPLACE INTO rf_hits (key, ts, cat, info) VALUES (?, ?, ?, ?)",
+                             [(k, ts, c, i) for (k, ts), (c, i) in rows.items()])
+        await db.commit()
+    await set_setting("rf_hits_backfill", rfactivity.BACKFILL)
+    return len(rows)
 
 
 async def get_device_note_titles(macs: list[str]) -> dict:
