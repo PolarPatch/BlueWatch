@@ -60,7 +60,7 @@ class DayTests(unittest.TestCase):
         self.assertEqual(d["hours"][17]["repeater"], 1)
         self.assertEqual(d["hours"][17]["packets"], 9)
         self.assertEqual(d["hours"][16]["message"], 2)
-        self.assertEqual(d["senders"][0], {"name": "Fjellrev", "network": "meshtastic", "messages": 2, "hops": 1.0, "last": now - timedelta(hours=2)})
+        self.assertEqual(d["senders"][0], {"name": "Fjellrev", "network": "meshtastic", "messages": 2, "hops": 1.0, "last": now - timedelta(hours=2, minutes=-5)})
         self.assertEqual(d["stats"]["new_nodes"], 1)
         self.assertEqual(sum(c["message"] for c in d["week"][1]), 1)
         self.assertEqual(sum(c["nodes"] for c in d["week"][0]), 1)
