@@ -181,14 +181,15 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     @media (prefers-reduced-motion: reduce) { .rd-now { animation: none; } }
     @media (max-width: 900px) { .md-grid { grid-template-columns: 1fr; } .md-ring { max-width: 340px; margin: 0 auto 1rem; width: 100%; } }
     /* Node radar: own code after wadamesh's Nearby app and the T-Pager radar */
-    .mr-grid { display: grid; grid-template-columns: minmax(280px, 440px) 1fr; gap: 1.4rem; align-items: start; }
-    .mr-radar svg { display: block; width: 100%; height: auto; overflow: visible; }
-    .mr-sweep { transform-origin: 200px 200px; animation: mr-turn 8s linear infinite; }
-    @keyframes mr-turn { to { transform: rotate(360deg); } }
-    .mr-ping { transform-box: fill-box; transform-origin: center; animation: mr-ping 2.4s ease-out infinite; }
-    @keyframes mr-ping { from { transform: scale(1); opacity: 0.9; } to { transform: scale(3.2); opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .mr-sweep, .mr-ping { animation: none; } }
-    .mr-side { display: grid; grid-template-rows: auto 7.6rem 17rem auto; gap: 0.5rem; min-width: 0; }
+    .mr-grid { display: grid; grid-template-columns: 1fr; gap: 0.9rem; }
+    .mr-radar { position: relative; aspect-ratio: 2.15 / 1; max-height: 470px; width: 100%; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.9rem 1.1rem; box-sizing: border-box; }
+    .mr-radar canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+    .mr-clock { position: absolute; top: 1rem; left: 1.3rem; pointer-events: none; }
+    .mr-time { font: 300 2.6rem var(--font-mono); line-height: 1; color: var(--text-primary); }
+    .mr-date { font-size: 0.85rem; letter-spacing: 0.06em; color: var(--text-primary); margin-top: 0.35rem; }
+    .mr-count { position: absolute; bottom: 1rem; left: 1.3rem; font-size: 0.95rem; color: var(--text-primary); pointer-events: none; }
+    .mr-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-rows: auto 13rem auto; gap: 0.5rem; min-width: 0; }
+    .mr-side .mr-chips, .mr-side .mr-pos { grid-column: 1 / -1; }
     .mr-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
     .mr-chips .btn.on { border-color: var(--ui-accent, var(--accent-blue)); color: var(--text-primary); }
     .mr-zoom { margin-left: auto; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; font-size: 0.7rem; padding: 0.25rem 0.4rem; }
@@ -209,7 +210,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-pos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.65rem; color: var(--text-muted); }
     .mr-pos input { flex: 1; min-width: 12rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
     .mr-pos-msg { font-size: 0.62rem; }
-    @media (max-width: 900px) { .mr-grid { grid-template-columns: 1fr; } .mr-radar { max-width: 420px; margin: 0 auto; width: 100%; } }
+    @media (max-width: 900px) { .mr-radar { aspect-ratio: 1.25 / 1; } .mr-side { grid-template-columns: 1fr; grid-template-rows: auto 8rem 15rem auto; } .mr-time { font-size: 1.8rem; } .mr-date { font-size: 0.7rem; } }
     @media (max-width: 560px) { .mr-row { grid-template-columns: auto minmax(0, 1fr) 4rem 4.2rem; } .mr-row .hp, .mr-row .ag { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
     .md-sig-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
     .md-sig-col { min-width: 0; }
@@ -320,7 +321,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <span class="hint mr-sum"></span>
         </div>
         <div class="mr-grid">
-            <div class="mr-radar"><svg viewBox="0 0 400 400" role="img" aria-label="Nodes by distance and bearing from here; north is up"></svg></div>
+            <div class="mr-radar"><canvas role="img" aria-label="Radar of the nodes around you, by distance and direction; north is up"></canvas>
+                <div class="mr-clock"><div class="mr-time"></div><div class="mr-date"></div></div><div class="mr-count"></div></div>
             <div class="mr-side">
                 <div class="mr-chips"></div>
                 <div class="mr-sel"></div>
@@ -330,9 +332,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
         <div class="md-legend">
             <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="var(--k5)"/></svg>companion</span>
-            <span><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" transform="rotate(45 6 6)" fill="var(--k3)"/></svg>repeater</span>
-            <span><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" fill="var(--k6)"/></svg>room server, sensor, other</span>
-            <span>line: heard directly</span><span>faded: not heard for a day</span><span>distance grows by the square root, so near nodes get room</span>
+            <span><svg viewBox="0 0 12 12"><rect x="3" y="3" width="6" height="6" transform="rotate(45 6 6)" fill="none" stroke="var(--k3)" stroke-width="1.4"/></svg>repeater</span>
+            <span><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="var(--k6)" stroke-width="1.4"/></svg>room server, sensor, other</span>
+            <span>line: heard directly</span><span>faded: not heard for a day</span><span>north is up; click a node</span>
         </div>
     </div>
 
@@ -931,53 +933,126 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             p.then(function (d) { data = d; render(); }).catch(function () {});
         }
 
-        function niceRings(max) {
-            var steps = [100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000];
-            var out = steps.filter(function (s) { return s <= max * 1.001; });
-            return out.slice(-4);
+
+        // ---- the radar screen, drawn every frame: dotted rings, a turning sweep
+        // with a fading tail, pulse rings from the centre, and a blip with the
+        // node's name each time the sweep passes a node. After the T-Pager.
+        var plots = [], blips = [], pulses = [], lastAng = null, running = false, visible = true, SWEEP_MS = 4200;
+        var canvas = card.querySelector('.mr-radar canvas'), ctx = canvas.getContext('2d');
+        var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        function rgb(c) { ctx.fillStyle = '#000'; ctx.fillStyle = c || '#888'; var v = ctx.fillStyle;
+            if (v[0] === '#') return [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)];
+            var m = v.match(/[\d.]+/g) || [136, 136, 136]; return [+m[0], +m[1], +m[2]]; }
+        function rgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; }
+        function frame(now) {
+            var W = canvas.clientWidth, H = canvas.clientHeight, dpr = window.devicePixelRatio || 1;
+            if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, W, H);
+            var CX = W / 2, C = H / 2, R = Math.min(H / 2 - 10, W / 2 - 10), acc = rgb(css('--ui-accent')), txt = rgb(css('--text-primary')), mono = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+            // dotted rings
+            ctx.lineCap = 'round';
+            [0.36, 0.68, 1].forEach(function (f, i) {
+                ctx.beginPath(); ctx.setLineDash([0.01, i === 2 ? 6 : 5]); ctx.lineWidth = 1.8;
+                ctx.strokeStyle = rgba(acc, 0.55); ctx.arc(CX, C, R * f, 0, Math.PI * 2); ctx.stroke();
+            });
+            ctx.setLineDash([]);
+            // pulse rings from the centre every few seconds
+            if (!still && (!pulses.length || now - pulses[pulses.length - 1] > 3200)) pulses.push(now);
+            pulses = pulses.filter(function (t0) { return now - t0 < 2600; });
+            pulses.forEach(function (t0) { var p = (now - t0) / 2600;
+                ctx.beginPath(); ctx.lineWidth = 2.2 * (1 - p) + 0.6; ctx.strokeStyle = rgba(acc, 0.55 * (1 - p));
+                ctx.arc(CX, C, R * (0.1 + 0.95 * p), 0, Math.PI * 2); ctx.stroke(); });
+            // sweep: north up, clockwise; a bright leading edge and a tail that fades out
+            var ang = still ? 40 : ((now % SWEEP_MS) / SWEEP_MS) * 360, rad = function (deg) { return (deg - 90) * Math.PI / 180; };
+            for (var i = 0; i < 36; i++) {
+                var a0 = ang - (i + 1) * 1.2, a1 = ang - i * 1.2;
+                ctx.beginPath(); ctx.moveTo(CX, C); ctx.arc(CX, C, R * 1.02, rad(a0), rad(a1)); ctx.closePath();
+                ctx.fillStyle = rgba(acc, 0.42 * Math.pow(1 - i / 36, 2.2)); ctx.fill();
+            }
+            ctx.beginPath(); ctx.moveTo(CX, C); ctx.lineTo(CX + R * 1.02 * Math.cos(rad(ang)), C + R * 1.02 * Math.sin(rad(ang)));
+            ctx.strokeStyle = rgba(acc, 0.85); ctx.lineWidth = 1.4; ctx.stroke();
+            // a node the sweep just passed lights up
+            if (lastAng != null && !still) {
+                var from = lastAng, to = ang < lastAng ? ang + 360 : ang;
+                plots.forEach(function (p) { var b = p.ang < from ? p.ang + 360 : p.ang;
+                    if (b > from && b <= to) blips.push({k: p.k, t0: now}); });
+            }
+            lastAng = ang;
+            var BLIP_MS = 1500;
+            blips = blips.filter(function (b) { return now - b.t0 < BLIP_MS; });
+            // lines to nodes heard directly
+            plots.forEach(function (p) {
+                if (p.n.min_hops !== 0) return;
+                ctx.beginPath(); ctx.moveTo(CX, C); ctx.lineTo(CX + p.x * R, C + p.y * R);
+                ctx.strokeStyle = rgba(acc, sel && sel !== p.k ? 0.12 : 0.45); ctx.lineWidth = 1; ctx.stroke();
+            });
+            // nodes: hollow diamond = repeater, dot = companion, small square = other
+            plots.forEach(function (p) {
+                var x = CX + p.x * R, y = C + p.y * R, col = rgb(css(KIND[p.n.kind][1])), a = (p.fresh ? 0.95 : 0.4) * (sel && sel !== p.k ? 0.35 : 1);
+                ctx.strokeStyle = rgba(col, a); ctx.fillStyle = rgba(col, a); ctx.lineWidth = 1.4;
+                if (p.n.kind === 'repeater') { ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.stroke(); }
+                else if (p.n.kind === 'other') { ctx.strokeRect(x - 3.5, y - 3.5, 7, 7); }
+                else { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
+                if (sel === p.k) { ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.strokeStyle = rgba(acc, 0.9); ctx.stroke(); }
+                if (p.n.kind === 'repeater' && sel !== p.k) {
+                    ctx.font = '10px ' + mono; ctx.fillStyle = rgba(txt, 0.35 * a); ctx.textBaseline = 'middle';
+                    ctx.textAlign = p.x >= 0 ? 'left' : 'right'; ctx.fillText(p.name, x + (p.x >= 0 ? 9 : -9), y);
+                }
+            });
+            // blips: a few glowing circles that bloom and fade, and the name, big
+            blips.forEach(function (b) {
+                var p = plots.filter(function (q) { return q.k === b.k; })[0]; if (!p) return;
+                var t = (now - b.t0) / BLIP_MS, x = CX + p.x * R, y = C + p.y * R, col = rgb(css(KIND[p.n.kind][1]));
+                // trailing blips behind the node (against the turn), the first one brightest
+                [0, 1, 2].forEach(function (j) { var u = Math.max(0, t - j * 0.08);
+                    var bx = x - j * 8 * Math.cos(rad(p.ang)), by = y - j * 8 * Math.sin(rad(p.ang));
+                    var tx = bx + j * 6 * Math.cos(rad(p.ang - 90)), ty = by + j * 6 * Math.sin(rad(p.ang - 90));
+                    ctx.beginPath(); ctx.arc(j ? tx : x, j ? ty : y, (j ? 4 : 5) + 4 * u, 0, Math.PI * 2);
+                    ctx.fillStyle = rgba(col, (j ? 0.35 : 0.8) * Math.pow(1 - t, 1.5)); ctx.fill(); });
+                if (t < 0.7) { ctx.beginPath(); ctx.arc(x, y, 4 + 18 * t / 0.7, 0, Math.PI * 2); ctx.strokeStyle = rgba(col, 0.6 * (1 - t / 0.7)); ctx.lineWidth = 1.2; ctx.stroke(); }
+                ctx.font = '600 15px ' + mono; ctx.textBaseline = 'middle'; ctx.textAlign = p.x >= 0 ? 'left' : 'right';
+                ctx.fillStyle = rgba(txt, Math.pow(1 - t, 1.3)); ctx.fillText(p.name, x + (p.x >= 0 ? 13 : -13), y);
+            });
+            if (sel) plots.forEach(function (p) { if (p.k !== sel) return; var x = CX + p.x * R, y = C + p.y * R;
+                ctx.font = '600 13px ' + mono; ctx.textBaseline = 'middle'; ctx.textAlign = p.x >= 0 ? 'left' : 'right';
+                ctx.fillStyle = rgba(txt, 0.95); ctx.fillText(p.name, x + (p.x >= 0 ? 14 : -14), y); });
+            // you, in the middle
+            ctx.beginPath(); ctx.arc(CX, C, 7, 0, Math.PI * 2); ctx.strokeStyle = rgba(acc, 0.95); ctx.lineWidth = 1.6; ctx.stroke();
+            ctx.beginPath(); ctx.arc(CX, C, 2.6, 0, Math.PI * 2); ctx.fillStyle = rgba(acc, 0.95); ctx.fill();
+            var clk = new Date(), pad = function (n) { return String(n).padStart(2, '0'); };
+            card.querySelector('.mr-time').textContent = pad(clk.getHours()) + ':' + pad(clk.getMinutes());
+            card.querySelector('.mr-date').textContent = clk.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'}).toUpperCase();
+            running = !still && visible && !document.hidden;
+            if (running) requestAnimationFrame(frame);
         }
+        if ('IntersectionObserver' in window) new IntersectionObserver(function (es) {
+            visible = es[0].isIntersecting;
+            if (visible && !running && data) frame(performance.now());
+        }).observe(canvas);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden && !running && data) frame(performance.now()); });
+        canvas.addEventListener('click', function (e) {
+            var r = canvas.getBoundingClientRect(), CX = r.width / 2, C = r.height / 2, R = Math.min(r.height / 2 - 10, r.width / 2 - 10), best = null, bd = 14;
+            plots.forEach(function (p) { var dx = CX + p.x * R - (e.clientX - r.left), dy = C + p.y * R - (e.clientY - r.top), dd = Math.sqrt(dx * dx + dy * dy);
+                if (dd < bd) { bd = dd; best = p.k; } });
+            sel = best && sel !== best ? best : null;
+            render();
+        });
 
         function render() {
-            var d = data, svg = card.querySelector('.mr-radar svg');
+            var d = data;
             var nodes = (d.nodes || []).filter(function (n) { return n.distance_m != null && (!filter || n.kind === filter); });
             var far = nodes.map(function (n) { return n.distance_m; });
             var auto = far.length ? Math.max(1000, far.slice().sort(function (a, b) { return a - b; })[Math.max(0, Math.ceil(far.length * 0.95) - 1)] * 1.12) : 5000;
-            var maxD = zoom || auto, C = 200, R = 168;
-            // Square root, so near nodes get room; nothing closer than 16 px, where "you" sit.
-            var rOf = function (m) { return 16 + (R - 16) * Math.sqrt(Math.min(m, maxD) / maxD); };
-            var pt = function (deg, r) { var a = (deg - 90) * Math.PI / 180; return [C + r * Math.cos(a), C + r * Math.sin(a)]; };
-            var faint = css('--text-muted'), sec = css('--text-secondary'), track = css('--ui-track') || css('--bg-tertiary'), acc = css('--ui-accent'), me = css('--k3');
-            var out = '<circle cx="' + C + '" cy="' + C + '" r="' + R + '" fill="' + track + '" opacity=".35"/>';
-            niceRings(maxD).concat([maxD]).forEach(function (m, i, arr) {
-                var r = rOf(m), last = i === arr.length - 1;
-                out += '<circle cx="' + C + '" cy="' + C + '" r="' + r.toFixed(1) + '" fill="none" stroke="' + faint + '" stroke-width="' + (last ? 1 : .8) + '" stroke-dasharray="' + (last ? '' : '1.5 4') + '" opacity=".7"/>';
-                if (!last) out += '<text x="' + (C + 3) + '" y="' + (C - r - 3).toFixed(1) + '" font-size="8.5" fill="' + faint + '" font-family="ui-monospace,monospace">' + km(m) + '</text>';
+            var maxD = zoom || auto;
+            // Positions as fractions of the radius (square root, so near nodes get room; never on the centre).
+            plots = nodes.map(function (n) {
+                var f = 0.08 + 0.92 * Math.sqrt(Math.min(n.distance_m, maxD) / maxD), a = (n.bearing - 90) * Math.PI / 180;
+                return {n: n, k: key(n), ang: (n.bearing % 360 + 360) % 360, x: f * Math.cos(a), y: f * Math.sin(a),
+                        name: String(n.name || n.short_name || n.node).slice(0, 22), fresh: n.age_s != null && n.age_s < 86400};
             });
-            for (var deg = 0; deg < 360; deg += 10) { var big = deg % 90 === 0, q0 = pt(deg, R), q1 = pt(deg, R + (big ? 9 : deg % 30 === 0 ? 6 : 3));
-                out += '<line x1="' + q0[0].toFixed(1) + '" y1="' + q0[1].toFixed(1) + '" x2="' + q1[0].toFixed(1) + '" y2="' + q1[1].toFixed(1) + '" stroke="' + (big ? sec : faint) + '" stroke-width="' + (big ? 1.4 : .8) + '"/>'; }
-            [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(function (c) { var t = pt(c[1], R + 19); out += '<text x="' + t[0].toFixed(1) + '" y="' + (t[1] + 4).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + (c[0] === 'N' ? acc : sec) + '" font-family="ui-monospace,monospace">' + c[0] + '</text>'; });
-            // sweep: a slow turning wedge, like a radar screen
-            var w0 = pt(-28, R), w1 = pt(0, R);
-            out += '<g class="mr-sweep"><path d="M' + C + ' ' + C + ' L' + w0[0].toFixed(1) + ' ' + w0[1].toFixed(1) + ' A' + R + ' ' + R + ' 0 0 1 ' + w1[0].toFixed(1) + ' ' + w1[1].toFixed(1) + ' Z" fill="' + acc + '" opacity=".09"/>' +
-                '<line x1="' + C + '" y1="' + C + '" x2="' + w1[0].toFixed(1) + '" y2="' + w1[1].toFixed(1) + '" stroke="' + acc + '" stroke-width="1.2" opacity=".55"/></g>';
-            // lines to nodes heard directly
-            nodes.forEach(function (n) { if (n.min_hops === 0) { var p = pt(n.bearing, rOf(n.distance_m));
-                out += '<line x1="' + C + '" y1="' + C + '" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) + '" stroke="' + css(KIND[n.kind][1]) + '" stroke-width="1" opacity="' + (sel && sel !== key(n) ? .15 : .5) + '"/>'; } });
-            var labelAll = nodes.length <= 14;
-            nodes.forEach(function (n) {
-                var p = pt(n.bearing, rOf(n.distance_m)), x = p[0].toFixed(1), y = p[1].toFixed(1), c = css(KIND[n.kind][1]);
-                var op = n.age_s == null ? .5 : n.age_s < 3600 ? 1 : n.age_s < 86400 ? .75 : .35, on = !sel || sel === key(n), k = esc(key(n));
-                if (sel && !on) op *= .35;
-                var shape = n.kind === 'repeater' ? '<rect x="' + (x - 4) + '" y="' + (y - 4) + '" width="8" height="8" transform="rotate(45 ' + x + ' ' + y + ')" fill="' + c + '"/>'
-                    : n.kind === 'other' ? '<rect x="' + (x - 3.6) + '" y="' + (y - 3.6) + '" width="7.2" height="7.2" fill="' + c + '"/>'
-                    : '<circle cx="' + x + '" cy="' + y + '" r="4.2" fill="' + c + '"/>';
-                if (n.age_s != null && n.age_s < 300) out += '<circle class="mr-ping" cx="' + x + '" cy="' + y + '" r="5" fill="none" stroke="' + c + '" stroke-width="1.2"/>';
-                if (sel === key(n)) out += '<circle cx="' + x + '" cy="' + y + '" r="9" fill="none" stroke="' + acc + '" stroke-width="1.4"/>';
-                out += '<g class="mr-node" data-k="' + k + '" opacity="' + op + '" style="cursor:pointer">' + shape + '<circle cx="' + x + '" cy="' + y + '" r="11" fill="transparent"/>' +
-                    (labelAll || sel === key(n) ? '<text x="' + (+x + (p[0] > C ? 8 : -8)) + '" y="' + (+y + 3.5) + '" text-anchor="' + (p[0] > C ? 'start' : 'end') + '" font-size="9.5" fill="' + css('--text-primary') + '" font-family="ui-monospace,monospace">' + esc(String(n.name || n.short_name || n.node).slice(0, 18)) + '</text>' : '') + '</g>';
-            });
-            out += '<rect x="' + (C - 5) + '" y="' + (C - 5) + '" width="10" height="10" fill="' + me + '"><title>' + esc(d.own_name || 'you') + '</title></rect>';
-            svg.innerHTML = out;
+            card.querySelector('.mr-count').textContent = plots.length + (plots.length === 1 ? ' node' : ' nodes');
+            if (!running) frame(performance.now());
 
             // side: chips, selected node, list by distance
             var counts = {companion: 0, repeater: 0, other: 0};
