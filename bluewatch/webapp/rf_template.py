@@ -150,8 +150,22 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     .rd-chip b { font: 600 1.25rem var(--font-mono); color: var(--cc); }
     .rd-chip span { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--cc); }
     .rd-chip i { font-style: normal; font-size: 0.56rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .rd-chip.off { opacity: 0.35; }
-    .rd-chip.off::after { background: var(--text-muted); }
+    .rd-chip.on { outline: 1px solid var(--cc); outline-offset: -1px; }
+    .rd-chip.on::after { height: 4px; }
+    .rd-chip.dim { opacity: 0.45; }
+    .rd-focus { grid-column: 1 / -1; --kc: var(--ui-accent); }
+    .rd-focus .cap { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+    .rd-back { background: none; border: 0; color: var(--text-muted); font: inherit; font-size: 0.55rem; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; padding: 0; }
+    .rd-back:hover { color: var(--text-primary); }
+    .rd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: 0.4rem; margin: 0.2rem 0 0.6rem; }
+    .rd-stat { display: grid; background: var(--ui-card, var(--bg-panel)); padding: 0.4rem 0.55rem; }
+    .rd-stat b { font: 600 1.05rem var(--font-mono); color: var(--kc); }
+    .rd-stat span { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+    .rd-list { max-height: 19rem; overflow-y: auto; padding-right: 0.3rem; }
+    .rd-list .rd-sub { margin: 0.7rem 0 0.35rem; }
+    .rd-ev .nm i { font-style: normal; color: var(--text-muted); font-size: 0.6rem; margin-left: 0.3rem; }
+    button.rd-ev { width: 100%; background: none; border-top: 0; border-right: 0; border-bottom: 0; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+    button.rd-ev:hover { background: var(--bg-hover); }
     .rd-chip:hover { background: var(--bg-hover); }
     .rd-side { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
     .rd-side > div { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; min-width: 0; }
@@ -326,7 +340,7 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     <div class="rd-card" id="rd-card" hidden>
         <div class="wx-head">
             <span class="stat-cap">Around the clock</span>
-            <span class="priority-hint">Everything heard on 433/868 MHz, last 24 h. Hover an hour, click to lock. Click a box to hide that kind.</span>
+            <span class="priority-hint">Everything heard on 433/868 MHz, last 24 h. Hover an hour, click to lock. Click a box for more about that kind.</span>
         </div>
         <div class="rd-grid">
             <div><div class="rd-ring"><svg viewBox="0 0 360 360" role="img" aria-label="RF activity by hour: cars, remotes, weather and other"></svg>
@@ -997,8 +1011,9 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         {k: 'weather', label: 'Weather', unit: 'stations', col: '--k2'},
         {k: 'other', label: 'Other', unit: 'devices', col: '--k6'}
     ];
-    var rdData = null, rdPinned = null, rdHidden = {}, rdShown, rdShow = function () {};
-    try { rdHidden = JSON.parse(localStorage.getItem('bluewatch_rf_ring_hidden') || '{}') || {}; } catch (e) {}
+    // rdFocus: the kind picked in the boxes above the panel (null = all).
+    // The ring then lights up that kind, and the panel lists all of it.
+    var rdData = null, rdPinned = null, rdFocus = null, rdShown, rdShow = function () {};
     function rdCol(k) { var c = RD_CATS.filter(function (x) { return x.k === k; })[0]; return wxCss(c.col) || '#888'; }
     function rdTime(iso) { var d = new Date(iso); return wxHh(d.getHours()) + ':' + wxHh(d.getMinutes()); }
 
@@ -1026,6 +1041,10 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
             regulars: [{model: 'Toyota', days: 12, passes: 23, sensors: ['a1', 'a2', 'a3', 'a4'], usual_hour: 7, last: new Date(nowT - 5400e3).toISOString()},
                 {model: 'Renault', days: 6, passes: 9, sensors: ['b1', 'b2'], usual_hour: 16, last: new Date(nowT - 4 * 3600e3).toISOString()},
                 {model: 'Ford', days: 3, passes: 3, sensors: ['c1'], usual_hour: 12, last: new Date(nowT - 30 * 3600e3).toISOString()}],
+            other: [{model: 'Efergy-e2CT', id: '0', minutes_24h: 1310, hours: 24, last: new Date(nowT - 40e3).toISOString()},
+                {model: 'Interlogix-Security', id: '806080', minutes_24h: 3, hours: 2, last: new Date(nowT - 3 * 3600e3).toISOString()},
+                {model: 'Generic-Remote', id: '4417', minutes_24h: 1, hours: 1, last: new Date(nowT - 9 * 3600e3).toISOString()},
+                {model: 'Ambient-Weather', id: '96', minutes_24h: 2, hours: 1, last: new Date(nowT - 14 * 3600e3).toISOString()}],
             remotes: [{id: '771', model: 'Doorbell', info: 'ring', presses_24h: 1, last: presses[5].ts}, {id: '1224', model: 'Nexa-Security', info: 'OFF', presses_24h: 5, last: presses[3].ts}]};
     }
 
@@ -1043,7 +1062,7 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         var d = rdData, box = document.getElementById('rd-card');
         var nowD = new Date(d.now), NOW = nowD.getHours(), MIN = nowD.getMinutes();
         box.querySelector('.rd-chips').innerHTML = RD_CATS.map(function (c) {
-            return '<button type="button" class="rd-chip' + (rdHidden[c.k] ? ' off' : '') + '" data-cat="' + c.k + '" style="--cc:' + rdCol(c.k) + '">' +
+            return '<button type="button" class="rd-chip' + (rdFocus === c.k ? ' on' : rdFocus ? ' dim' : '') + '" data-cat="' + c.k + '" aria-pressed="' + (rdFocus === c.k) + '" title="' + (rdFocus === c.k ? 'Back to all' : 'Show more about ' + c.label.toLowerCase()) + '" style="--cc:' + rdCol(c.k) + '">' +
                 '<b>' + (d.totals[c.k] || 0) + '</b><span>' + c.label + '</span><i>' + c.unit + ' 24 h</i></button>';
         }).join('');
         var svg = box.querySelector('.rd-ring svg'), C = 180;
@@ -1051,12 +1070,15 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         function ang(h) { return (h / 24) * 2 * Math.PI - Math.PI / 2; }
         function seg(h0, h1, r0, r1, extra) { var a0 = ang(h0), a1 = ang(h1), p0 = pt(a0, r0), p1 = pt(a1, r0), p2 = pt(a1, r1), p3 = pt(a0, r1);
             return '<path ' + extra + ' d="M' + p0 + ' A' + r0 + ' ' + r0 + ' 0 0 1 ' + p1 + ' L' + p2 + ' A' + r1 + ' ' + r1 + ' 0 0 0 ' + p3 + ' Z"/>'; }
-        var shown = RD_CATS.filter(function (c) { return !rdHidden[c.k]; });
+        var shown = RD_CATS;
+        var lit = function (k) { return !rdFocus || rdFocus === k; };
+        var weekKinds = rdFocus && rdFocus !== 'weather' ? [rdFocus] : ['car', 'remote', 'other'];
         var weight = function (o, k) { return Math.log(1 + (o[k] || 0)); };
         // A full bar means 20 or more in that hour, so one lone press stays small.
         var maxStack = Math.max.apply(null, d.hours.map(function (o) { return shown.reduce(function (s, c) { return s + weight(o, c.k); }, 0); }).concat([Math.log(21)]));
         var weekMax = 1;
-        d.week.forEach(function (row) { row.forEach(function (o) { weekMax = Math.max(weekMax, (rdHidden.car ? 0 : o.car) + (rdHidden.remote ? 0 : o.remote) + (rdHidden.other ? 0 : o.other)); }); });
+        var weekTot = function (o) { return weekKinds.reduce(function (s, k) { return s + o[k]; }, 0); };
+        d.week.forEach(function (row) { row.forEach(function (o) { weekMax = Math.max(weekMax, weekTot(o)); }); });
 
         function draw(active) {
             var track = wxCss('--ui-track') || wxCss('--bg-tertiary'), faint = wxCss('--text-muted'), acc = wxCss('--ui-accent'), out = '';
@@ -1067,15 +1089,15 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
                 var on = active == null || active === h, r = 132, pad = 0.06;
                 out += seg(h + pad, h + 1 - pad, 132, 174, 'fill="' + track + '" opacity=".35"');
                 shown.forEach(function (c) { var len = weight(o, c.k) / maxStack * 42;
-                    if (len > 0.3) { out += seg(h + pad, h + 1 - pad, r, r + len, 'fill="' + rdCol(c.k) + '" opacity="' + (on ? .92 : .25) + '"'); r += len + 0.8; } });
-                d.week.forEach(function (row, w) { var o2 = row[h], tot = (rdHidden.car ? 0 : o2.car) + (rdHidden.remote ? 0 : o2.remote) + (rdHidden.other ? 0 : o2.other), r0 = 86 - w * 7;
+                    if (len > 0.3) { out += seg(h + pad, h + 1 - pad, r, r + len, 'fill="' + rdCol(c.k) + '" opacity="' + (!lit(c.k) ? .1 : on ? .92 : .25) + '"'); r += len + 0.8; } });
+                d.week.forEach(function (row, w) { var o2 = row[h], tot = rdFocus === 'weather' ? 0 : weekTot(o2), r0 = 86 - w * 7;
                     out += seg(h + .04, h + .96, r0, r0 + 4.5, 'fill="' + track + '" opacity=".5"');
-                    if (tot) { var dom = ['car', 'remote', 'other'].filter(function (k) { return !rdHidden[k]; }).sort(function (a, b) { return o2[b] - o2[a]; })[0];
+                    if (tot) { var dom = weekKinds.slice().sort(function (a, b) { return o2[b] - o2[a]; })[0];
                         out += seg(h + .04, h + .96, r0, r0 + 4.5, 'fill="' + rdCol(dom) + '" opacity="' + ((on ? .3 : .1) + (on ? .7 : .2) * Math.sqrt(tot / weekMax)) + '"'); } });
                 if (active === h) out += seg(h, h + 1, 36, 178, 'fill="none" stroke="' + acc + '" stroke-width="1.4"');
             });
             // car passes: dots in orbit at their minute; a car that comes back is filled
-            if (!rdHidden.car) {
+            if (lit('car')) {
                 var lastA = -9, lane = 0;
                 d.passes.slice().sort(function (a, b) { return new Date(a.start) - new Date(b.start); }).forEach(function (p) {
                     var t = new Date(p.start), a = ang(t.getHours() + t.getMinutes() / 60);
@@ -1085,7 +1107,7 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
                 });
             }
             // remote presses: short spokes at their minute
-            if (!rdHidden.remote) d.presses.forEach(function (p) {
+            if (lit('remote')) d.presses.forEach(function (p) {
                 var t = new Date(p.ts), a = ang(t.getHours() + t.getMinutes() / 60), q0 = pt(a, 94), q1 = pt(a, 104), on = active == null || active === t.getHours();
                 out += '<line x1="' + q0[0] + '" y1="' + q0[1] + '" x2="' + q1[0] + '" y2="' + q1[1] + '" stroke="' + rdCol('remote') + '" stroke-width="2.4" stroke-linecap="square" opacity="' + (on ? 1 : .25) + '"/>';
             });
@@ -1112,14 +1134,17 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
         function show(h) {
             rdShown = h;
             var big = box.querySelector('.rd-center .v'), lbl = box.querySelector('.rd-center .l'), panel = box.querySelector('.rd-hour');
+            var fk = rdFocus || 'car', fc = RD_CATS.filter(function (c) { return c.k === fk; })[0];
+            var word = {car: 'cars', remote: 'presses', weather: 'readings', other: 'heard'}[fk];
+            big.style.color = rdCol(fk);
             if (h == null) {
-                big.textContent = d.totals.car || 0; big.style.color = rdCol('car');
-                lbl.textContent = 'cars\n24 h';
+                big.textContent = d.totals[fk] || 0;
+                lbl.textContent = (fk === 'weather' ? 'stations' : fk === 'other' ? 'devices' : word) + '\n24 h';
             } else {
-                var o = d.hours[h];
-                big.textContent = o.car || 0; big.style.color = rdCol('car');
-                lbl.textContent = 'cars\n' + wxHh(h) + '–' + wxHh((h + 1) % 24);
+                big.textContent = d.hours[h][fk] || 0;
+                lbl.textContent = word + '\n' + wxHh(h) + '–' + wxHh((h + 1) % 24);
             }
+            if (rdFocus) { renderFocus(h); draw(h); return; }
             var hr = h == null ? NOW : h, o3 = d.hours[hr];
             var ev = [];
             d.passes.forEach(function (p) { if (new Date(p.start).getHours() === hr) ev.push([p.start, 'car', escapeHtml(p.model), p.regular ? 'back · ' + p.days + ' days' : 'new', p.sensors + (p.sensors === 1 ? ' tyre' : ' tyres')]); });
@@ -1132,6 +1157,47 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
                 }).join('') + (ev.length > 8 ? '<div class="wx-empty">+ ' + (ev.length - 8) + ' more</div>' : '') + '</div>' : '<div class="wx-empty">No cars or remote presses this hour.</div>');
             draw(h);
         }
+        var side = box.querySelector('.rd-side');
+        side.classList.toggle('focus', !!rdFocus);
+        // The full list for the kind in focus; a hovered or locked hour narrows it.
+        function renderFocus(h) {
+            var inHour = function (iso) { return h == null || new Date(iso).getHours() === h; };
+            var when = h == null ? 'last 24 h' : wxHh(h) + ':00–' + wxHh((h + 1) % 24) + ':00' + (rdPinned != null ? ' · locked' : '');
+            var row = function (k, tm, nm, tg, dt) { return '<div class="rd-ev" style="--cc:' + rdCol(k) + '"><span class="tm">' + tm + '</span><span class="nm">' + nm + '</span><span class="tg">' + tg + '</span><span class="dt">' + dt + '</span></div>'; };
+            var stat = function (v, l) { return '<div class="rd-stat"><b>' + v + '</b><span>' + l + '</span></div>'; };
+            var busiest = function (k) { var b = 0; d.hours.forEach(function (o, i) { if (o[k] > d.hours[b][k]) b = i; }); return d.hours[b][k] ? wxHh(b) + ':00' : '–'; };
+            var html = '', list = '';
+            if (rdFocus === 'car') {
+                var ps = d.passes.filter(function (p) { return inHour(p.start); }).sort(function (a, b) { return new Date(b.start) - new Date(a.start); });
+                var back = ps.filter(function (p) { return p.regular; }).length;
+                html = '<div class="rd-stats">' + stat(ps.length, 'passes') + stat(ps.length - back, 'new cars') + stat(back, 'come back') + stat(busiest('car'), 'busiest hour') + '</div>';
+                list = ps.map(function (p) { return row('car', rdTime(p.start), escapeHtml(p.model), p.regular ? 'back · ' + p.days + ' days' : 'new', p.sensors + (p.sensors === 1 ? ' tyre' : ' tyres')); }).join('');
+                if (d.regulars.length) list += '<div class="cap rd-sub">Cars that come back</div>' + d.regulars.map(function (c) {
+                    return row('car', c.usual_hour != null ? '~' + wxHh(c.usual_hour) + ':00' : '', escapeHtml(c.model), c.days + ' days · ' + c.passes + '×', escapeHtml(wxAgo(c.last))); }).join('');
+            } else if (rdFocus === 'remote') {
+                var pr = d.presses.filter(function (p) { return inHour(p.ts); }).sort(function (a, b) { return new Date(b.ts) - new Date(a.ts); });
+                html = '<div class="rd-stats">' + stat(pr.length, 'presses') + stat(new Set(pr.map(function (p) { return p.id; })).size, 'remotes') + stat(busiest('remote'), 'busiest hour') + stat(d.remotes.length, 'known, 30 days') + '</div>';
+                list = pr.map(function (p) { return row('remote', rdTime(p.ts), escapeHtml(p.model), escapeHtml(p.info || 'pressed'), 'id ' + escapeHtml(p.id)); }).join('');
+                if (d.remotes.length) list += '<div class="cap rd-sub">All remotes and buttons</div>' + d.remotes.map(function (r) {
+                    return row('remote', rdTime(r.last), escapeHtml(r.model) + ' <i>id ' + escapeHtml(r.id) + '</i>', escapeHtml(r.info || 'pressed'), escapeHtml(wxAgo(r.last)) + ' · ' + r.presses_24h + '× 24 h'); }).join('');
+            } else if (rdFocus === 'weather') {
+                var temps = wxStations.map(function (st) { return (st.values || {}).temperature; }).filter(function (t) { return t != null; });
+                html = '<div class="rd-stats">' + stat(wxStations.length, 'stations, 7 days') + stat(d.totals.weather || 0, 'heard 24 h') +
+                    stat(temps.length ? wxT(Math.min.apply(null, temps)) : '–', 'coldest now') + stat(temps.length ? wxT(Math.max.apply(null, temps)) : '–', 'warmest now') + '</div>';
+                list = wxStations.map(function (st) { var v = st.values || {};
+                    return '<button type="button" class="rd-ev rd-go" data-key="' + escapeHtml(st.key) + '" style="--cc:' + wxColor(v.temperature) + '"><span class="tm">' + wxT(v.temperature) + '</span><span class="nm">' + escapeHtml(wxName(st)) + '</span>' +
+                        '<span class="tg">' + (v.humidity != null ? Math.round(v.humidity) + ' %' : v.moisture != null ? 'soil ' + Math.round(v.moisture) + ' %' : '') + (v.battery_ok === 0 ? ' · battery low' : '') + '</span><span class="dt">' + escapeHtml(wxAgo(st.last_seen)) + '</span></button>'; }).join('');
+            } else {
+                var ot = (d.other || []).filter(function (o) { return h == null || new Date(o.last).getHours() === h || o.hours > 1; });
+                html = '<div class="rd-stats">' + stat(d.totals.other || 0, 'devices') + stat(busiest('other'), 'busiest hour') + '</div>';
+                list = ot.map(function (o) { return row('other', rdTime(o.last), escapeHtml(o.model) + ' <i>id ' + escapeHtml(o.id) + '</i>', o.hours + (o.hours === 1 ? ' hour' : ' hours'), o.minutes_24h + ' min heard'); }).join('');
+            }
+            side.innerHTML = '<div class="rd-focus" style="--kc:' + rdCol(rdFocus) + '"><div class="cap">' + RD_CATS.filter(function (c) { return c.k === rdFocus; })[0].label + ' · ' + when +
+                '<button type="button" class="rd-back">all kinds &times;</button></div>' + html +
+                '<div class="rd-list">' + (list || '<div class="wx-empty">Nothing ' + (h == null ? 'in the last 24 h.' : 'this hour.') + '</div>') + '</div></div>';
+        }
+        if (rdFocus) { rdShow = show; show(rdPinned); return; }
+        if (!side.querySelector('.rd-hour')) side.innerHTML = '<div class="rd-hour"></div><div class="rd-regulars"></div><div class="rd-remotes"></div>';
         box.querySelector('.rd-regulars').innerHTML = '<div class="cap">Cars that come back</div>' + (d.regulars.length ? d.regulars.slice(0, 6).map(function (c) {
             return '<div class="rd-ev" style="--cc:' + rdCol('car') + '"><span class="tm">' + (c.usual_hour != null ? '~' + wxHh(c.usual_hour) + ':00' : '') + '</span><span class="nm">' + escapeHtml(c.model) + '</span>' +
                 '<span class="tg">' + c.days + ' days · ' + c.passes + '×</span><span class="dt">' + escapeHtml(wxAgo(c.last)) + '</span></div>';
@@ -1145,11 +1211,17 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
     }
     document.getElementById('rd-card').addEventListener('click', function (e) {
         var chip = e.target.closest('.rd-chip');
-        if (chip) {
-            var k = chip.dataset.cat;
-            if (rdHidden[k]) delete rdHidden[k]; else rdHidden[k] = true;
-            try { localStorage.setItem('bluewatch_rf_ring_hidden', JSON.stringify(rdHidden)); } catch (er) {}
+        if (chip || e.target.closest('.rd-back')) {
+            rdFocus = chip && rdFocus !== chip.dataset.cat ? chip.dataset.cat : null;
             renderRfDay();
+            return;
+        }
+        var go = e.target.closest('.rd-go');
+        if (go) {
+            wxSelected = go.dataset.key;
+            renderWxTiles();
+            loadWxDetail(wxSelected);
+            document.getElementById('wx-card').scrollIntoView({behavior: 'smooth', block: 'start'});
             return;
         }
         if (rdPinned != null && !e.target.closest('.rd-hit')) { rdPinned = null; renderRfDay(); }

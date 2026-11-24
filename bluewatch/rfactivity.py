@@ -134,6 +134,7 @@ def day(rows: list[dict], now: Optional[datetime] = None) -> dict:
     def back_of(ts: datetime) -> int:
         return int((now - ts).total_seconds() // 86400) - 1
     devices: dict[str, set] = {c: set() for c in CATEGORIES}
+    other: dict[str, dict] = {}
     cars, remotes = [], []
     for r in rows:
         if r["cat"] == "car":
@@ -148,6 +149,11 @@ def day(rows: list[dict], now: Optional[datetime] = None) -> dict:
                 o[r["cat"]] += 1
             o["devices"].add(r["key"])
             devices[r["cat"]].add(r["key"])
+            if r["cat"] == "other":
+                e = other.setdefault(r["key"], {"key": r["key"], "model": _model(r["key"]), "id": _ident(r["key"]), "minutes_24h": 0, "hours": set()})
+                e["minutes_24h"] += 1
+                e["last"] = r["ts"]
+                e["hours"].add(r["ts"].hour)
         elif r["cat"] == "other" and 0 <= back_of(r["ts"]) < 7:
             week[back_of(r["ts"])][r["ts"].hour]["other"] += 1
     all_passes = passes(cars)
@@ -196,5 +202,6 @@ def day(rows: list[dict], now: Optional[datetime] = None) -> dict:
         "presses": [{"ts": p["ts"], "model": p["model"], "info": p["info"], "id": _ident(p["key"])} for p in recent_presses],
         "regulars": sorted(regulars.values(), key=lambda c: c["last"], reverse=True)[:20],
         "remotes": sorted(remote_last.values(), key=lambda e: e["last"], reverse=True)[:20],
-        "other": sorted(devices["other"])[:40],
+        "other": [{**{k: v for k, v in e.items() if k != "hours"}, "hours": len(e["hours"])}
+                  for e in sorted(other.values(), key=lambda e: e["last"], reverse=True)[:40]],
     }
