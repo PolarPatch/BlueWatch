@@ -67,5 +67,25 @@ class CatalogWifiTest(unittest.TestCase):
         self.assertEqual(wifi_type("x", [(wifi.IE_VENDOR, b"PRK\x01")]), c.TYPE_ATTACK)
 
 
+class Rtl433GuardTest(unittest.TestCase):
+    """Kismet's rtl_433 guards (Nov 2026), as an idea."""
+
+    def test_levels(self):
+        from bluewatch import rtl433
+        self.assertEqual(rtl433.level({"rssi": -12.14}), -12.1)
+        self.assertEqual(rtl433.level({"snr": 14.5}, "snr"), 14.5)
+        for bad in ("-12", 5.0, -250, float("nan"), True, None):
+            with self.subTest(bad=bad):
+                self.assertIsNone(rtl433.level({"rssi": bad}))
+
+    def test_keys(self):
+        from bluewatch import rtl433
+        self.assertEqual(rtl433._device_key({"model": "Nexus-TH", "id": 12}), "RF:Nexus-TH:12")
+        self.assertEqual(rtl433._device_key({"model": "ERT-SCM", "id": 2 ** 63 + 5}), f"RF:ERT-SCM:{2 ** 63 + 5}")
+        self.assertEqual(rtl433._device_key({"model": "Bad\x00\x1bmodel", "id": "7\n"}), "RF:Badmodel:7")
+        self.assertIsNone(rtl433._device_key({"model": "\x00", "id": 1}))
+        self.assertIsNone(rtl433._device_key({"model": "X", "id": {"a": 1}}))
+
+
 if __name__ == "__main__":
     unittest.main()

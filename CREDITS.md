@@ -496,6 +496,9 @@ copied.
   names; toy drone, EZ Lynk, Kia, Motive, Redtiger and VIOFO networks; Tuya,
   Midea and UniFi setup networks; HughesNet, Ubee, SonicWall, Optimum and
   Toast networks; the M5Porkchop vendor element.
+- [kismetwireless/kismet](https://github.com/kismetwireless/kismet)
+  (GPL-2.0, idea only, no code): keep rtl_433's signal levels within sane
+  bounds and clean garbled model and id fields before they become a device.
 
 ## Review pass 2026-11-22 (Fieldwatch catalog 114, SquachWatch-CYD v1.50)
 
