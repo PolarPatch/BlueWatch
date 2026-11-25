@@ -219,8 +219,11 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     @media (max-width: 560px) { .mr-row { grid-template-columns: auto minmax(0, 1fr) 4rem 4.2rem; } .mr-row .hp, .mr-row .ag { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
     .md-sig-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
     .md-sig-col { min-width: 0; }
-    .md-sig-h { font-size: 0.75rem; font-weight: 700; margin-bottom: 0.5rem; }
-    .md-sig-h span { font-weight: 400; font-size: 0.62rem; color: var(--text-muted); margin-left: 0.4rem; }
+    .md-sig-h { display: flex; align-items: center; font-size: 1.35rem; font-weight: 700; letter-spacing: 0.02em; margin-bottom: 0.35rem; }
+    .md-sig-h .md-net { font-size: 0.7rem; padding: 0.05rem 0.3rem; margin-right: 0.6rem; }
+    .md-sig-st { font-size: 0.72rem; color: var(--text-secondary); margin-bottom: 0.7rem; line-height: 1.6; }
+    .md-sig-st b { font: 700 1.05rem var(--font-mono); color: var(--text-primary); }
+    .md-sig-st .md-pk { color: var(--text-muted); }
     .md-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; margin-bottom: 0.6rem; }
     .md-tile { position: relative; display: flex; align-items: baseline; gap: 0.4rem; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.45rem 0.55rem; min-width: 0; }
     .md-tile::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--kc); }
@@ -268,58 +271,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
     </div>
 
-    <div class="cards">
-        <div class="card"><div class="cap">Meshtastic</div><div class="big" id="count-meshtastic">&ndash;</div><div class="sub" id="sub-meshtastic">messages last 24 h</div><div class="sub" id="status-meshtastic"></div></div>
-        <div class="card"><div class="cap">MeshCore</div><div class="big" id="count-meshcore">&ndash;</div><div class="sub" id="sub-meshcore">messages last 24 h</div><div class="sub" id="status-meshcore"></div></div>
-    </div>
-
-    <div class="card" id="sniffer-card" style="display:none; margin-bottom: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
-
-
-    <div class="md-card" id="md-card" hidden>
-        <div class="md-head">
-            <span class="cap2">Around the clock</span>
-            <span class="hint">Messages and nodes heard, last 24 h. Hover an hour, click to lock. Click a box for more about that kind.</span>
-        </div>
-        <div class="md-grid">
-            <div><div class="md-ring"><svg viewBox="0 0 360 360" role="img" aria-label="Mesh activity by hour: messages, companions, repeaters and other nodes"></svg>
-                <div class="md-center"><div><div class="v"></div><div class="l"></div></div></div></div></div>
-            <div><div class="md-chips"></div><div class="md-side"></div></div>
-        </div>
-        <div class="md-legend">
-            <span><svg viewBox="0 0 12 12"><rect x="1" y="3" width="10" height="6" fill="var(--k1)"/></svg>bars: last 24 h, stacked</span>
-            <span><svg viewBox="0 0 12 12"><rect x="1" y="4" width="10" height="4" fill="var(--text-secondary)"/></svg>outer band: all packets</span>
-            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k2)"/></svg>Meshtastic message</span>
-            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k4)"/></svg>MeshCore message</span>
-            <span>dots deeper in: more hops away</span>
-            <span>inner rings: the 7 days before</span>
-        </div>
-    </div>
-
-    <div class="md-card md-sig" id="md-sig" hidden>
-        <div class="md-head">
-            <span class="cap2">Reception</span>
-            <span class="hint">Signal of every packet your node and listeners hear, per network. Bars: packets. A low, flat line with few packets points at the antenna or the radio setting.</span>
-        </div>
-        <div class="md-sig-cols"></div>
-    </div>
-
-    <div class="chats">
-        <section class="chat" data-chat="meshtastic">
-            <div class="chat-head"><b>Meshtastic</b><select class="chat-chan" id="chan-meshtastic" title="Channel"></select></div>
-            <div class="list chat-log" id="list-meshtastic"><div class="empty">Loading&hellip;</div></div>
-            <form class="chat-send" data-send="meshtastic"><input maxlength="200" placeholder="Reply on Meshtastic as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
-            <div class="chat-msg" id="msg-meshtastic"></div>
-        </section>
-        <section class="chat" data-chat="meshcore">
-            <div class="chat-head"><b>MeshCore</b><span class="chat-tools"><button class="btn" type="button" id="advert" title="The node sends one advert with its name and key, so other nodes list it">Send advert</button><select class="chat-chan" id="chan-meshcore" title="Channel"></select></span></div>
-            <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
-            <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
-            <div class="chat-msg" id="msg-meshcore"></div>
-        </section>
-    </div>
-    <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
-
     <div class="md-card" id="mr-card">
         <div class="md-head">
             <span class="cap2">Node radar</span>
@@ -343,6 +294,64 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <span>line: heard directly</span><span>faded: not heard for a day</span><span>north is up; click a node</span>
         </div>
     </div>
+
+    <div class="md-card" id="md-card" hidden>
+        <div class="md-head">
+            <span class="cap2">Around the clock</span>
+            <span class="hint">Messages and nodes heard, last 24 h. Hover an hour, click to lock. Click a box for more about that kind.</span>
+        </div>
+        <div class="md-grid">
+            <div><div class="md-ring"><svg viewBox="0 0 360 360" role="img" aria-label="Mesh activity by hour: messages, companions, repeaters and other nodes"></svg>
+                <div class="md-center"><div><div class="v"></div><div class="l"></div></div></div></div></div>
+            <div><div class="md-chips"></div><div class="md-side"></div></div>
+        </div>
+        <div class="md-legend">
+            <span><svg viewBox="0 0 12 12"><rect x="1" y="3" width="10" height="6" fill="var(--k1)"/></svg>bars: last 24 h, stacked</span>
+            <span><svg viewBox="0 0 12 12"><rect x="1" y="4" width="10" height="4" fill="var(--text-secondary)"/></svg>outer band: all packets</span>
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k2)"/></svg>Meshtastic message</span>
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k4)"/></svg>MeshCore message</span>
+            <span>dots deeper in: more hops away</span>
+            <span>inner rings: the 7 days before</span>
+        </div>
+    </div>
+
+    <div class="md-card md-sig" id="md-sig">
+        <div class="md-head">
+            <span class="cap2">Reception</span>
+            <span class="hint">Your nodes and listeners, and the signal of every packet they hear. Bars: packets. A low, flat line with few packets points at the antenna or the radio setting.</span>
+        </div>
+        <div class="md-sig-cols">
+            <div class="md-sig-col" data-net="meshtastic">
+                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k2)">MT</span>Meshtastic</div>
+                <div class="md-sig-st"><b id="count-meshtastic">&ndash;</b> <span id="sub-meshtastic">messages last 24 h</span><div id="status-meshtastic"></div><div class="md-pk"></div></div>
+                <div class="md-sig-body"></div>
+            </div>
+            <div class="md-sig-col" data-net="meshcore">
+                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k4)">MC</span>MeshCore</div>
+                <div class="md-sig-st"><b id="count-meshcore">&ndash;</b> <span id="sub-meshcore">messages last 24 h</span><div id="status-meshcore"></div><div class="md-pk"></div></div>
+                <div class="md-sig-body"></div>
+            </div>
+        </div>
+    <div class="card" id="sniffer-card" style="display:none; margin-top: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
+
+
+    </div>
+
+    <div class="chats">
+        <section class="chat" data-chat="meshtastic">
+            <div class="chat-head"><b>Meshtastic</b><select class="chat-chan" id="chan-meshtastic" title="Channel"></select></div>
+            <div class="list chat-log" id="list-meshtastic"><div class="empty">Loading&hellip;</div></div>
+            <form class="chat-send" data-send="meshtastic"><input maxlength="200" placeholder="Reply on Meshtastic as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+            <div class="chat-msg" id="msg-meshtastic"></div>
+        </section>
+        <section class="chat" data-chat="meshcore">
+            <div class="chat-head"><b>MeshCore</b><span class="chat-tools"><button class="btn" type="button" id="advert" title="The node sends one advert with its name and key, so other nodes list it">Send advert</button><select class="chat-chan" id="chan-meshcore" title="Channel"></select></span></div>
+            <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
+            <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+            <div class="chat-msg" id="msg-meshcore"></div>
+        </section>
+    </div>
+    <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
 
     <div class="nodes-head">
         <div><b>Nodes heard</b> <span class="sub" id="nodes-sum"></span></div>
@@ -749,23 +758,19 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         function renderSignal() {
             var box = document.getElementById('md-sig');
             if (!box || !data || !data.signal) return;
-            var nets = [['meshtastic', 'Meshtastic'], ['meshcore', 'MeshCore']];
-            var any = nets.some(function (n) { var s = data.signal[n[0]]; return s && s.packets_24h; });
-            box.hidden = !any;
-            if (!any) return;
             var tile = function (v, l, k, dec) { return '<div class="md-tile" style="--kc:var(' + k + ')"><b>' + (v == null ? '–' : dec ? Number(v).toFixed(1) : Math.round(v)) + '</b><span>' + l + '</span></div>'; };
-            box.querySelector('.md-sig-cols').innerHTML = nets.map(function (n) {
-                var s = data.signal[n[0]] || {}, week = s.week || [];
-                var weekPts = [];
+            ['meshtastic', 'meshcore'].forEach(function (net) {
+                var s = data.signal[net] || {}, week = s.week || [], weekPts = [];
                 for (var i = 0; i < week.length; i += 2) { var a = week[i], b = week[i + 1] || {}, rs = [a.rssi, b.rssi].filter(function (v) { return v != null; });
                     weekPts.push({rssi: rs.length ? rs.reduce(function (p, q) { return p + q; }, 0) / rs.length : null, packets: (a.packets || 0) + (b.packets || 0)}); }
-                return '<div class="md-sig-col"><div class="md-sig-h">' + netTag(n[0]) + n[1] + ' <span>' + (s.packets_24h || 0) + ' packets · 24 h</span></div>' +
+                var col = box.querySelector('.md-sig-col[data-net="' + net + '"]');
+                col.querySelector('.md-pk').textContent = (s.packets_24h || 0) + ' packets heard last 24 h';
+                col.querySelector('.md-sig-body').innerHTML =
                     '<div class="md-tiles">' + tile(s.now, 'now', '--k1') + tile(s.floor, 'weakest', '--k5') + tile(s.peak, 'strongest', '--k3') + tile(s.snr, 'SNR avg', '--k4', true) + '</div>' +
                     '<div class="md-ch"><div class="md-ch-t">Reception · 24 h</div>' + sigChart(s.day || [], {left: '24 h ago', median: s.median, span: 'in the last 24 h'}) + '</div>' +
-                    '<div class="md-ch"><div class="md-ch-t">Reception · 7 days</div>' + sigChart(weekPts, {left: new Date(Date.now() - 6 * 864e5).toLocaleDateString([], {day: 'numeric', month: 'short'}), median: s.median, span: 'in 7 days'}) + '</div></div>';
-            }).join('');
+                    '<div class="md-ch"><div class="md-ch-t">Reception · 7 days</div>' + sigChart(weekPts, {left: new Date(Date.now() - 6 * 864e5).toLocaleDateString([], {day: 'numeric', month: 'short'}), median: s.median, span: 'in 7 days'}) + '</div>';
+            });
         }
-
         function load() {
             var p = DEMO ? Promise.resolve(demo()) : fetch('/api/mesh/day').then(function (r) { return r.json(); });
             p.then(function (d) {
