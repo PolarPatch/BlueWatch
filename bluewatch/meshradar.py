@@ -53,18 +53,18 @@ def cardinal(deg: float) -> str:
 
 def radar(here: Optional[tuple[float, float, str]], rows: list[dict], now: Optional[datetime] = None) -> dict:
     now = now or datetime.now()
-    placed, unplaced = [], 0
+    placed, others = [], []
     for n in rows:
-        if n.get("lat") is None or n.get("lon") is None:
-            unplaced += 1
-            continue
         e = {k: n.get(k) for k in ("network", "node", "name", "short_name", "role", "lat", "lon", "rssi", "snr",
-                                   "hops", "min_hops", "last_seen", "first_seen", "packets")}
+                                   "hops", "min_hops", "last_seen", "first_seen", "packets", "best_rssi", "public_key")}
         e["kind"] = meshnodes.kind(n.get("role"))
         try:
             e["age_s"] = max(0, int((now - datetime.fromisoformat(str(n["last_seen"]))).total_seconds()))
         except (KeyError, TypeError, ValueError):
             e["age_s"] = None
+        if n.get("lat") is None or n.get("lon") is None:
+            others.append(e)      # in the list, not on the radar
+            continue
         if here:
             d = distance_m(here[0], here[1], n["lat"], n["lon"])
             if d < 1:          # our own node, or one standing on it
@@ -74,5 +74,6 @@ def radar(here: Optional[tuple[float, float, str]], rows: list[dict], now: Optio
             e["cardinal"] = cardinal(e["bearing"])
         placed.append(e)
     placed.sort(key=lambda e: (e.get("distance_m") is None, e.get("distance_m") or 0))
+    others.sort(key=lambda e: e.get("age_s") if e.get("age_s") is not None else 10 ** 9)
     return {"here": {"lat": here[0], "lon": here[1], "source": here[2]} if here else None,
-            "nodes": placed[:300], "unplaced": unplaced}
+            "nodes": (placed + others)[:500], "unplaced": len(others)}

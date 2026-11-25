@@ -29,8 +29,9 @@ class RadarTests(unittest.TestCase):
                 {"network": "meshcore", "node": "me", "name": "Us", "role": "companion", "lat": 60.0, "lon": 10.0},
                 {"network": "meshtastic", "node": "!1", "name": "Nowhere", "role": "client"}]
         out = meshradar.radar((60.0, 10.0, "MeshCore node"), rows, datetime(2026, 11, 25, 1, 0))
-        self.assertEqual([n["node"] for n in out["nodes"]], ["a"])        # own node left out
+        self.assertEqual([n["node"] for n in out["nodes"]], ["a", "!1"])  # own node left out; no position: listed last
         a = out["nodes"][0]
+        self.assertNotIn("distance_m", out["nodes"][1])
         self.assertEqual((a["kind"], a["cardinal"], a["age_s"]), ("repeater", "E", 3600))
         self.assertAlmostEqual(a["distance_m"], 5560, delta=20)
         self.assertEqual(out["unplaced"], 1)

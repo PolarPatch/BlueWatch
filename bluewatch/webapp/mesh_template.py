@@ -202,21 +202,29 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-sel { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; overflow: hidden; }
     .mr-sel-h { font-size: 0.78rem; font-weight: 700; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mr-sel-h span { font-weight: 400; font-size: 0.62rem; color: var(--text-muted); margin-left: 0.3rem; }
-    .mr-kv { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 0.15rem 0.7rem; font-size: 0.68rem; }
+    .mr-kv { display: grid; grid-template-columns: auto 1fr auto 1fr auto 1fr; gap: 0.15rem 0.7rem; font-size: 0.68rem; }
     .mr-kv span { color: var(--text-muted); }
     .mr-kv b { font-weight: 400; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mr-kv a { color: var(--ui-accent, var(--accent-blue)); text-decoration: none; }
-    .mr-list { overflow-y: auto; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.3rem; }
-    .mr-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 4.2rem 4.4rem 3.6rem 5rem; gap: 0.5rem; align-items: baseline; width: 100%; background: none; border: 0; color: var(--text-primary); font: inherit; font-size: 0.68rem; text-align: left; padding: 0.22rem 0.35rem; cursor: pointer; }
+    .mr-list { overflow-y: auto; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0 0.3rem 0.3rem; }
+    /* Same look as the old Nodes heard table: a header, a line per node. */
+    .mr-row { display: grid; grid-template-columns: 0.9rem minmax(0, 1fr) 4rem 4.3rem 3.6rem 4.4rem 4.8rem; gap: 0.5rem; align-items: baseline; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--border-color); color: var(--text-primary); font: inherit; font-size: 0.74rem; text-align: left; padding: 0.42rem 0.5rem; cursor: pointer; }
     .mr-row:hover, .mr-row.on { background: var(--bg-hover); }
     .mr-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mr-row .dist, .mr-row .brg { font-family: var(--font-mono); text-align: right; }
-    .mr-row .hp, .mr-row .ag { color: var(--text-muted); font-size: 0.6rem; text-align: right; white-space: nowrap; }
+    .mr-row .hp, .mr-row .ag, .mr-row .sg { color: var(--text-secondary); font-size: 0.68rem; text-align: right; white-space: nowrap; }
+    .mr-row .nm { font-weight: 600; }
+    .mr-row .nm i { font-style: normal; color: var(--text-muted); font-size: 0.6rem; margin-left: 0.3rem; }
+    .mr-row.unplaced .dist { color: var(--text-muted); }
+    .mr-row.h { cursor: default; font-size: 0.55rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); position: sticky; top: 0; z-index: 1; background: var(--ui-card-2, var(--bg-tertiary)); padding-top: 0.55rem; }
+    .mr-row.h:hover { background: var(--ui-card-2, var(--bg-tertiary)); }
+    .mr-row.h span { text-align: right; }
+    .mr-row.h span:nth-child(2) { text-align: left; }
     .mr-pos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.65rem; color: var(--text-muted); }
     .mr-pos input { flex: 1; min-width: 12rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
     .mr-pos-msg { font-size: 0.62rem; }
     @media (max-width: 900px) { .mr-grid { grid-template-columns: 1fr; } .mr-radar { aspect-ratio: 1.25 / 1; } .mr-side { grid-template-rows: 15rem 8rem; } .mr-time { font-size: 1.8rem; } .mr-date { font-size: 0.7rem; } }
-    @media (max-width: 560px) { .mr-row { grid-template-columns: auto minmax(0, 1fr) 4rem 4.2rem; } .mr-row .hp, .mr-row .ag { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
+    @media (max-width: 560px) { .mr-row { grid-template-columns: 0.9rem minmax(0, 1fr) 3.8rem 4rem; } .mr-row .hp, .mr-row .ag, .mr-row .sg { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
     .md-sig-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
     .md-sig-col { min-width: 0; }
     .md-sig-h { display: flex; align-items: center; font-size: 1.35rem; font-weight: 700; letter-spacing: 0.02em; margin-bottom: 0.35rem; }
@@ -352,15 +360,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     </div>
     <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
 
-    <div class="nodes-head">
-        <div><b>Nodes heard</b> <span class="sub" id="nodes-sum"></span></div>
-        <div class="controls">
-            <button class="btn on" data-nodes="">All</button>
-            <button class="btn" data-nodes="meshtastic">Meshtastic</button>
-            <button class="btn" data-nodes="meshcore">MeshCore</button>
-        </div>
-    </div>
-    <div class="list nodes-list" id="nodes"><div class="empty">Loading&hellip;</div></div>
     <div id="list" hidden></div>
 
     <details class="card settings" id="settings">
@@ -595,7 +594,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         });
     });
     // Nodes heard (meshnodes.py)
-    var nodeNet = '';
     function ago(ts) {
         var s = Math.max(0, (Date.now() - new Date(ts)) / 1000);
         if (s < 60) return Math.round(s) + ' s';
@@ -603,60 +601,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         if (s < 86400) return Math.round(s / 3600) + ' h';
         return Math.round(s / 86400) + ' d';
     }
-    function nodeRow(n) {
-        var r = el('div', 'node');
-        var name = el('span', 'nm', n.name || n.short_name || (n.network === 'meshcore' ? 'unnamed' : n.node));
-        name.title = (n.name || '') + (n.short_name ? ' (' + n.short_name + ')' : '') + '\n' + (n.public_key || n.node);
-        if (n.name || n.short_name || n.network === 'meshcore') name.appendChild(el('span', 'id', n.network === 'meshcore' ? n.node.slice(0, 8) : n.node));
-        r.appendChild(name);
-        r.appendChild(el('span', 'net opt ' + (n.network === 'meshcore' ? 'meshcore' : 'meshtastic'), n.network === 'meshcore' ? 'MeshCore' : 'Meshtastic'));
-        r.appendChild(el('span', 'opt', n.role || ''));
-        var hops = n.min_hops === null || n.min_hops === undefined ? '' : (n.min_hops === 0 ? 'direct' : n.min_hops + (n.min_hops === 1 ? ' hop' : ' hops'));
-        var h = el('span', 'num opt' + (n.min_hops === 0 ? ' direct' : ''), hops);
-        h.title = 'fewest hops seen' + (n.hops !== null && n.hops !== undefined ? '; last ' + n.hops : '');
-        r.appendChild(h);
-        var sig = [];
-        if (n.rssi !== null && n.rssi !== undefined) sig.push(Math.round(n.rssi) + ' dBm');
-        if (n.snr !== null && n.snr !== undefined) sig.push('SNR ' + Number(n.snr).toFixed(1));
-        var sg = el('span', 'num opt', sig.join('  '));
-        if (n.best_rssi !== null && n.best_rssi !== undefined) sg.title = 'strongest ' + Math.round(n.best_rssi) + ' dBm';
-        r.appendChild(sg);
-        r.appendChild(el('span', 'num opt', String(n.packets || 0)));
-        var pos = el('span', 'pos opt');
-        if (n.lat !== null && n.lat !== undefined && n.lon !== null && n.lon !== undefined) {
-            var a = el('a', null, Number(n.lat).toFixed(4) + ', ' + Number(n.lon).toFixed(4));
-            a.href = 'https://www.openstreetmap.org/?mlat=' + encodeURIComponent(n.lat) + '&mlon=' + encodeURIComponent(n.lon) + '#map=14/' + encodeURIComponent(n.lat) + '/' + encodeURIComponent(n.lon);
-            a.target = '_blank'; a.rel = 'noopener noreferrer';
-            a.title = 'Position the node gives out about itself';
-            pos.appendChild(a);
-        }
-        r.appendChild(pos);
-        var w = el('span', 'when', n.last_seen ? ago(n.last_seen) : '');
-        if (n.last_seen) w.title = 'last heard ' + new Date(n.last_seen).toLocaleString() + (n.first_seen ? '\nfirst heard ' + new Date(n.first_seen).toLocaleString() : '');
-        r.appendChild(w);
-        return r;
-    }
-    function loadNodes() {
-        fetch('/api/mesh/nodes' + (nodeNet ? '?network=' + nodeNet : '')).then(function(r) { return r.json(); }).then(function(d) {
-            var box = document.getElementById('nodes'), rows = d.nodes || [];
-            box.textContent = '';
-            var day = rows.filter(function(n) { return Date.now() - new Date(n.last_seen) < 86400000; }).length;
-            var direct = rows.filter(function(n) { return n.min_hops === 0; }).length;
-            document.getElementById('nodes-sum').textContent = rows.length ? d.total + ' in all, ' + day + ' last 24 h, ' + direct + ' heard directly' : '';
-            if (!rows.length) { box.appendChild(el('div', 'empty', 'No nodes yet. They come from your own Meshtastic or MeshCore node, or a LoRa listener board (Node connection below).')); return; }
-            var h = el('div', 'node h');
-            ['Node', 'Network', 'Role', 'Hops', 'Signal', 'Packets', 'Position', 'Heard'].forEach(function(t, i) { h.appendChild(el('span', i ? 'opt' : '', t)); });
-            box.appendChild(h);
-            rows.forEach(function(n) { box.appendChild(nodeRow(n)); });
-        }).catch(function() {});
-    }
-    document.querySelectorAll('[data-nodes]').forEach(function(b) {
-        b.addEventListener('click', function() {
-            nodeNet = b.getAttribute('data-nodes');
-            document.querySelectorAll('[data-nodes]').forEach(function(x) { x.classList.toggle('on', x === b); });
-            loadNodes();
-        });
-    });
 
 
     // ---------- Mesh day ring: messages and nodes around the clock ----------
@@ -935,7 +879,10 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                     cardinal: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.floor((b + 22.5) / 45) % 8], min_hops: i % 4 === 0 ? 0 : i % 3, hops: i % 3,
                     rssi: -70 - Math.round(d / 900), snr: Math.round((9 - d / 5000) * 10) / 10, age_s: i < 4 ? 120 + i * 200 : Math.round(rnd() * 200000), lat: null, lon: null};
             }).sort(function (a, b) { return a.distance_m - b.distance_m; });
-            return {here: {lat: 0, lon: 0, source: 'MeshCore node'}, own_name: 'BlueWatch Demo', nodes: nodes, unplaced: 9, position_text: ''};
+            ['Bike-Tracker', 'Mountain Rpt', 'Kayak 4'].forEach(function (n, i) {
+                nodes.push({network: i ? 'meshtastic' : 'meshcore', node: 'nopos' + i, name: n, role: i === 1 ? 'router' : 'client', kind: i === 1 ? 'repeater' : 'companion',
+                    min_hops: i + 1, hops: i + 1, rssi: -105 - i * 3, snr: -2 - i, age_s: 900 + i * 4000, packets: 3 + i, first_seen: new Date(Date.now() - 3 * 864e5).toISOString()}); });
+            return {here: {lat: 0, lon: 0, source: 'MeshCore node'}, own_name: 'BlueWatch Demo', nodes: nodes, unplaced: 3, position_text: ''};
         }
 
         function load() {
@@ -1036,8 +983,12 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 // names: repeaters and the selected node always, others while they flare
                 var show = sel === p.k ? 1 : Math.max(p.n.kind === 'repeater' ? 0.45 * levelA(p.n.age_s) : 0, fl);
                 if (show > 0.02) {
-                    ctx.font = (sel === p.k || fl > 0.3 ? '600 13px ' : '11px ') + mono; ctx.textBaseline = 'middle'; ctx.textAlign = p.x >= 0 ? 'left' : 'right';
-                    ctx.fillStyle = rgba(txt, show); ctx.fillText(p.name, x + (p.x >= 0 ? 11 : -11), y + (p.stack || 0) * 15);
+                    ctx.font = (sel === p.k || fl > 0.3 ? '600 13px ' : '11px ') + mono; ctx.textBaseline = 'middle';
+                    // names go outward, unless that would run off the edge
+                    var tw = ctx.measureText(p.name).width, right = p.x >= 0;
+                    if (right && x + 11 + tw > W - 2) right = false; else if (!right && x - 11 - tw < 2) right = true;
+                    ctx.textAlign = right ? 'left' : 'right';
+                    ctx.fillStyle = rgba(txt, show); ctx.fillText(p.name, x + (right ? 11 : -11), y + (p.stack || 0) * 15);
                 }
             });
             // you: a core that pulses, with a ring
@@ -1104,15 +1055,21 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             card.querySelector('.mr-chips').innerHTML = '<label>Range</label><select class="mr-zoom" title="How far the outer ring reaches">' + [[0, 'auto range'], [2000, '2 km'], [5000, '5 km'], [20000, '20 km'], [50000, '50 km'], [150000, '150 km']].map(function (z) { return '<option value="' + z[0] + '"' + (zoom === z[0] ? ' selected' : '') + '>' + z[1] + '</option>'; }).join('') + '</select>';
             var s = (d.nodes || []).filter(function (n) { return key(n) === sel; })[0];
             card.querySelector('.mr-sel').innerHTML = s ? '<div class="mr-sel-h">' + dot(s.kind) + '' + esc(s.name || s.node) + ' <span>' + esc(s.role || '') + ' · ' + (s.network === 'meshcore' ? 'MeshCore' : 'Meshtastic') + '</span></div>' +
-                '<div class="mr-kv"><span>Distance</span><b>' + km(s.distance_m) + '</b><span>Bearing</span><b>' + Math.round(s.bearing) + '° ' + esc(s.cardinal) + '</b><span>Hops</span><b>' + (hops(s.min_hops) || '–') + '</b>' +
-                '<span>Signal</span><b>' + (s.rssi != null ? Math.round(s.rssi) + ' dBm' : '–') + (s.snr != null ? ' · SNR ' + Number(s.snr).toFixed(1) : '') + '</b><span>Heard</span><b>' + (age(s.age_s) || '–') + '</b>' +
+                '<div class="mr-kv"><span>Distance</span><b>' + km(s.distance_m) + '</b><span>Bearing</span><b>' + (s.bearing != null ? Math.round(s.bearing) + '° ' + esc(s.cardinal) : '–') + '</b><span>Hops</span><b>' + (hops(s.min_hops) || '–') + '</b>' +
+                '<span>Signal</span><b>' + (s.rssi != null ? Math.round(s.rssi) + ' dBm' : '–') + (s.snr != null ? ' · SNR ' + Number(s.snr).toFixed(1) : '') + (s.best_rssi != null ? ' · best ' + Math.round(s.best_rssi) : '') + '</b><span>Heard</span><b>' + (age(s.age_s) || '–') + '</b>' +
+                '<span>Packets</span><b>' + (s.packets || 0) + '</b><span>First</span><b>' + (s.first_seen ? esc(new Date(s.first_seen).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})) : '–') + '</b>' +
+                '<span>Node</span><b title="' + esc(s.public_key || s.node) + '">' + esc(s.network === 'meshcore' ? String(s.node).slice(0, 8) : s.node) + '</b>' +
                 (s.lat != null ? '<span>Map</span><b><a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=' + encodeURIComponent(s.lat) + '&mlon=' + encodeURIComponent(s.lon) + '#map=13/' + encodeURIComponent(s.lat) + '/' + encodeURIComponent(s.lon) + '">' + Number(s.lat).toFixed(4) + ', ' + Number(s.lon).toFixed(4) + '</a></b>' : '') + '</div>'
                 : '<div class="md-empty">Click a node on the radar or in the list.</div>';
-            card.querySelector('.mr-list').innerHTML = nodes.length ? nodes.map(function (n) {
-                return '<button type="button" class="mr-row' + (sel === key(n) ? ' on' : '') + '" data-k="' + esc(key(n)) + '">' + dot(n.kind) + '<span class="nm">' + esc(n.name || n.short_name || n.node) + '</span>' +
-                    '<span class="dist">' + km(n.distance_m) + '</span><span class="brg">' + esc(n.cardinal) + ' ' + Math.round(n.bearing) + '°</span><span class="hp">' + hops(n.min_hops) + '</span><span class="ag">' + age(n.age_s) + '</span></button>';
-            }).join('') : '<div class="md-empty">' + (d.here ? 'No node with a position yet.' : 'Set your position below, or give your own node one.') + '</div>';
-            card.querySelector('.mr-sum').textContent = (d.here ? 'Centre: ' + (d.own_name ? d.own_name + ', ' : '') + 'position from ' + d.here.source : 'No position for the centre yet') + ' · ' + nodes.length + ' on the radar' + (d.unplaced ? ' · ' + d.unplaced + ' without a position' : '');
+            // Every node heard, in one list: those on the radar by distance, then the rest.
+            var all = d.nodes || [];
+            card.querySelector('.mr-list').innerHTML = all.length ? '<div class="mr-row h"><span></span><span>Node</span><span>Distance</span><span>Direction</span><span>Hops</span><span>Signal</span><span>Heard</span></div>' + all.map(function (n) {
+                return '<button type="button" class="mr-row' + (sel === key(n) ? ' on' : '') + (n.distance_m == null ? ' unplaced' : '') + '" data-k="' + esc(key(n)) + '">' + dot(n.kind) +
+                    '<span class="nm"><span class="md-net" style="--nc:var(' + (n.network === 'meshcore' ? '--k4' : '--k2') + ')">' + (n.network === 'meshcore' ? 'MC' : 'MT') + '</span>' + esc(n.name || n.short_name || n.node) + ' <i>' + esc(n.role || '') + '</i></span>' +
+                    '<span class="dist">' + (n.distance_m != null ? km(n.distance_m) : '–') + '</span><span class="brg">' + (n.bearing != null ? esc(n.cardinal) + ' ' + Math.round(n.bearing) + '°' : '') + '</span>' +
+                    '<span class="hp">' + hops(n.min_hops) + '</span><span class="sg">' + (n.rssi != null ? Math.round(n.rssi) + ' dBm' : '') + '</span><span class="ag">' + age(n.age_s) + '</span></button>';
+            }).join('') : '<div class="md-empty">No nodes yet. They come from your own Meshtastic or MeshCore node, or a LoRa listener (Node connection below).</div>';
+            card.querySelector('.mr-sum').textContent = (d.here ? 'Centre: ' + (d.own_name ? d.own_name + ', ' : '') + 'position from ' + d.here.source : 'No position for the centre yet') + ' · ' + (d.nodes || []).length + ' nodes heard, ' + nodes.length + ' on the radar' + (d.unplaced ? ', ' + d.unplaced + ' without a position' : '');
             var inp = card.querySelector('.mr-pos input');
             if (inp && document.activeElement !== inp) inp.value = d.position_text || '';
         }
@@ -1141,9 +1098,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     })();
 
     load(false);
-    loadNodes();
     setInterval(function() { if (!document.hidden && !oldestLoadedMore()) load(false); }, 10000);
-    setInterval(function() { if (!document.hidden) loadNodes(); }, 15000);
     function oldestLoadedMore() { return document.getElementById('list-meshtastic').children.length + document.getElementById('list-meshcore').children.length > 200; }
 </script>
 </body>
