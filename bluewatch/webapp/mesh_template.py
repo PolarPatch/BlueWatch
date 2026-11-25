@@ -194,10 +194,10 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-nopos span { font-size: 0.75rem; color: var(--text-secondary); max-width: 34rem; }
     .mr-radar.off .mr-clock, .mr-radar.off .mr-count { display: none; }
     .mr-count { position: absolute; bottom: 1rem; left: 1.3rem; font-size: 0.95rem; color: var(--text-primary); pointer-events: none; }
-    .mr-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 7.4rem minmax(0, 1fr); gap: 0.5rem; min-width: 0; min-height: 0; }
-    .mr-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+    .mr-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 7.4rem; gap: 0.5rem; min-width: 0; min-height: 0; }
+    .mr-chips { display: flex; gap: 0.4rem; align-items: center; margin-left: auto; }
     .mr-chips .btn.on { border-color: var(--ui-accent, var(--accent-blue)); color: var(--text-primary); }
-    .mr-zoom { margin-left: auto; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; font-size: 0.7rem; padding: 0.25rem 0.4rem; }
+    .mr-zoom { background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; font-size: 0.7rem; padding: 0.25rem 0.4rem; }
     .mr-dot { display: inline-block; width: 10px; height: 10px; margin-right: 0.4rem; vertical-align: -1px; }
     .mr-sel { position: relative; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.55rem 0.65rem; overflow: hidden; }
     .mr-sel-h { font-size: 0.78rem; font-weight: 700; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -215,7 +215,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-pos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.65rem; color: var(--text-muted); }
     .mr-pos input { flex: 1; min-width: 12rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
     .mr-pos-msg { font-size: 0.62rem; }
-    @media (max-width: 900px) { .mr-grid { grid-template-columns: 1fr; } .mr-radar { aspect-ratio: 1.25 / 1; } .mr-side { grid-template-rows: auto 8rem 15rem; } .mr-time { font-size: 1.8rem; } .mr-date { font-size: 0.7rem; } }
+    @media (max-width: 900px) { .mr-grid { grid-template-columns: 1fr; } .mr-radar { aspect-ratio: 1.25 / 1; } .mr-side { grid-template-rows: 15rem 8rem; } .mr-time { font-size: 1.8rem; } .mr-date { font-size: 0.7rem; } }
     @media (max-width: 560px) { .mr-row { grid-template-columns: auto minmax(0, 1fr) 4rem 4.2rem; } .mr-row .hp, .mr-row .ag { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
     .md-sig-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
     .md-sig-col { min-width: 0; }
@@ -281,12 +281,11 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="mr-clock"><div class="mr-time"></div><div class="mr-date"></div></div><div class="mr-count"></div>
                 <div class="mr-nopos" hidden><b>The radar needs to know where you are</b><span>Write your position in the field under the radar (latitude, longitude), or give your own MeshCore or Meshtastic node a position. Then the nodes around you show up here, by distance and direction.</span></div></div>
             <div class="mr-side">
-                <div class="mr-chips"></div>
-                <div class="mr-sel"></div>
                 <div class="mr-list"></div>
+                <div class="mr-sel"></div>
             </div>
         </div>
-        <form class="mr-pos"><label>Your position</label><input placeholder="latitude, longitude (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-pos-msg"></span></form>
+        <form class="mr-pos"><label>Your position</label><input placeholder="latitude, longitude (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-pos-msg"></span><span class="mr-chips"></span></form>
         <div class="md-legend">
             <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="var(--k5)"/></svg>companion</span>
             <span><svg viewBox="0 0 12 12"><rect x="3" y="3" width="6" height="6" transform="rotate(45 6 6)" fill="none" stroke="var(--k3)" stroke-width="1.4"/></svg>repeater</span>
@@ -1101,9 +1100,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             // side: chips, selected node, list by distance
             var counts = {companion: 0, repeater: 0, other: 0};
             (d.nodes || []).forEach(function (n) { if (n.distance_m != null) counts[n.kind]++; });
-            card.querySelector('.mr-chips').innerHTML = '<button type="button" class="btn' + (!filter ? ' on' : '') + '" data-f="">All ' + (counts.companion + counts.repeater + counts.other) + '</button>' +
-                Object.keys(KIND).map(function (k) { return '<button type="button" class="btn' + (filter === k ? ' on' : '') + '" data-f="' + k + '">' + dot(k) + '' + KIND[k][0] + ' ' + counts[k] + '</button>'; }).join('') +
-                '<select class="mr-zoom" title="Range">' + [[0, 'auto range'], [2000, '2 km'], [5000, '5 km'], [20000, '20 km'], [50000, '50 km'], [150000, '150 km']].map(function (z) { return '<option value="' + z[0] + '"' + (zoom === z[0] ? ' selected' : '') + '>' + z[1] + '</option>'; }).join('') + '</select>';
+            // One list for every kind (no filter buttons); only the range is a choice.
+            card.querySelector('.mr-chips').innerHTML = '<label>Range</label><select class="mr-zoom" title="How far the outer ring reaches">' + [[0, 'auto range'], [2000, '2 km'], [5000, '5 km'], [20000, '20 km'], [50000, '50 km'], [150000, '150 km']].map(function (z) { return '<option value="' + z[0] + '"' + (zoom === z[0] ? ' selected' : '') + '>' + z[1] + '</option>'; }).join('') + '</select>';
             var s = (d.nodes || []).filter(function (n) { return key(n) === sel; })[0];
             card.querySelector('.mr-sel').innerHTML = s ? '<div class="mr-sel-h">' + dot(s.kind) + '' + esc(s.name || s.node) + ' <span>' + esc(s.role || '') + ' · ' + (s.network === 'meshcore' ? 'MeshCore' : 'Meshtastic') + '</span></div>' +
                 '<div class="mr-kv"><span>Distance</span><b>' + km(s.distance_m) + '</b><span>Bearing</span><b>' + Math.round(s.bearing) + '° ' + esc(s.cardinal) + '</b><span>Hops</span><b>' + (hops(s.min_hops) || '–') + '</b>' +
