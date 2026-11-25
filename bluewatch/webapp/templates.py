@@ -3243,7 +3243,7 @@ HTML_TEMPLATE = """
                     for (const svc of data.services) {
                         lines.push('  ' + svc.uuid + (svc.description ? ' (' + svc.description + ')' : ''));
                         for (const c of svc.characteristics) {
-                            lines.push('    ' + c.uuid + ' [' + c.properties.join(', ') + ']' + (c.value ? ' = ' + c.value : ''));
+                            lines.push('    ' + c.uuid + (c.name ? ' (' + c.name + ')' : '') + ' [' + c.properties.join(', ') + ']' + (c.value ? ' = ' + c.value : ''));
                         }
                     }
                     result.textContent = lines.join('\\n');
@@ -9993,7 +9993,7 @@ LIVE_TEMPLATE = """
                     for (const svc of data.services) {
                         lines.push('  ' + svc.uuid + (svc.description ? ' (' + svc.description + ')' : ''));
                         for (const c of svc.characteristics) {
-                            lines.push('    ' + c.uuid + ' [' + c.properties.join(', ') + ']' + (c.value ? ' = ' + c.value : ''));
+                            lines.push('    ' + c.uuid + (c.name ? ' (' + c.name + ')' : '') + ' [' + c.properties.join(', ') + ']' + (c.value ? ' = ' + c.value : ''));
                         }
                     }
                     result.textContent = lines.join('\\n');

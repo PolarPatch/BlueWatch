@@ -57,7 +57,10 @@ _TWO_WAY_RADIO_RE = re.compile(
     r'PTT-Z|PTT-AZ|PTT-Z01|'
     # Fieldwatch catalog 113: Icom IC-705 / ID-5200 / UT-137, the exact
     # Wireless-CPS name a handheld uses, TIDRADIO TD-H9, AINA PTT button.
-    r'ICOM BT\(IC-705\)|ICOM BT\(ID-5200\)|ICOM BT-003|walkie-talkie|TD-H9.*|ASB[0-9A-Za-z]{6})$')
+    r'ICOM BT\(IC-705\)|ICOM BT\(ID-5200\)|ICOM BT-003|walkie-talkie|TD-H9.*|ASB[0-9A-Za-z]{6}|'
+    # Motorola Solutions WM500 wireless mic, name ends in the last 4 of its
+    # address (Motorola manual MN006039A01, via the Scrying Glass SD card)
+    r'WM500_[0-9A-F]{4})$')
 # BLE KISS TNC (packet-radio modem for APRS/Winlink apps) and Coda-style
 # PTT buttons (Blu-PTT), by service UUID (Fieldwatch catalog 113).
 TWO_WAY_RADIO_SERVICE_UUIDS = ("00000001ba2a46c9ae4901b0961f68bb", "2320ae588394465295f70a872ac0958f")
@@ -1125,8 +1128,21 @@ _DRONE_UA_TYPE_LABELS = {
 # Fieldwatch Catalog 92 (v1.1.20, MIT licensed).
 _DRONE_ID_TYPE_SERIAL = 1
 _DRONE_SERIAL_MAKERS = (
-    ("1748C", "Autel"),
-    ("1668B", "Skydio"),
+    ("1748C", "Autel EVO II / Lite, Dragonfish"),
+    ("1748F", "Autel EVO Max"),
+    ("1668B", "Skydio 2+ / X2E"),
+    # HaleHound SD pack drone_rid.db (2026-11-11), the same 13 makers as on
+    # the Scrying Glass SD card.
+    ("1581F", "DJI Mavic / Air / Mini / M30 / Agras"),
+    ("1587A", "AgEagle eBee X"),
+    ("1588E", "Parrot ANAFI Ai / USA"),
+    ("1644F", "Microdrones md4"),
+    ("1701A", "Percepto AirMax"),
+    ("1701D", "Percepto AirMax"),
+    ("17444", "Wingtra WingtraOne"),
+    ("17915", "Inspired Flight IF1200A"),
+    ("18136", "Harris Aerial Carrier H6 / H8E"),
+    ("1863F", "XAG P100"),
 )
 
 _DRONE_STATUS_LABELS = {
@@ -1587,6 +1603,9 @@ def identify_apple_unknown_label(manufacturer_data: Optional[dict]) -> Optional[
 # (MIT) and blesploit/device-library (MIT, ELM327 OBD-II, Mijia sensors,
 # 70mai). Case-sensitive, as the products send them.
 _CATALOG_NAME_RULES = [
+    # Feniex C-4200 lightbar controller in emergency vehicles (Feniex manual
+    # on manualslib, via the Scrying Glass SD card)
+    (re.compile(r'^Feniex 4200$'), TYPE_VEHICLE),
     (re.compile(r'^(70mai|BlackVue)'), TYPE_VEHICLE),               # dashcams, 70mai tyre monitor
     (re.compile(r'^(OBDII|OBD BLE|OBD2)$'), TYPE_VEHICLE),           # ELM327 OBD-II dongles
     (re.compile(r'^(Galaxy Buds|Buds FE|soundcore)'), TYPE_HEADPHONES),
@@ -1668,7 +1687,7 @@ def classify_by_vendor_company_id(manufacturer_data: Optional[dict]) -> Optional
 # Patterns are matched case-insensitively
 # Bump this when the classification rules change: on the next start every
 # stored automatic type is recomputed in the background (manual types are kept).
-CLASSIFIER_VERSION = 14
+CLASSIFIER_VERSION = 15
 
 VENDOR_PATTERNS = [
     # Surveillance and security cameras, matched by the registered vendor name.
@@ -1719,6 +1738,11 @@ VENDOR_PATTERNS = [
     ("alps alpine", TYPE_VEHICLE),
     ("visteon", TYPE_VEHICLE),
     ("kenwood", TYPE_RADIO),
+    ("motorola solutions", TYPE_RADIO),   # before "motorola" (phones) below
+    ("hytera", TYPE_RADIO),
+    ("tait electronics", TYPE_RADIO),
+    ("codan limited", TYPE_RADIO),
+    ("luxottica", TYPE_GLASSES),
     ("icom inc", TYPE_RADIO),
     ("sepura", TYPE_RADIO),
     ("parrot sa", TYPE_DRONE),
@@ -2247,7 +2271,7 @@ _WIFI_TAG_TYPES = {
     "radio-ssid": TYPE_RADIO,
     "hidden-cam-ssid": TYPE_CAMERA, "drone-ssid": TYPE_DRONE, "optic-ssid": TYPE_CAMERA, "rc-ssid": TYPE_DRONE,
     "dashcam-ssid": TYPE_VEHICLE, "dashcam-oui": TYPE_VEHICLE, "fleetcam-oui": TYPE_VEHICLE,
-    "fleet-router-oui": TYPE_VEHICLE, "car-ssid": TYPE_VEHICLE, "eld-ssid": TYPE_VEHICLE,
+    "fleet-router-oui": TYPE_VEHICLE, "fleet-router-ssid": TYPE_VEHICLE, "radio-oui": TYPE_RADIO, "car-ssid": TYPE_VEHICLE, "eld-ssid": TYPE_VEHICLE,
     "speaker-ssid": TYPE_SPEAKER, "speaker-oui": TYPE_SPEAKER,
     "smart-setup-ssid": TYPE_SMART_HOME, "router-ssid": TYPE_NETWORK, "porkchop": TYPE_ATTACK,
 }

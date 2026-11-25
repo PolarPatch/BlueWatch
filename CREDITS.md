@@ -601,3 +601,25 @@ copied.
   directly, records, busiest relays, signal against distance, the week grid,
   new nodes per day and position trails of moving nodes) is our own ideas
   and code, built on the same passive data.
+
+### SD-card reference data: Scrying Glass CYD and HaleHound (review 2026-11-25)
+
+Only the recognition data was read; the cards' attack payloads, wordlists,
+default passwords and CVE lists were left alone. Facts only, each checked
+against the IEEE registrant name before use:
+
+- GATT service and characteristic names (`data/gatt_names.csv`, shown in
+  the Scan Unit): [NordicSemiconductor/bluetooth-numbers-database](https://github.com/NordicSemiconductor/bluetooth-numbers-database)
+  (MIT), as packed on the Scrying Glass CYD SD card.
+- Drone makers' MAC blocks and the 13 ANSI/CTA-2063-A Remote ID serial
+  prefixes: HaleHound SD data pack (2026-11-11) `drone_oui.db` and
+  `drone_rid.db`. Blocks in shared IEEE Registration Authority space were
+  dropped (they would match unrelated makers).
+- Ring, Verkada, Genetec, Ubicquia, Utility Inc, Peplink, Sierra AirLink,
+  Luxottica and two-way radio makers' (Motorola Solutions, Tait, Icom,
+  Codan, Hytera) MAC blocks, the Peplink default network name, the
+  Motorola WM500 and Feniex C-4200 names: the Scrying Glass SD card's
+  `oui_le.csv`, `ssid_le.csv` and `ble_le.csv`, whose sources are the IEEE
+  registry, OUI-Spy, FlipDeFlock and vendor manuals. Rows it marks as
+  guesses ("inferred") were not taken, nor three "Meta" blocks that IEEE
+  lists under Apple and HPE.

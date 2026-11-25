@@ -10,6 +10,8 @@ triggered one device at a time from the UI.
 """
 
 import asyncio
+
+from . import gattnames
 import logging
 import re
 from typing import Optional
@@ -129,6 +131,8 @@ async def poll_ble_device(mac: str, adapter: Optional[str] = None, timeout: floa
                         chars = []
                         for char in service.characteristics:
                             entry = {"uuid": char.uuid, "properties": list(char.properties)}
+                            if gattnames.name(char.uuid):
+                                entry["name"] = gattnames.name(char.uuid)
                             if "read" in char.properties:
                                 readable_name = DEVICE_INFO_CHARACTERISTICS.get(char.uuid.lower())
                                 try:
@@ -144,7 +148,7 @@ async def poll_ble_device(mac: str, adapter: Optional[str] = None, timeout: floa
                             chars.append(entry)
                         services.append({
                             "uuid": service.uuid,
-                            "description": service.description,
+                            "description": gattnames.name(service.uuid) or service.description,
                             "characteristics": chars,
                         })
                     return {"ok": True, "services": services, "device_info": device_info}

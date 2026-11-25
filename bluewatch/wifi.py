@@ -123,6 +123,8 @@ SSID_PATTERNS = (
     (re.compile(r'^GMC.{4}$'), "car-ssid", "GM hotspot"),
     (re.compile(r'^SmartLife[-_].{4}$'), "smart-setup-ssid", "Tuya / Smart Life device in setup"),
     (re.compile(r'_TOAST$'), "router-ssid", "Toast point-of-sale network"),
+    # Peplink's factory network name (Peplink forum, via the Scrying Glass SD card)
+    (re.compile(r'^PEPWAVE_[0-9A-F]{4}$'), "fleet-router-ssid", "Peplink router (vehicles, buses, sites)"),
     # Pulsar thermal / night-vision optics (Stream Vision app), Fieldwatch catalog 114
     (re.compile(r'^((Accolade 2 LRF|Axion2?|Digex|Forward F|Helion2?|Krypton2?|Merger|Talion|Telos|Thermion2?|ThermionDuo)_.{4}|(Oryx|Symbion)_.+)$'),
      "optic-ssid", "Pulsar thermal optic"),
@@ -183,6 +185,32 @@ OUI_TAGS = {
     "8C:58:23": ("drone-oui", "DJI"), "0C:9A:E6": ("drone-oui", "DJI"), "88:29:85": ("drone-oui", "DJI"),
     "4C:43:F6": ("drone-oui", "DJI"),
     "90:03:B7": ("drone-oui", "Parrot"), "90:3A:E6": ("drone-oui", "Parrot"), "A0:14:3D": ("drone-oui", "Parrot"),
+    # HaleHound SD pack drone_oui.db (2026-11-11) and the Scrying Glass CYD
+    # SD card: drone makers' own MA-L blocks, each checked against the IEEE
+    # registrant name. Blocks that belong to the IEEE Registration Authority
+    # (shared MA-M/MA-S space: Autel, Yuneec, FIMI, ...) and makers with
+    # many other products (Baidu, Yamaha, defence groups) are left out.
+    "34:91:F0": ("drone-oui", "DJI"), "9C:5A:8A": ("drone-oui", "DJI"), "C8:A1:62": ("drone-oui", "DJI"),
+    "EC:72:F7": ("drone-oui", "DJI"), "00:12:1C": ("drone-oui", "Parrot"), "00:26:7E": ("drone-oui", "Parrot"),
+    "00:1A:F9": ("drone-oui", "AeroVironment"), "14:DD:48": ("drone-oui", "Shield AI"),
+    "3C:67:16": ("drone-oui", "Lily Robotics"), "5C:D5:B5": ("drone-oui", "SIYI (drone video link)"),
+    "74:B8:0F": ("drone-oui", "Zipline"), "84:83:19": ("drone-oui", "Zero Zero Robotics"),
+    "A4:51:29": ("drone-oui", "XAG"), "B0:30:C8": ("drone-oui", "Teal Drones"), "EC:71:5E": ("drone-oui", "Freefly"),
+    # Scrying Glass CYD SD card, oui_le.csv (sources there: IEEE, OUI-Spy,
+    # FlipDeFlock), checked against the IEEE registrant names.
+    **{o: ("camera-oui", "Ring") for o in (
+        "18:7F:88", "24:2B:D6", "34:3E:A4", "54:E0:19", "5C:47:5E", "64:9A:63", "90:48:6C", "9C:76:13",
+        "AC:9F:C3", "C4:DB:AD", "CC:3B:FB")},
+    "E0:A7:00": ("camera-oui", "Verkada"), "00:BF:15": ("camera-oui", "Genetec"), "0C:BF:15": ("camera-oui", "Genetec"),
+    "94:7B:BE": ("camera-oui", "Ubicquia streetlight node"),
+    "00:09:BC": ("bodycam-oui", "Utility Inc"), "00:16:ED": ("bodycam-oui", "Utility Inc"),
+    **{o: ("fleet-router-oui", "Peplink vehicle router") for o in ("00:11:6E", "10:56:CA", "6C:A3:D3", "D4:13:F8")},
+    "00:14:3E": ("fleet-router-oui", "Sierra AirLink router"),
+    "80:AA:1C": ("glasses-oui", "Luxottica (Ray-Ban/Oakley Meta)"), "38:47:12": ("glasses-oui", "Luxottica (Ray-Ban/Oakley Meta)"),
+    **{o: ("radio-oui", "Motorola Solutions") for o in (
+        "00:04:7D", "00:18:85", "00:1F:92", "4C:CC:34", "10:74:6F", "B8:E2:8C", "9C:86:2B")},
+    "00:0D:CA": ("radio-oui", "Tait"), "00:90:C7": ("radio-oui", "Icom"), "00:12:E0": ("radio-oui", "Codan"),
+    "9C:06:6E": ("radio-oui", "Hytera"), "64:69:BC": ("radio-oui", "Hytera"),
 }
 # Hak5 habits: locally administered, so anybody can use them. Only shown
 # next to a Pineapple SSID, never a match alone.
