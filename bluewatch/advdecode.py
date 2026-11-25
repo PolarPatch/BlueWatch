@@ -1,5 +1,6 @@
 """Decoders for open advertisement formats that describe a device's live
-state: smart-home sensors (BTHome, Matter, HomeKit), Amazon Sidewalk,
+state: smart-home sensors (BTHome, Matter, HomeKit; makers' own sensor
+formats are in sensordecode.py), Amazon Sidewalk,
 finder networks (Google Find Hub, Apple Find My, Samsung SmartTag),
 Exposure Notification and Microsoft's Nearby Sharing beacon.
 
@@ -443,8 +444,10 @@ def decode_microsoft(payload: Optional[bytes]) -> Optional[dict]:
 # --- everything ---------------------------------------------------------------
 
 def decode_adv_state(manufacturer_data: Optional[dict], service_data: Optional[dict],
-                     service_uuids: Optional[list] = None) -> Optional[list[dict]]:
-    """All blocks this advertisement carries, or None."""
+                     service_uuids: Optional[list] = None, name: Optional[str] = None) -> Optional[list[dict]]:
+    """All blocks this advertisement carries, or None. The name helps the
+    sensors that only tell themselves apart by it (sensordecode.py)."""
+    from . import sensordecode
     blocks: list[dict] = []
     mfg = manufacturer_data or {}
 
@@ -461,6 +464,8 @@ def decode_adv_state(manufacturer_data: Optional[dict], service_data: Optional[d
                 add(decode_homekit(value))
             elif t == 0x12:
                 add(decode_findmy(value))
+            elif t == 0x02:
+                add(sensordecode.decode_tilt(value))
     feaa = service_bytes(service_data, 0xFEAA)
     if is_find_hub(feaa):
         add(decode_find_hub(feaa))
@@ -471,6 +476,10 @@ def decode_adv_state(manufacturer_data: Optional[dict], service_data: Optional[d
     add(decode_exposure(service_bytes(service_data, 0xFD6F)))
     if COMPANY_ID_MICROSOFT in mfg:
         add(decode_microsoft(bytes(mfg[COMPANY_ID_MICROSOFT])))
+    try:
+        blocks.extend(sensordecode.decode_sensors(mfg, lambda u: service_bytes(service_data, u), name))
+    except (struct.error, ValueError, IndexError, TypeError, OverflowError):
+        pass   # a malformed advert is just not decoded
     return blocks or None
 
 

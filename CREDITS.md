@@ -633,3 +633,15 @@ one compare fairly (per ear and per listener for "nearest ear"), an alarm
 when several bands are loud at the same time (broadband jamming), and a
 noise floor that is slow to rise (buckets over the alert line stay out of
 "normal" until they fill most of a day).
+
+### BLE sensor readings (`sensordecode.py`, 2026-11-25)
+
+The list of sensors to support comes from the Theengs decoder's model list
+(as packed on the Scrying Glass CYD SD card). Theengs' own decoders are
+GPL-3.0 and were not used. Each layout is written from the maker's or the
+firmware's own published format: Ruuvi data formats 3 and 5
+(docs.ruuvi.com), the ATC1441 and pvvx custom thermometer firmware, the
+open Xiaomi MiBeacon object list, Qingping's FDCD service data,
+OpenWonderLabs/SwitchBotAPI-BLE, and the public Govee, Inkbird IBS-TH,
+ThermoPro TP35x, Aranet4, Oral-B and Tilt advertisement layouts.
+Encrypted payloads are left alone.

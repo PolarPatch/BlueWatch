@@ -1783,7 +1783,7 @@ async def upsert_device(
     # SmartTag, Sidewalk, Microsoft Nearby Sharing, ...): same live,
     # overwritten-every-sighting treatment. A computer name from Nearby
     # Sharing or a HomeKit category also fills an empty friendly_name.
-    adv_state = (advdecode.decode_adv_state(manufacturer_data, service_data, service_uuids)
+    adv_state = (advdecode.decode_adv_state(manufacturer_data, service_data, service_uuids, friendly_name)
                  if (manufacturer_data or service_data) else None)
     adv_state_json = json.dumps(adv_state) if adv_state else None
     if not friendly_name:

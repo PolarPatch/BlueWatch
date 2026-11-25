@@ -1603,6 +1603,8 @@ def identify_apple_unknown_label(manufacturer_data: Optional[dict]) -> Optional[
 # (MIT) and blesploit/device-library (MIT, ELM327 OBD-II, Mijia sensors,
 # 70mai). Case-sensitive, as the products send them.
 _CATALOG_NAME_RULES = [
+    # BLE thermometers that name themselves this way (sensordecode.py)
+    (re.compile(r'^(sps|tps|TP3[5-9]\d.*|GVH5\d{3}.*|Govee_H5\d{3}.*|Aranet4.*|ATC_[0-9A-F]{6}|Ruuvi [0-9A-F]{4})$'), TYPE_SMART_HOME),
     # Feniex C-4200 lightbar controller in emergency vehicles (Feniex manual
     # on manualslib, via the Scrying Glass SD card)
     (re.compile(r'^Feniex 4200$'), TYPE_VEHICLE),
@@ -1662,6 +1664,12 @@ VENDOR_COMPANY_ID_MAP = {
     0x086F: TYPE_VEHICLE,     # Trackunit equipment tracker
     0x02E1: TYPE_VEHICLE,     # Victron Energy (van and boat power)
     0x0DE8: TYPE_CAMERA,      # Vivint
+    # BLE sensors with their own advertisement formats (sensordecode.py),
+    # checked against the SIG company list
+    0x0499: TYPE_SMART_HOME,  # Ruuvi Innovations (RuuviTag)
+    0x0702: TYPE_SMART_HOME,  # SAF Tehnika (Aranet air quality)
+    0x0969: TYPE_SMART_HOME,  # Woan Technology (SwitchBot)
+    0xEC88: TYPE_SMART_HOME,  # Govee thermometers' own marker (not a SIG id)
     COMPANY_ID_GARMIN: TYPE_WATCH,
     COMPANY_ID_XIAOMI: TYPE_PHONE,
     COMPANY_ID_SONOS: TYPE_SPEAKER,
@@ -1687,7 +1695,7 @@ def classify_by_vendor_company_id(manufacturer_data: Optional[dict]) -> Optional
 # Patterns are matched case-insensitively
 # Bump this when the classification rules change: on the next start every
 # stored automatic type is recomputed in the background (manual types are kept).
-CLASSIFIER_VERSION = 15
+CLASSIFIER_VERSION = 16
 
 VENDOR_PATTERNS = [
     # Surveillance and security cameras, matched by the registered vendor name.
@@ -1999,6 +2007,8 @@ SERVICE_UUID_PATTERNS = [
     ("0000fff6", TYPE_SMART_HOME),  # Matter (usually in setup)
     ("0000fe03", TYPE_SMART_HOME),  # Amazon (Sidewalk / Echo)
     ("0000fe95", TYPE_SMART_HOME),  # Xiaomi Mi Home family (sensors, locks, lights, bands)
+    ("0000fdcd", TYPE_SMART_HOME),  # Qingping sensors
+    ("0000fd3d", TYPE_SMART_HOME),  # SwitchBot
     ("f47b5e2d4a9e4c5a9b3f8e1d2c3a4b5c", TYPE_PHONE),  # Bitchat BLE mesh chat
     ("0000feab", TYPE_SMART_HOME),  # Nokia beacons
 
