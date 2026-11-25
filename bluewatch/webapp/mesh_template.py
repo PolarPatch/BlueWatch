@@ -243,6 +243,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .md-tile span { font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .md-ch { margin-bottom: 0.6rem; }
     .md-ch-t { font-size: 0.6rem; color: var(--text-secondary); margin-bottom: 0.25rem; }
+    .md-span { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; border-bottom: 1px dotted var(--text-muted); }
+    .md-span:hover, .md-span:focus-visible { color: var(--text-primary); border-bottom-color: var(--text-primary); }
     .md-ch svg { display: block; width: 100%; height: 100px; background: var(--ui-card-2, var(--bg-tertiary)); }
     .md-leg { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.2rem 0.8rem; font-size: 0.52rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 0.25rem; }
     .md-leg i { display: inline-block; width: 7px; height: 7px; margin-right: 0.3rem; }
@@ -692,6 +694,17 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 '<text x="4" y="' + (H - 20) + '" font-size="9" fill="' + muted + '" font-family="ui-monospace,monospace">' + lo + '</text>' + out + '</svg>' +
                 '<div class="md-ticks"><span>' + opts.left + '</span><span>now</span></div>';
         }
+        var sigSpan = 12;
+        try { if (localStorage.getItem('bw-mesh-sigspan') === '6') sigSpan = 6; } catch (e) {}
+        (function () {
+            var b = document.getElementById('md-sig');
+            if (b) b.addEventListener('click', function (e) {
+                if (!e.target.closest('.md-span')) return;
+                sigSpan = sigSpan === 12 ? 6 : 12;
+                try { localStorage.setItem('bw-mesh-sigspan', String(sigSpan)); } catch (e2) {}
+                renderSignal();
+            });
+        })();
         function renderSignal() {
             var box = document.getElementById('md-sig');
             if (!box || !data || !data.signal) return;
@@ -701,17 +714,17 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 for (var i = 0; i < week.length; i += 2) { var a = week[i], b = week[i + 1] || {}, rs = [a.rssi, b.rssi].filter(function (v) { return v != null; });
                     weekPts.push({rssi: rs.length ? rs.reduce(function (p, q) { return p + q; }, 0) / rs.length : null, packets: (a.packets || 0) + (b.packets || 0)}); }
                 var col = box.querySelector('.md-sig-col[data-sig="' + net + '"]');
-                // The last 12 hours (48 slots of 15 min) and the last 7 days.
-                var half = (s.day || []).slice(-48), rs = [], lows = [], highs = [], snrs = [], pk = 0, nowV = null;
+                // The last 6 or 12 hours (15-minute slots) and the last 7 days.
+                var half = (s.day || []).slice(-sigSpan * 4), rs = [], lows = [], highs = [], snrs = [], pk = 0, nowV = null;
                 half.forEach(function (d2) { pk += d2.packets || 0; if (d2.rssi != null) { rs.push(d2.rssi); nowV = d2.rssi; }
                     if (d2.lo != null) lows.push(d2.lo); if (d2.hi != null) highs.push(d2.hi); if (d2.snr != null) snrs.push(d2.snr); });
                 rs.sort(function (a, b) { return a - b; });
                 var med = rs.length ? rs[rs.length >> 1] : null;
-                col.querySelector('.md-pk').textContent = pk + ' packets heard last 12 h';
+                col.querySelector('.md-pk').textContent = pk + ' packets heard last ' + sigSpan + ' h';
                 col.querySelector('.md-sig-body').innerHTML =
                     '<div class="md-tiles">' + tile(nowV, 'now', '--k1') + tile(lows.length ? Math.min.apply(null, lows) : null, 'weakest', '--k5') +
                     tile(highs.length ? Math.max.apply(null, highs) : null, 'strongest', '--k3') + tile(snrs.length ? snrs.reduce(function (a, b) { return a + b; }, 0) / snrs.length : null, 'SNR avg', '--k4', true) + '</div>' +
-                    '<div class="md-ch"><div class="md-ch-t">Reception · 12 h</div>' + sigChart(half, {left: '12 h ago', median: med, span: 'in the last 12 h'}) + '</div>' +
+                    '<div class="md-ch"><div class="md-ch-t"><button type="button" class="md-span" title="Switch between 6 and 12 hours">Reception · ' + sigSpan + ' h</button></div>' + sigChart(half, {left: sigSpan + ' h ago', median: med, span: 'in the last ' + sigSpan + ' h'}) + '</div>' +
                     '<div class="md-ch"><div class="md-ch-t">Reception · 7 days</div>' + sigChart(weekPts, {left: new Date(Date.now() - 6 * 864e5).toLocaleDateString([], {day: 'numeric', month: 'short'}), median: s.median, span: 'in 7 days'}) + '</div>';
             });
         }
