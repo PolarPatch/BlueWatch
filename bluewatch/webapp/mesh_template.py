@@ -193,6 +193,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-nopos b { font-size: 1rem; color: var(--text-primary); }
     .mr-nopos span { font-size: 0.75rem; color: var(--text-secondary); max-width: 34rem; }
     .mr-radar.off .mr-clock, .mr-radar.off .mr-count { display: none; }
+    .mr-chips label { font-size: 0.62rem; color: var(--text-muted); }
     .mr-count { position: absolute; bottom: 1rem; left: 1.3rem; font-size: 0.95rem; color: var(--text-primary); pointer-events: none; }
     .mr-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 7.4rem; gap: 0.5rem; min-width: 0; min-height: 0; }
     .mr-chips { display: flex; gap: 0.4rem; align-items: center; margin-left: auto; }
@@ -221,8 +222,10 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-row.h span { text-align: right; }
     .mr-row.h span:nth-child(2) { text-align: left; }
     #mr-card .md-head { flex-wrap: nowrap; align-items: center; }
-    .mr-pos { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.65rem; color: var(--text-muted); margin-left: 1rem; }
-    .mr-pos input { flex: 0 1 18rem; min-width: 10rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
+    /* Your position: bottom right corner of the radar view */
+    .mr-pos { position: absolute; right: 1rem; bottom: 0.9rem; display: flex; align-items: center; gap: 0.4rem; font-size: 0.62rem; color: var(--text-muted); z-index: 2; }
+    @media (max-width: 600px) { .mr-pos { top: 0.6rem; bottom: auto; right: 0.6rem; } .mr-pos label { display: none; } .mr-pos input { width: 8.5rem !important; } }
+    .mr-pos input { width: 11.5rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
     .mr-pos-msg { font-size: 0.62rem; }
     @media (max-width: 900px) { .mr-grid { grid-template-columns: 1fr; } .mr-radar { aspect-ratio: 1.25 / 1; } .mr-side { grid-template-rows: 15rem 8rem; } .mr-time { font-size: 1.8rem; } .mr-date { font-size: 0.7rem; } }
     @media (max-width: 560px) { .mr-row { grid-template-columns: 0.9rem minmax(0, 1fr) 3.8rem 4rem; } .mr-row .hp, .mr-row .ag, .mr-row .sg { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
@@ -283,11 +286,12 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     <div class="md-card" id="mr-card">
         <div class="md-head">
             <span class="cap2">Node radar</span>
-            <form class="mr-pos"><label>Your position</label><input placeholder="latitude, longitude (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-pos-msg"></span><span class="mr-chips"></span></form>
+            <span class="mr-chips"></span>
         </div>
         <div class="mr-grid">
             <div class="mr-radar"><canvas role="img" aria-label="Radar of the nodes around you, by distance and direction; north is up"></canvas>
                 <div class="mr-clock"><div class="mr-time"></div><div class="mr-date"></div></div><div class="mr-count"></div>
+                <form class="mr-pos"><span class="mr-pos-msg"></span><label>Your position</label><input placeholder="lat, lon (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button></form>
                 <div class="mr-nopos" hidden><b>The radar needs to know where you are</b><span>Write your position in the field under the radar (latitude, longitude), or give your own MeshCore or Meshtastic node a position. Then the nodes around you show up here, by distance and direction.</span></div></div>
             <div class="mr-side">
                 <div class="mr-list"></div>
