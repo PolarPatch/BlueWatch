@@ -711,10 +711,17 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 for (var i = 0; i < week.length; i += 2) { var a = week[i], b = week[i + 1] || {}, rs = [a.rssi, b.rssi].filter(function (v) { return v != null; });
                     weekPts.push({rssi: rs.length ? rs.reduce(function (p, q) { return p + q; }, 0) / rs.length : null, packets: (a.packets || 0) + (b.packets || 0)}); }
                 var col = box.querySelector('.md-sig-col[data-net="' + net + '"]');
-                col.querySelector('.md-pk').textContent = (s.packets_24h || 0) + ' packets heard last 24 h';
+                // The last 12 hours (48 slots of 15 min) and the last 7 days.
+                var half = (s.day || []).slice(-48), rs = [], lows = [], highs = [], snrs = [], pk = 0, nowV = null;
+                half.forEach(function (d2) { pk += d2.packets || 0; if (d2.rssi != null) { rs.push(d2.rssi); nowV = d2.rssi; }
+                    if (d2.lo != null) lows.push(d2.lo); if (d2.hi != null) highs.push(d2.hi); if (d2.snr != null) snrs.push(d2.snr); });
+                rs.sort(function (a, b) { return a - b; });
+                var med = rs.length ? rs[rs.length >> 1] : null;
+                col.querySelector('.md-pk').textContent = pk + ' packets heard last 12 h';
                 col.querySelector('.md-sig-body').innerHTML =
-                    '<div class="md-tiles">' + tile(s.now, 'now', '--k1') + tile(s.floor, 'weakest', '--k5') + tile(s.peak, 'strongest', '--k3') + tile(s.snr, 'SNR avg', '--k4', true) + '</div>' +
-                    '<div class="md-ch"><div class="md-ch-t">Reception · 24 h</div>' + sigChart(s.day || [], {left: '24 h ago', median: s.median, span: 'in the last 24 h'}) + '</div>' +
+                    '<div class="md-tiles">' + tile(nowV, 'now', '--k1') + tile(lows.length ? Math.min.apply(null, lows) : null, 'weakest', '--k5') +
+                    tile(highs.length ? Math.max.apply(null, highs) : null, 'strongest', '--k3') + tile(snrs.length ? snrs.reduce(function (a, b) { return a + b; }, 0) / snrs.length : null, 'SNR avg', '--k4', true) + '</div>' +
+                    '<div class="md-ch"><div class="md-ch-t">Reception · 12 h</div>' + sigChart(half, {left: '12 h ago', median: med, span: 'in the last 12 h'}) + '</div>' +
                     '<div class="md-ch"><div class="md-ch-t">Reception · 7 days</div>' + sigChart(weekPts, {left: new Date(Date.now() - 6 * 864e5).toLocaleDateString([], {day: 'numeric', month: 'short'}), median: s.median, span: 'in 7 days'}) + '</div>';
             });
         }
