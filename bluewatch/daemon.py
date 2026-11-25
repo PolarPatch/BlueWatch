@@ -348,11 +348,23 @@ class BlueWatchDaemon:
                 try:
                     await db.save_mesh_nodes(meshnodes.BOOK.take_dirty())
                     await db.save_mesh_activity(*meshnodes.BOOK.take_activity())
+                    await db.save_mesh_links(meshnodes.BOOK.take_links())
+                    await db.save_mesh_telemetry(meshnodes.BOOK.take_telemetry())
                 except Exception as e:
                     logger.debug(f"Mesh nodes save: {e}")
+                try:
+                    events = meshnodes.BOOK.take_events()
+                    if events:
+                        wanted = {k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back")}
+                        for kind_, row in events:
+                            if wanted.get(kind_):
+                                await self._notifications.on_mesh_node(kind_, row)
+                except Exception as e:
+                    logger.debug(f"Mesh node alerts: {e}")
 
         try:
             meshnodes.BOOK.load(await db.get_mesh_nodes())
+            meshnodes.BOOK.load_links(await db.get_mesh_links())
         except Exception as e:
             logger.debug(f"Mesh nodes load: {e}")
         pruner = asyncio.create_task(prune())
@@ -366,6 +378,8 @@ class BlueWatchDaemon:
             try:
                 await db.save_mesh_nodes(meshnodes.BOOK.take_dirty())
                 await db.save_mesh_activity(*meshnodes.BOOK.take_activity())
+                await db.save_mesh_links(meshnodes.BOOK.take_links())
+                await db.save_mesh_telemetry(meshnodes.BOOK.take_telemetry())
             except Exception:
                 pass
 

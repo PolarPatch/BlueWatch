@@ -576,3 +576,24 @@ copied.
   time it passes north, nodes that flare when the beam crosses them, a ping
   ring when a packet comes in, nodes fading with how long ago they were
   heard). Redrawn from that description in our own code (canvas), not ported.
+- Mesh 2 page (`meshmap.py`, `mesh2_template.py`), ideas only, own code, no
+  code copied from any of these:
+  [Yeraze/meshmonitor](https://github.com/Yeraze/meshmonitor) (BSD-3-Clause:
+  the map with clustered nodes, the hop distribution, solar nodes found from
+  their daily battery swing),
+  [Slofi/overmesh](https://github.com/Slofi/overmesh) (MIT: alerts for a new
+  node and for one heard again after a long gap),
+  [ruspea/MeshDash](https://github.com/ruspea/MeshDash) (GPL-3.0: cold nodes),
+  [pe1hvh/meshcore-gui](https://github.com/pe1hvh/meshcore-gui) and
+  [mattwynharris/Meshcore-Dashboard](https://github.com/mattwynharris/Meshcore-Dashboard)
+  (a MeshCore message's route through the repeaters on a map),
+  [apocas/meshtastic-groundcontrol](https://github.com/apocas/meshtastic-groundcontrol)
+  (Apache-2.0: links drawn thicker with more packets, the network graph),
+  [MeshAddicts/meshinfo](https://github.com/MeshAddicts/meshinfo) (GPL-3.0:
+  links from Meshtastic neighbour lists),
+  [ipnet-mesh/meshcore-hub](https://github.com/ipnet-mesh/meshcore-hub)
+  (GPL-3.0: an RSS feed of new nodes and messages),
+  [Daring-Designs/meshtastic-ui-ha](https://github.com/Daring-Designs/meshtastic-ui-ha)
+  (MIT: telemetry per node), and wadamesh beta_107 (favourite nodes). Map
+  tiles &copy; [OpenStreetMap](https://www.openstreetmap.org/copyright)
+  contributors.

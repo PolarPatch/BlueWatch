@@ -27,6 +27,7 @@ NAV = [
     ("radar", "/radar", "Radar"),
     ("crowd", "/crowd", "Crowd"),
     ("mesh", "/mesh", "Mesh"),
+    ("mesh2", "/mesh2", "Mesh 2"),
     ("rf", "/rf", "RF log"),
     ("config", "/settings", "Config"),
 ]

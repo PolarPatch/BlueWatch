@@ -439,6 +439,13 @@ heard by your own node (Meshtastic or MeshCore companion over USB or Wi-Fi) or
 by a LoRa listener board (`bluewatch-lora` firmware for the Heltec V3).
 Direct messages and private channels are never logged.
 
+**Mesh 2** (a trial page) puts the nodes on an OpenStreetMap map with the
+radio links heard between them (relays, MeshCore flood paths, Meshtastic
+neighbour lists), draws a MeshCore message's way through the repeaters, and
+has a network graph, nodes by hops, battery and solar nodes, cold nodes,
+favourites, push alerts for new and returning nodes and an RSS feed. Only the
+map tiles are fetched from the internet; nothing is sent over the air.
+
 **Nodes heard** lists every mesh node a LoRa listener board picks up: name,
 network, role (router, repeater, room server, ...), hops (0 = heard directly),
 signal, packets and the position the node gives out about itself. Every

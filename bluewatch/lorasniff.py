@@ -324,6 +324,26 @@ def meshcore_advert(raw: bytes) -> Optional[dict]:
     return out
 
 
+def meshcore_flood_path(raw: bytes) -> Optional[list[str]]:
+    """The path of a flood packet: the key bytes (hex) of each repeater that
+    passed it on, oldest first; [] when heard straight from the sender.
+    None for a direct-routed packet (its path is a plan, not a trail) or
+    anything malformed."""
+    if len(raw) < 3 or raw[0] >> 6:
+        return None
+    route = raw[0] & 0x03
+    if route not in (0, 1):
+        return None
+    pos = 5 if route == 0 else 1
+    if pos >= len(raw):
+        return None
+    hops, size = raw[pos] & 0x3F, (raw[pos] >> 6) + 1
+    if size > 3 or pos + 1 + hops * size > len(raw):
+        return None
+    start = pos + 1
+    return [raw[start + i * size:start + (i + 1) * size].hex() for i in range(hops)]
+
+
 def meshcore_hashtag_secret(name: str) -> bytes:
     return hashlib.sha256(name.encode("utf-8")).digest()[:16]
 

@@ -24,6 +24,7 @@ from .radar_template import RADAR_TEMPLATE
 from .rf_template import RF_TEMPLATE
 from .crowd_template import CROWD_TEMPLATE
 from .mesh_template import MESH_TEMPLATE
+from .mesh2_template import MESH2_TEMPLATE
 from .templates import ABOUT_TEMPLATE, HTML_TEMPLATE, LIVE_TEMPLATE, LOGIN_TEMPLATE, SETTINGS_TEMPLATE
 from . import ui2
 
@@ -62,6 +63,8 @@ CROWD_PAGE = ui2.apply(CROWD_TEMPLATE.replace(_CROWD_CTRL, "\n"), "crowd", "CROW
                        tools='<div class="ui2-toolbox">' + _CROWD_CTRL.strip() + '</div>')
 # Mesh: title left, intro in the middle.
 MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))   # no search box (2026-11-25)
+# Mesh 2: a trial page (map, links, routes, hops, power, alerts).
+MESH2_PAGE = ui2.apply(MESH2_TEMPLATE, "mesh2", "MESH 2", "メッシュ２", _note(MESH2_TEMPLATE))
 # RF log: title left, intro in the middle, count / Pause / Refresh in a box on the right.
 _RF_CTRL = re.search(r'\n        <div class="controls">.*?\n        </div>\n', RF_TEMPLATE, re.S).group(0)
 RF_PAGE = ui2.apply(RF_TEMPLATE.replace(_RF_CTRL, "\n"), "rf", "RF LOG", "アールエフ", _note(RF_TEMPLATE),
@@ -359,6 +362,13 @@ class WebServer:
         self.app.router.add_get("/ui2.js", self.ui2_js)
         self.app.router.add_get("/api/crowd", self.api_crowd)
         self.app.router.add_get("/mesh", self.mesh_page)
+        self.app.router.add_get("/mesh2", self.mesh2_page)
+        self.app.router.add_get("/mesh2/feed.xml", self.mesh2_feed)
+        self.app.router.add_get("/api/mesh2", self.api_mesh2)
+        self.app.router.add_get("/api/mesh2/node", self.api_mesh2_node)
+        self.app.router.add_post("/api/mesh2/favorite", self.api_mesh2_favorite)
+        self.app.router.add_get("/api/mesh2/alerts", self.api_mesh2_alerts)
+        self.app.router.add_post("/api/mesh2/alerts", self.api_mesh2_alerts)
         self.app.router.add_get("/api/mesh/messages", self.api_mesh_messages)
         self.app.router.add_get("/api/mesh/day", self.api_mesh_day)
         self.app.router.add_get("/api/mesh/radar", self.api_mesh_radar)
@@ -1997,6 +2007,92 @@ class WebServer:
 
     async def mesh_page(self, request: web.Request) -> web.Response:
         return web.Response(text=MESH_PAGE, content_type="text/html")
+
+    async def mesh2_page(self, request: web.Request) -> web.Response:
+        return web.Response(text=MESH2_PAGE, content_type="text/html")
+
+    async def _mesh_here(self):
+        from .. import meshradar
+        set_pos = meshradar.parse_position(await db.get_raw_setting("mesh_radar_position"))
+        if set_pos:
+            return (set_pos[0], set_pos[1], "set on the Mesh page")
+        return meshlog.MANAGER.own_position() if meshlog.MANAGER is not None else None
+
+    async def _mesh_favorites(self) -> set:
+        try:
+            value = json.loads(await db.get_raw_setting("mesh_favorites") or "[]")
+            return {str(x) for x in value if isinstance(x, str)} if isinstance(value, list) else set()
+        except ValueError:
+            return set()
+
+    async def api_mesh2(self, request: web.Request) -> web.Response:
+        """Mesh 2: nodes, links, routes, hops, solar nodes and stats."""
+        from .. import meshmap, meshnodes
+        rows = meshnodes.BOOK.rows()
+        out = meshmap.build(await self._mesh_here(), rows, await db.get_mesh_links(),
+                            await db.get_mesh_messages(meshlog.NETWORK_MESHCORE, None, None, 120),
+                            await db.get_mesh_telemetry(datetime.now() - timedelta(days=7)),
+                            await self._mesh_favorites())
+        out["own_name"] = await self._mesh_own_name()
+        out["alerts"] = {k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back")}
+        return json_response(out)
+
+    async def api_mesh2_node(self, request: web.Request) -> web.Response:
+        """One node's telemetry over 7 days (?network=&node=)."""
+        from .. import meshmap
+        network, node = request.query.get("network", ""), request.query.get("node", "")
+        if network not in (meshlog.NETWORK_MESHTASTIC, meshlog.NETWORK_MESHCORE) or not node or len(node) > 80:
+            raise web.HTTPBadRequest(text="network and node expected")
+        rows = await db.get_mesh_telemetry(datetime.now() - timedelta(days=7))
+        return json_response({"history": meshmap.node_history(rows, network, node)})
+
+    async def api_mesh2_favorite(self, request: web.Request) -> web.Response:
+        """Star or unstar a node: {"key": "network|node", "on": true}."""
+        try:
+            body = await request.json()
+        except Exception:
+            raise web.HTTPBadRequest(text="JSON body expected")
+        key = str(body.get("key") or "")
+        if "|" not in key or len(key) > 100:
+            raise web.HTTPBadRequest(text="key expected")
+        favs = await self._mesh_favorites()
+        (favs.add if body.get("on") else favs.discard)(key)
+        await db.set_setting("mesh_favorites", json.dumps(sorted(favs)[:500]))
+        return json_response({"ok": True, "favorites": sorted(favs)})
+
+    async def api_mesh2_alerts(self, request: web.Request) -> web.Response:
+        """Mesh node alerts (ntfy): {"new": bool, "back": bool}."""
+        if request.method == "POST":
+            try:
+                body = await request.json()
+            except Exception:
+                raise web.HTTPBadRequest(text="JSON body expected")
+            for k in ("new", "back"):
+                if k in body:
+                    await db.set_setting(f"mesh_alert_{k}", "1" if body[k] else "0")
+        return json_response({k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back")})
+
+    async def mesh2_feed(self, request: web.Request) -> web.Response:
+        """RSS 2.0: new mesh nodes and public messages (needs a login, like
+        every page)."""
+        from email.utils import format_datetime
+        from xml.sax.saxutils import escape
+        from .. import meshmap, meshnodes
+        items = meshmap.feed(meshnodes.BOOK.rows(), await db.get_mesh_messages(None, None, None, 50))
+        def rfc822(ts):
+            try:
+                return format_datetime(datetime.fromisoformat(str(ts)).astimezone())
+            except (TypeError, ValueError):
+                return ""
+        base = f"{request.scheme}://{request.host}"
+        body = "".join(
+            f"<item><title>{escape(i['title'])}</title><description>{escape(i['text'])}</description>"
+            f"<link>{escape(base)}/mesh</link><guid isPermaLink=\"false\">{escape(i['guid'])}</guid>"
+            f"<pubDate>{rfc822(i['ts'])}</pubDate></item>" for i in items)
+        xml = ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>BlueWatch mesh</title>'
+               f"<link>{escape(base)}/mesh</link><description>New mesh nodes and public channel messages</description>"
+               f"{body}</channel></rss>")
+        return web.Response(text=xml, content_type="application/rss+xml")
 
     async def api_mesh_messages(self, request: web.Request) -> web.Response:
         """Mesh log rows, newest first (?network=meshtastic|meshcore, ?q=text,

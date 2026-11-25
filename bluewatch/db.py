@@ -434,6 +434,28 @@ CREATE TABLE IF NOT EXISTS mesh_nodes (
     min_hops INTEGER,
     PRIMARY KEY (network, node)
 );
+
+-- Mesh 2 map (meshmap.py): radio links seen in the mesh, from relays,
+-- MeshCore paths and Meshtastic neighbour lists. a < b; "me" is our node.
+CREATE TABLE IF NOT EXISTS mesh_links (
+    network TEXT NOT NULL,
+    a TEXT NOT NULL,
+    b TEXT NOT NULL,
+    packets INTEGER NOT NULL DEFAULT 0,
+    last_seen TEXT,
+    snr REAL,
+    PRIMARY KEY (network, a, b)
+) WITHOUT ROWID;
+
+-- What nodes say about their own power and air (Meshtastic telemetry). 30 days.
+CREATE TABLE IF NOT EXISTS mesh_telemetry (
+    network TEXT NOT NULL,
+    node TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    battery REAL, voltage REAL, ch_util REAL, air_util REAL, temp REAL, humidity REAL, uptime REAL,
+    PRIMARY KEY (network, node, ts)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_mesh_telemetry_ts ON mesh_telemetry(ts);
 """
 
 _CANONICAL_MAC_GLOB = (
@@ -674,6 +696,19 @@ async def init_db() -> None:
             await db.commit()
         except Exception:
             pass  # Column already exists (message board repeat count, 2.0)
+        # Mesh 2: a MeshCore message's path (repeater key bytes, hex, comma
+        # separated), a node's hardware and its last telemetry.
+        for table, column, column_type in (
+                ("mesh_messages", "path", "TEXT"), ("mesh_nodes", "hw", "TEXT"),
+                ("mesh_nodes", "battery", "REAL"), ("mesh_nodes", "voltage", "REAL"),
+                ("mesh_nodes", "ch_util", "REAL"), ("mesh_nodes", "air_util", "REAL"),
+                ("mesh_nodes", "temp", "REAL"), ("mesh_nodes", "humidity", "REAL"),
+                ("mesh_nodes", "uptime", "REAL"), ("mesh_nodes", "telemetry_at", "TEXT")):
+            try:
+                await db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {column_type}")
+                await db.commit()
+            except Exception:
+                pass  # Column already exists
         for column, column_type in (("zone", "TEXT"), ("ring", "TEXT")):
             try:
                 await db.execute(f"ALTER TABLE ears ADD COLUMN {column} {column_type}")
@@ -3422,10 +3457,10 @@ async def add_mesh_message(msg) -> int:
     """Store one meshlog.MeshMessage. Returns its id."""
     async with _connect() as db:
         cursor = await db.execute(
-            "INSERT INTO mesh_messages (received_at, network, channel, channel_idx, sender_id, sender_name, text, rssi, snr, hops) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO mesh_messages (received_at, network, channel, channel_idx, sender_id, sender_name, text, rssi, snr, hops, path) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (msg.received_at.isoformat(), msg.network, msg.channel, msg.channel_idx, msg.sender_id,
-             msg.sender_name, msg.text, msg.rssi, msg.snr, msg.hops),
+             msg.sender_name, msg.text, msg.rssi, msg.snr, msg.hops, getattr(msg, "path", None)),
         )
         await db.commit()
         return cursor.lastrowid
@@ -3486,7 +3521,8 @@ async def prune_mesh_messages(keep_days: int) -> int:
 
 
 MESH_NODE_COLUMNS = ("network", "node", "name", "short_name", "role", "lat", "lon", "public_key",
-                     "first_seen", "last_seen", "packets", "rssi", "best_rssi", "snr", "hops", "min_hops")
+                     "first_seen", "last_seen", "packets", "rssi", "best_rssi", "snr", "hops", "min_hops",
+                     "hw", "battery", "voltage", "ch_util", "air_util", "temp", "humidity", "uptime", "telemetry_at")
 
 
 async def save_mesh_nodes(rows: list[dict]) -> None:
@@ -3508,6 +3544,44 @@ async def get_mesh_nodes(limit: int = 5000) -> list[dict]:
 
 
 MESH_ACTIVITY_DAYS = 30
+
+
+async def save_mesh_links(rows: list[tuple]) -> None:
+    """meshnodes.BOOK.take_links(): (network, a, b, packets, last_seen, snr)."""
+    if not rows:
+        return
+    async with _connect() as db:
+        await db.executemany("INSERT OR REPLACE INTO mesh_links (network, a, b, packets, last_seen, snr) "
+                             "VALUES (?, ?, ?, ?, ?, ?)", rows)
+        cutoff = (datetime.now() - timedelta(days=MESH_ACTIVITY_DAYS)).isoformat()
+        await db.execute("DELETE FROM mesh_links WHERE last_seen < ?", (cutoff,))
+        await db.commit()
+
+
+async def get_mesh_links() -> list[dict]:
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT * FROM mesh_links ORDER BY last_seen DESC LIMIT 20000") as cursor:
+            return [dict(r) for r in await cursor.fetchall()]
+
+
+async def save_mesh_telemetry(rows: list[tuple]) -> None:
+    """meshnodes.BOOK.take_telemetry(); drops rows over 30 days."""
+    if not rows:
+        return
+    async with _connect() as db:
+        await db.executemany("INSERT OR REPLACE INTO mesh_telemetry (network, node, ts, battery, voltage, ch_util, "
+                             "air_util, temp, humidity, uptime) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        cutoff = (datetime.now() - timedelta(days=MESH_ACTIVITY_DAYS)).isoformat()
+        await db.execute("DELETE FROM mesh_telemetry WHERE ts < ?", (cutoff,))
+        await db.commit()
+
+
+async def get_mesh_telemetry(since: datetime) -> list[dict]:
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT * FROM mesh_telemetry WHERE ts >= ? ORDER BY ts", (since.isoformat(),)) as cursor:
+            return [dict(r) for r in await cursor.fetchall()]
 
 
 async def save_mesh_activity(hits: list[tuple], traffic: list[tuple]) -> None:

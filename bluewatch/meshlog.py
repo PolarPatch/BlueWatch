@@ -59,6 +59,7 @@ class MeshMessage:
     snr: Optional[float] = None
     hops: Optional[int] = None
     received_at: datetime = field(default_factory=datetime.now)
+    path: Optional[str] = None   # MeshCore: repeater key bytes in order, hex, comma separated
 
 
 def _recent(epoch) -> Optional[datetime]:
@@ -112,6 +113,39 @@ def split_meshcore_text(text: str) -> tuple[Optional[str], str]:
     if sep and name and len(name) <= 32:
         return name, body
     return None, text
+
+
+def _hw_name(value) -> Optional[str]:
+    """Meshtastic's hardware model ("HELTEC_V3", or its number from an old
+    library) as text, e.g. "Heltec V3"."""
+    if value in (None, "", 0, "UNSET"):
+        return None
+    text = str(value).replace("_", " ").strip()[:32]
+    if text.isdigit():
+        return f"model {text}"
+    words = [w if (any(c.isdigit() for c in w) or len(w) <= 2) else w.capitalize() for w in text.split()]
+    return " ".join(words) or None
+
+
+def _telemetry_values(telemetry) -> dict:
+    """Meshtastic Telemetry (device and environment metrics) as the
+    meshnodes.TELEMETRY_FIELDS a node row keeps."""
+    if not isinstance(telemetry, dict):
+        return {}
+    dev, env = telemetry.get("deviceMetrics") or {}, telemetry.get("environmentMetrics") or {}
+    pairs = (("battery", dev.get("batteryLevel")), ("voltage", dev.get("voltage")),
+             ("ch_util", dev.get("channelUtilization")), ("air_util", dev.get("airUtilTx")),
+             ("uptime", dev.get("uptimeSeconds")), ("temp", env.get("temperature")),
+             ("humidity", env.get("relativeHumidity")))
+    bounds = {"battery": (0, 101), "voltage": (0.5, 30), "ch_util": (0, 100), "air_util": (0, 100),
+              "uptime": (0, 10 ** 9), "temp": (-60, 90), "humidity": (0, 100)}
+    out = {}
+    for k, v in pairs:
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and bounds[k][0] <= v <= bounds[k][1]:
+            out[k] = v
+    if out.get("temp") == 0 and out.get("humidity") in (None, 0):
+        out.pop("temp")   # an empty environment message
+    return out
 
 
 def _clean(text) -> str:
@@ -195,20 +229,28 @@ class MeshtasticSource:
                 info = {"network": NETWORK_MESHTASTIC, "node": str(user.get("id") or nid),
                         "name": _clean(user.get("longName"))[:40] or None, "short_name": _clean(user.get("shortName"))[:8] or None,
                         "role": meshnodes.MESHTASTIC_ROLE_NAMES.get(str(user.get("role") or "CLIENT"), "client"),
-                        "hops": n.get("hopsAway") if isinstance(n.get("hopsAway"), int) else None}
+                        "hops": n.get("hopsAway") if isinstance(n.get("hopsAway"), int) else None,
+                        "hw": _hw_name(user.get("hwModel"))}
                 if isinstance(pos.get("latitude"), (int, float)) and isinstance(pos.get("longitude"), (int, float)):
                     from .lorasniff import _place
                     place = _place(pos["latitude"], pos["longitude"])
                     if place:
                         info["lat"], info["lon"] = place
                 self.loop.call_soon_threadsafe(meshnodes.BOOK.learn, info, _recent(n.get("lastHeard")))
+                metrics = _telemetry_values({"deviceMetrics": n.get("deviceMetrics") or {}})
+                if metrics:
+                    self.loop.call_soon_threadsafe(meshnodes.BOOK.set_telemetry, NETWORK_MESHTASTIC, info["node"], metrics)
             except Exception as e:
                 logger.debug(f"Mesh nodes: Meshtastic node skipped: {e}")
 
     def _on_packet(self, packet=None, interface=None, **_):
         """Every packet the node hears: who sent it, for the node list and
         the day ring. Nothing is stored from direct messages but the sender."""
-        if interface is not self.iface or not packet or packet.get("viaMqtt"):
+        if interface is not self.iface or not packet:
+            return
+        if packet.get("viaMqtt"):
+            from . import meshnodes
+            meshnodes.BOOK.mqtt_skipped += 1   # came over the internet, not the air
             return
         try:
             from . import meshnodes
@@ -225,7 +267,8 @@ class MeshtasticSource:
             if port == "NODEINFO_APP":
                 user = decoded.get("user") or {}
                 info.update({"name": _clean(user.get("longName"))[:40] or None, "short_name": _clean(user.get("shortName"))[:8] or None,
-                             "role": meshnodes.MESHTASTIC_ROLE_NAMES.get(str(user.get("role") or "CLIENT"), "client")})
+                             "role": meshnodes.MESHTASTIC_ROLE_NAMES.get(str(user.get("role") or "CLIENT"), "client"),
+                             "hw": _hw_name(user.get("hwModel"))})
             elif port == "POSITION_APP":
                 pos = decoded.get("position") or {}
                 if isinstance(pos.get("latitude"), (int, float)) and isinstance(pos.get("longitude"), (int, float)):
@@ -234,10 +277,31 @@ class MeshtasticSource:
                     if place:
                         info["lat"], info["lon"] = place
             rssi, snr = packet.get("rxRssi"), packet.get("rxSnr")
+            node = info["node"]
+            telemetry = _telemetry_values(decoded.get("telemetry")) if port == "TELEMETRY_APP" else {}
+            neighbours = []
+            if port == "NEIGHBORINFO_APP":
+                for nb in ((decoded.get("neighborinfo") or {}).get("neighbors") or [])[:32]:
+                    if isinstance(nb.get("nodeId"), int) and nb["nodeId"] not in (0, 0xFFFFFFFF):
+                        neighbours.append((f"!{nb['nodeId']:08x}", nb.get("snr")))
+            relay = packet.get("relayNode")
 
             def note():
-                meshnodes.BOOK.count_packet(NETWORK_MESHTASTIC, rssi=rssi, snr=snr)
-                meshnodes.BOOK.note(info, rssi, snr)
+                book = meshnodes.BOOK
+                book.count_packet(NETWORK_MESHTASTIC, rssi=rssi, snr=snr)
+                book.note(info, rssi, snr)
+                if hops == 0:
+                    book.link(NETWORK_MESHTASTIC, node, meshnodes.ME, snr=snr)
+                elif hops and isinstance(relay, int) and 0 < relay < 256:
+                    # The relay is named by the last byte of its number only:
+                    # a link only when one known node fits.
+                    fits = [k[1] for k in book.nodes if k[0] == NETWORK_MESHTASTIC and k[1][-2:] == f"{relay:02x}"]
+                    if len(fits) == 1 and fits[0] != node:
+                        book.link(NETWORK_MESHTASTIC, fits[0], meshnodes.ME, snr=snr)
+                for other, nb_snr in neighbours:
+                    book.link(NETWORK_MESHTASTIC, node, other, snr=nb_snr)
+                if telemetry:
+                    book.set_telemetry(NETWORK_MESHTASTIC, node, telemetry)
             self.loop.call_soon_threadsafe(note)
         except Exception as e:
             logger.debug(f"Mesh nodes: Meshtastic packet skipped: {e}")
@@ -292,6 +356,10 @@ class MeshCoreSource:
         self.public: dict[int, str] = {}
         self._contacts_task: Optional[asyncio.Task] = None
         self.rx_packets = 0
+        # Mesh 2 routes: the RX log copy of a public message has its path,
+        # the message event does not; (sender, text) -> path, for a moment.
+        self._decoder = None
+        self._paths: dict[tuple[str, str], str] = {}
 
     async def _on_rx_log(self, event) -> None:
         """Every packet the node hears (the companion firmware's RX log): a
@@ -307,7 +375,18 @@ class MeshCoreSource:
         self.rx_packets += 1
         meshnodes.BOOK.count_packet(NETWORK_MESHCORE, rssi=p.get("rssi"), snr=p.get("snr"))
         try:
-            meshnodes.BOOK.note(lorasniff.meshcore_advert(raw), p.get("rssi"), p.get("snr"))
+            advert = lorasniff.meshcore_advert(raw)
+            meshnodes.BOOK.note(advert, p.get("rssi"), p.get("snr"))
+            flood = lorasniff.meshcore_flood_path(raw)
+            if flood is not None:
+                sender = advert["node"] if advert else None
+                meshnodes.BOOK.path_links(NETWORK_MESHCORE, ["#" + h for h in flood], sender, snr=p.get("snr"))
+                if self._decoder is not None and not advert:
+                    msg = self._decoder.decode(raw)
+                    if msg is not None:
+                        self._paths[(msg.sender_name or "", msg.text)] = ",".join(flood)
+                        while len(self._paths) > 200:
+                            self._paths.pop(next(iter(self._paths)))
         except Exception as e:
             logger.debug(f"Mesh nodes: MeshCore packet skipped: {e}")
 
@@ -361,6 +440,8 @@ class MeshCoreSource:
             name = (ev.payload or {}).get("channel_name") or ""
             if name and meshcore_channel_is_public(name, (ev.payload or {}).get("channel_secret")):
                 self.public[idx] = name
+        from .lorasniff import MeshCoreDecoder
+        self._decoder = MeshCoreDecoder([n for n in self.public.values() if n.startswith("#")])
         self.mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_channel_msg)
         self.mc.subscribe(EventType.RX_LOG_DATA, self._on_rx_log)
         await self.mc.start_auto_message_fetching()
@@ -410,10 +491,12 @@ class MeshCoreSource:
         if not body:
             return
         path_len = p.get("path_len")
+        sender = _clean(name) or None
         self.queue.put_nowait(MeshMessage(
             network=NETWORK_MESHCORE, channel=self.public[idx], channel_idx=idx, text=body,
-            sender_name=_clean(name) or None, rssi=p.get("RSSI"), snr=p.get("SNR"),
+            sender_name=sender, rssi=p.get("RSSI"), snr=p.get("SNR"),
             hops=path_len if isinstance(path_len, int) and 0 <= path_len < 64 else None,
+            path=self._paths.pop((sender or "", body), None),
         ))
 
     @property
@@ -556,13 +639,24 @@ class SnifferSource:
             if net == NETWORK_MESHTASTIC:
                 meshnodes.BOOK.note(self.mt.node(data), rssi, snr)
             elif net == NETWORK_MESHCORE:
-                meshnodes.BOOK.note(lorasniff.meshcore_advert(data), rssi, snr)
+                advert = lorasniff.meshcore_advert(data)
+                meshnodes.BOOK.note(advert, rssi, snr)
+                flood = lorasniff.meshcore_flood_path(data)
+                if flood is not None:
+                    meshnodes.BOOK.path_links(NETWORK_MESHCORE, ["#" + h for h in flood],
+                                              advert["node"] if advert else None, snr=snr)
         except Exception as e:   # a bad packet must never stop the reader
             logger.debug(f"Mesh nodes: {e}")
         if net != NETWORK_MESHCORE:
             out = self.mt.decode(data, rssi, snr)
         if out is None and net != NETWORK_MESHTASTIC:
             out = self.mc.decode(data, rssi, snr)
+            if out is not None:
+                try:
+                    flood = lorasniff.meshcore_flood_path(data)
+                    out.path = ",".join(flood) if flood else None
+                except Exception:
+                    pass
         if out is not None:
             try:
                 self.queue.put_nowait(out)

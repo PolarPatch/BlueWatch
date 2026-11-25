@@ -18,7 +18,13 @@ from datetime import datetime
 from typing import Optional
 
 MAX_NODES = 5000
-KEEP_FIELDS = ("name", "short_name", "role", "lat", "lon", "public_key")
+KEEP_FIELDS = ("name", "short_name", "role", "lat", "lon", "public_key", "hw")
+# What a node says about its own power and air (Meshtastic telemetry), kept
+# with its time. battery 101 means it runs on outside power.
+TELEMETRY_FIELDS = ("battery", "voltage", "ch_util", "air_util", "temp", "humidity", "uptime")
+# Heard again after this long away: a "back" event for the Mesh 2 alerts.
+BACK_AFTER_DAYS = 3
+ME = "me"   # the own node, as one end of a link
 
 # Kinds for the Mesh page's day ring (meshactivity.py).
 _REPEATER_ROLES = {"repeater", "router", "router + client", "router (late)"}
@@ -51,7 +57,14 @@ class NodeBook:
         self.hits: set[tuple[str, str, str]] = set()
         # (network, minute) -> [packets, rssi sum, rssi n, rssi min, rssi max, snr sum, snr n]
         self.traffic: dict[tuple[str, str], list] = {}
-
+        # Radio links seen in the mesh (Mesh 2 map): (network, a, b) with a < b
+        # -> [packets, last heard, last snr]. An end is a node id, ME, or for
+        # MeshCore "#ab12" (the first bytes of a repeater's key from a path).
+        self.links: dict[tuple[str, str, str], list] = {}
+        self.dirty_links: set[tuple[str, str, str]] = set()
+        self.telemetry: list[tuple] = []     # (network, node, ts, *TELEMETRY_FIELDS) to save
+        self.events: list[tuple[str, dict]] = []   # ("new" | "back", row) for alerts
+        self.mqtt_skipped = 0                 # Meshtastic packets that came over the internet
     def load(self, rows: list[dict]) -> None:
         for r in rows:
             self.nodes[(r["network"], r["node"])] = dict(r)
@@ -74,6 +87,14 @@ class NodeBook:
                 del self.nodes[oldest]
             row = self.nodes[key] = {"network": key[0], "node": key[1], "first_seen": now.isoformat(),
                                      "packets": 0, "best_rssi": None, "min_hops": None}
+            self._event("new", row)
+        elif not repeat and row.get("last_seen"):
+            try:
+                away = now - datetime.fromisoformat(row["last_seen"])
+            except ValueError:
+                away = None
+            if away is not None and away.days >= BACK_AFTER_DAYS:
+                self._event("back", dict(row, away_days=away.days))
         for f in KEEP_FIELDS:
             if info.get(f) not in (None, ""):
                 row[f] = info[f]
@@ -129,6 +150,68 @@ class NodeBook:
         if info.get("hops") is not None and row.get("min_hops") is None:
             row["min_hops"] = row["hops"] = info["hops"]
         self.dirty.add(key)
+
+    def _event(self, kind_: str, row: dict) -> None:
+        self.events.append((kind_, row))
+        del self.events[:-50]
+
+    def link(self, network: str, a: str, b: str, now: Optional[datetime] = None, snr=None) -> None:
+        """Two ends heard talking over the air: a relay and who it heard, a
+        node heard directly by us, or a node's own neighbour list."""
+        if not a or not b or a == b:
+            return
+        a, b = sorted((a, b))
+        k = (network, a, b)
+        rec = self.links.setdefault(k, [0, None, None])
+        rec[0] += 1
+        rec[1] = (now or datetime.now()).isoformat(timespec="seconds")
+        if isinstance(snr, (int, float)) and -40 < snr < 40:
+            rec[2] = round(float(snr), 1)
+        self.dirty_links.add(k)
+        if len(self.links) > 20000:
+            self.links.pop(min(self.links, key=lambda x: self.links[x][1] or ""))
+
+    def path_links(self, network: str, path: list[str], sender: Optional[str] = None,
+                   now: Optional[datetime] = None, snr=None) -> None:
+        """A flood packet's path, in the order the repeaters passed it on: each
+        repeater heard the one before, and we heard the last one."""
+        ends = ([sender] if sender else []) + list(path) + [ME]
+        for i in range(len(ends) - 1):
+            self.link(network, ends[i], ends[i + 1], now, snr if i == len(ends) - 2 else None)
+
+    def load_links(self, rows: list[dict]) -> None:
+        for r in rows:
+            self.links[(r["network"], r["a"], r["b"])] = [r["packets"], r["last_seen"], r.get("snr")]
+
+    def take_links(self) -> list[tuple]:
+        out = [(k[0], k[1], k[2], *self.links[k]) for k in self.dirty_links if k in self.links]
+        self.dirty_links.clear()
+        return out
+
+    def set_telemetry(self, network: str, node: str, values: dict, now: Optional[datetime] = None) -> None:
+        """Battery, voltage, air and climate a node sends about itself."""
+        row = self.nodes.get((network, node))
+        clean = {}
+        for f in TELEMETRY_FIELDS:
+            v = values.get(f)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+                clean[f] = round(float(v), 2)
+        if row is None or not clean:
+            return
+        ts = (now or datetime.now()).isoformat(timespec="seconds")
+        row.update(clean)
+        row["telemetry_at"] = ts
+        self.dirty.add((network, node))
+        self.telemetry.append((network, node, ts, *(clean.get(f) for f in TELEMETRY_FIELDS)))
+        del self.telemetry[:-5000]
+
+    def take_telemetry(self) -> list[tuple]:
+        out, self.telemetry = self.telemetry, []
+        return out
+
+    def take_events(self) -> list[tuple[str, dict]]:
+        out, self.events = self.events, []
+        return out
 
     def take_activity(self) -> tuple[list[tuple], list[tuple]]:
         hits, traffic = sorted(self.hits), sorted((n, ts, *v) for (n, ts), v in self.traffic.items())

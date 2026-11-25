@@ -687,6 +687,23 @@ class NotificationManager:
         await self._send_notification(title=event.title, message=event.message, priority=4,
                                       tags=["warning", "house"], cooldown_key=f"perimeter:{event.kind}:{event.mac}")
 
+    async def on_mesh_node(self, kind: str, row: dict) -> None:
+        """Mesh 2 alerts: a mesh node heard for the first time, or again after
+        days away (meshnodes.BACK_AFTER_DAYS). Switched on on the Mesh 2 page."""
+        if not self._settings or not self._settings.ntfy_enabled:
+            return
+        net = "MeshCore" if row.get("network") == "meshcore" else "Meshtastic"
+        name = row.get("name") or row.get("short_name") or row.get("node") or "?"
+        role = f" ({row['role']})" if row.get("role") else ""
+        if kind == "back":
+            title = f"Mesh node back: {name}"
+            message = f"{net} node {name}{role} is heard again after {row.get('away_days', '?')} days away."
+        else:
+            title = f"New mesh node: {name}"
+            message = f"{net} node {name}{role} was heard for the first time."
+        await self._send_notification(title=title, message=message, priority=2, tags=["satellite"],
+                                      cooldown_key=f"mesh:{kind}")
+
     async def on_rf_jam(self, event: dict) -> None:
         """A band's noise floor stayed far above normal (rfband.py): what a
         car-key or alarm jammer looks like from a fixed receiver."""
