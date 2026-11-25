@@ -181,20 +181,20 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     @media (prefers-reduced-motion: reduce) { .rd-now { animation: none; } }
     @media (max-width: 900px) { .md-grid { grid-template-columns: 1fr; } .md-ring { max-width: 340px; margin: 0 auto 1rem; width: 100%; } }
     /* Node radar: own code after wadamesh's Nearby app and the T-Pager radar */
-    .mr-grid { display: grid; grid-template-columns: 1fr; gap: 0.9rem; }
-    .mr-radar { position: relative; aspect-ratio: 2.15 / 1; max-height: 470px; width: 100%; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.9rem 1.1rem; box-sizing: border-box; }
+    /* Radar left, its controls and list right, sharing the height. */
+    .mr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.9rem; align-items: stretch; margin-bottom: 0.6rem; }
+    .mr-radar { position: relative; aspect-ratio: 1.35 / 1; width: 100%; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.9rem 1.1rem; box-sizing: border-box; }
     .mr-radar canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
     .mr-clock { position: absolute; top: 1rem; left: 1.3rem; pointer-events: none; }
-    .mr-time { font: 300 2.6rem var(--font-mono); line-height: 1; color: var(--text-primary); }
-    .mr-date { font-size: 0.85rem; letter-spacing: 0.06em; color: var(--text-primary); margin-top: 0.35rem; }
+    .mr-time { font: 300 2.1rem var(--font-mono); line-height: 1; color: var(--text-primary); }
+    .mr-date { font-size: 0.72rem; letter-spacing: 0.06em; color: var(--text-primary); margin-top: 0.35rem; }
     .mr-nopos { position: absolute; inset: 0; display: grid; place-content: center; gap: 0.5rem; text-align: center; padding: 2rem; }
     .mr-nopos[hidden] { display: none; }
     .mr-nopos b { font-size: 1rem; color: var(--text-primary); }
     .mr-nopos span { font-size: 0.75rem; color: var(--text-secondary); max-width: 34rem; }
     .mr-radar.off .mr-clock, .mr-radar.off .mr-count { display: none; }
     .mr-count { position: absolute; bottom: 1rem; left: 1.3rem; font-size: 0.95rem; color: var(--text-primary); pointer-events: none; }
-    .mr-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-rows: auto 13rem auto; gap: 0.5rem; min-width: 0; }
-    .mr-side .mr-chips, .mr-side .mr-pos { grid-column: 1 / -1; }
+    .mr-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 7.4rem minmax(0, 1fr); gap: 0.5rem; min-width: 0; min-height: 0; }
     .mr-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
     .mr-chips .btn.on { border-color: var(--ui-accent, var(--accent-blue)); color: var(--text-primary); }
     .mr-zoom { margin-left: auto; background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; font-size: 0.7rem; padding: 0.25rem 0.4rem; }
@@ -215,7 +215,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-pos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.65rem; color: var(--text-muted); }
     .mr-pos input { flex: 1; min-width: 12rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
     .mr-pos-msg { font-size: 0.62rem; }
-    @media (max-width: 900px) { .mr-radar { aspect-ratio: 1.25 / 1; } .mr-side { grid-template-columns: 1fr; grid-template-rows: auto 8rem 15rem auto; } .mr-time { font-size: 1.8rem; } .mr-date { font-size: 0.7rem; } }
+    @media (max-width: 900px) { .mr-grid { grid-template-columns: 1fr; } .mr-radar { aspect-ratio: 1.25 / 1; } .mr-side { grid-template-rows: auto 8rem 15rem; } .mr-time { font-size: 1.8rem; } .mr-date { font-size: 0.7rem; } }
     @media (max-width: 560px) { .mr-row { grid-template-columns: auto minmax(0, 1fr) 4rem 4.2rem; } .mr-row .hp, .mr-row .ag { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
     .md-sig-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
     .md-sig-col { min-width: 0; }
@@ -284,9 +284,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="mr-chips"></div>
                 <div class="mr-sel"></div>
                 <div class="mr-list"></div>
-                <form class="mr-pos"><label>Your position</label><input placeholder="latitude, longitude (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-pos-msg"></span></form>
             </div>
         </div>
+        <form class="mr-pos"><label>Your position</label><input placeholder="latitude, longitude (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-pos-msg"></span></form>
         <div class="md-legend">
             <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="var(--k5)"/></svg>companion</span>
             <span><svg viewBox="0 0 12 12"><rect x="3" y="3" width="6" height="6" transform="rotate(45 6 6)" fill="none" stroke="var(--k3)" stroke-width="1.4"/></svg>repeater</span>
