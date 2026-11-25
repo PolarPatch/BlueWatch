@@ -1610,6 +1610,17 @@ _CATALOG_NAME_RULES = [
     (re.compile(r'^RNode [0-9A-Fa-f]{4}$'), TYPE_MESH),               # Reticulum LoRa modem
     # Thermal / night-vision optics and laser rangefinder binoculars
     (re.compile(r'^(Burris_BTH|Nighthunter[ -]|STEINER Thermal Handheld|Steiner LRF|LRF X|LRF1535)'), TYPE_CAMERA),
+    # Fieldwatch catalogs 115-118 (Nov 2026)
+    (re.compile(r'^(WirelessONE-|DL-.{10}$|DEI-|LCIRemote|ArrowQ|Kia |AABL|SmartSolar |SmartShunt |Cerbo GX )'),
+     TYPE_VEHICLE),       # Air Lift, Danlaw, Directed remote start, Lippert, Procon, Kia, Motive, Victron
+    (re.compile(r'^(BlueParrott|No Connect TB )'), TYPE_HEADPHONES),  # BlueParrott, Turtle Beach
+    (re.compile(r'^(OontZ|ST-NIMBUS)|AMBEO Soundbar'), TYPE_SPEAKER),
+    (re.compile(r'^(DREO|ALPHA HWR|LEDnetWF|LHB-|PrepWizard|Pura-|PCar-|Rinnai |TM5040 )'),
+     TYPE_SMART_HOME),    # Dreo, Grundfos pump, Magic Home LED, SteamVR base, label printer, Pura, Rinnai, Otodata
+    (re.compile(r'^(Kuna|VIVINT-HUB-|DBC350_|HALIBUT2-)'), TYPE_CAMERA),  # Kuna light camera, Vivint
+    (re.compile(r'^iTAG$'), TYPE_TRACKER),                           # generic key finder, exact name
+    (re.compile(r'^ResMed '), TYPE_HEALTH),                          # sleep machine
+    (re.compile(r'^(PORKCHOP$|M5PORKCHOP)'), TYPE_ATTACK),           # M5Porkchop Wi-Fi attack tool
 ]
 
 VENDOR_COMPANY_ID_MAP = {
@@ -1621,6 +1632,17 @@ VENDOR_COMPANY_ID_MAP = {
     0x0600: TYPE_SMART_HOME,  # iRobot
     0x0753: TYPE_VEHICLE,     # JLG Industries (ClearSky lift telematics)
     0x087F: TYPE_VEHICLE,     # Phillips Connect (trailer telematics)
+    # Fieldwatch catalogs 115-118, checked against the SIG company list
+    0x01A5: TYPE_SMART_HOME,  # Icon Health and Fitness (NordicTrack, ProForm, iFIT)
+    0x03B1: TYPE_SMART_HOME,  # Otodata tank monitors
+    0x0BD3: TYPE_VEHICLE,     # Procon Analytics (Arrow-Q vehicle tracker)
+    0x0BD8: TYPE_SMART_HOME,  # Pura scent diffusers
+    0x038D: TYPE_HEALTH,      # ResMed
+    0x0494: TYPE_HEADPHONES,  # Sennheiser
+    0x00D9: TYPE_HEADPHONES,  # Voyetra Turtle Beach
+    0x086F: TYPE_VEHICLE,     # Trackunit equipment tracker
+    0x02E1: TYPE_VEHICLE,     # Victron Energy (van and boat power)
+    0x0DE8: TYPE_CAMERA,      # Vivint
     COMPANY_ID_GARMIN: TYPE_WATCH,
     COMPANY_ID_XIAOMI: TYPE_PHONE,
     COMPANY_ID_SONOS: TYPE_SPEAKER,
@@ -1646,7 +1668,7 @@ def classify_by_vendor_company_id(manufacturer_data: Optional[dict]) -> Optional
 # Patterns are matched case-insensitively
 # Bump this when the classification rules change: on the next start every
 # stored automatic type is recomputed in the background (manual types are kept).
-CLASSIFIER_VERSION = 13
+CLASSIFIER_VERSION = 14
 
 VENDOR_PATTERNS = [
     # Surveillance and security cameras, matched by the registered vendor name.
@@ -2227,6 +2249,7 @@ _WIFI_TAG_TYPES = {
     "dashcam-ssid": TYPE_VEHICLE, "dashcam-oui": TYPE_VEHICLE, "fleetcam-oui": TYPE_VEHICLE,
     "fleet-router-oui": TYPE_VEHICLE, "car-ssid": TYPE_VEHICLE, "eld-ssid": TYPE_VEHICLE,
     "speaker-ssid": TYPE_SPEAKER, "speaker-oui": TYPE_SPEAKER,
+    "smart-setup-ssid": TYPE_SMART_HOME, "router-ssid": TYPE_NETWORK, "porkchop": TYPE_ATTACK,
 }
 
 

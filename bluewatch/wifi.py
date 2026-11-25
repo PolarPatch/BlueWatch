@@ -79,10 +79,11 @@ SSID_PREFIXES = (
     ("my rogue", "car-ssid", "Nissan Rogue hotspot"),
     # SquachWatch-CYD v1.50: a dashcam's own network for its phone app, and
     # cheap hidden / mini cameras waiting in setup mode, by their app's prefix.
-    ("viofo_", "dashcam-ssid", "VIOFO dashcam"), ("viofo-", "dashcam-ssid", "VIOFO dashcam"),
+    ("viofo", "dashcam-ssid", "VIOFO dashcam"),
     ("blackvue", "dashcam-ssid", "BlackVue dashcam"), ("70mai_", "dashcam-ssid", "70mai dashcam"),
     ("thinkware", "dashcam-ssid", "Thinkware dashcam"), ("nextbase ", "dashcam-ssid", "Nextbase dashcam"),
     ("rove_r", "dashcam-ssid", "Rove dashcam"), ("redtiger_", "dashcam-ssid", "Redtiger dashcam"),
+    ("redtiger-", "dashcam-ssid", "Redtiger dashcam"),
     ("dgk-", "hidden-cam-ssid", "HDWifiCam camera"), ("accq-", "hidden-cam-ssid", "LookCam camera"),
     ("bccq-", "hidden-cam-ssid", "LookCam camera"), ("xccq-", "hidden-cam-ssid", "LookCam camera"),
     ("hcam-", "hidden-cam-ssid", "TinyCam camera"), ("cloudcam_", "hidden-cam-ssid", "YCC365 camera"),
@@ -98,6 +99,18 @@ SSID_PREFIXES = (
     ("xbm-720p-", "drone-ssid", "XBM drone"), ("bebopdrone", "drone-ssid", "Parrot Bebop"), ("bebop2", "drone-ssid", "Parrot Bebop 2"),
     ("jumpingsumo-", "drone-ssid", "Parrot Jumping Sumo"), ("ardrone", "drone-ssid", "Parrot AR.Drone"),
     ("skycontroller", "drone-ssid", "Parrot SkyController"),
+    # Fieldwatch catalogs 115-118: toy drones, car hotspots and tuners, setup
+    # networks (only on while pairing), ISP gateways and shop networks.
+    ("wifi_ufo", "drone-ssid", "Toy camera drone"), ("fly-ufo-", "drone-ssid", "Toy camera drone"),
+    ("ezlynk", "car-ssid", "EZ Lynk vehicle tuner"), ("kia_", "car-ssid", "Kia hotspot"),
+    ("motive ", "car-ssid", "Motive truck hotspot"), ("motive_", "car-ssid", "Motive truck hotspot"),
+    ("keeptruckin", "car-ssid", "Motive truck hotspot"),
+    ("udm setup", "router-ssid", "UniFi Dream Machine in setup"),
+    ("net_ac_", "smart-setup-ssid", "Midea air conditioner in setup"),
+    ("hughesnet", "router-ssid", "HughesNet satellite gateway"), ("hns_", "router-ssid", "HughesNet satellite gateway"),
+    ("ubee", "router-ssid", "Ubee cable gateway"), ("sonicwall", "router-ssid", "SonicWall access point"),
+    ("myoptimum", "router-ssid", "Optimum gateway"), ("myaltice", "router-ssid", "Optimum gateway"),
+    ("optimumwifi", "router-ssid", "Optimum Wi-Fi"),
 )
 # Whole-name shapes, case-sensitive as the devices send them.
 SSID_PATTERNS = (
@@ -108,13 +121,16 @@ SSID_PATTERNS = (
     (re.compile(r'^GoogleHome\d{4}$'), "speaker-ssid", "Google Home speaker in setup"),
     (re.compile(r'^FPV_WIFI__[0-9A-F]{4}$'), "drone-ssid", "Syma FPV drone"),
     (re.compile(r'^GMC.{4}$'), "car-ssid", "GM hotspot"),
+    (re.compile(r'^SmartLife[-_].{4}$'), "smart-setup-ssid", "Tuya / Smart Life device in setup"),
+    (re.compile(r'_TOAST$'), "router-ssid", "Toast point-of-sale network"),
     # Pulsar thermal / night-vision optics (Stream Vision app), Fieldwatch catalog 114
     (re.compile(r'^((Accolade 2 LRF|Axion2?|Digex|Forward F|Helion2?|Krypton2?|Merger|Talion|Telos|Thermion2?|ThermionDuo)_.{4}|(Oryx|Symbion)_.+)$'),
      "optic-ssid", "Pulsar thermal optic"),
 )
 # A provisioned Flock camera's bare network name (Flock-You), exact.
 SSID_EXACT = {"flock": ("flock-ssid", "Flock camera network"),
-              "ic-705": ("radio-ssid", "Icom IC-705 network")}
+              "ic-705": ("radio-ssid", "Icom IC-705 network"),
+              "porkchop": ("porkchop", "M5Porkchop")}
 
 # Address blocks that name the maker. Generic module vendors (Liteon,
 # Espressif, ...) that Flock also uses are not here: alone they would flag
@@ -979,6 +995,11 @@ class WifiWatch:
         if any(i == IE_VENDOR and d[:3] == DJI_DRONEID_OUI for i, d in f.ies):
             tags.append("dji-droneid")
             evidence.append("DJI DroneID beacon")
+        # M5Porkchop marks its frames with vendor element 50:52:4B ("PRK"),
+        # Fieldwatch catalog 118.
+        if any(i == IE_VENDOR and d[:3] == b"PRK" for i, d in f.ies):
+            tags.append("porkchop")
+            evidence.append("M5Porkchop vendor element")
 
         lssid = (f.ssid or "").lower()
         for prefix, tag, label in SSID_PREFIXES:

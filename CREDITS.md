@@ -485,6 +485,18 @@ copied.
   `Mesh.cpp`, `Utils.cpp` encrypt-then-MAC, `BaseChatMesh.cpp` group text).
   These are protocol facts, reimplemented here; no code was copied.
 
+## Review pass 2026-11-25 (Fieldwatch catalogs 115-118)
+
+- [OffGridPete/Fieldwatch](https://github.com/OffGridPete/Fieldwatch)
+  1.2.2, catalogs 115-118 (MIT): Icon Health and Fitness, Otodata, Procon,
+  Pura, ResMed, Sennheiser, Turtle Beach, Trackunit, Victron and Vivint
+  company IDs (checked against the SIG list); Air Lift, Danlaw, Directed,
+  Lippert, Kia, Motive, BlueParrott, OontZ, Soundstream, Dreo, Grundfos,
+  LEDnetWF, SteamVR Lighthouse, PrepWizard, Rinnai, Kuna, iTAG and M5Porkchop
+  names; toy drone, EZ Lynk, Kia, Motive, Redtiger and VIOFO networks; Tuya,
+  Midea and UniFi setup networks; HughesNet, Ubee, SonicWall, Optimum and
+  Toast networks; the M5Porkchop vendor element.
+
 ## Review pass 2026-11-22 (Fieldwatch catalog 114, SquachWatch-CYD v1.50)
 
 - [OffGridPete/Fieldwatch](https://github.com/OffGridPete/Fieldwatch)
