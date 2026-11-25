@@ -87,5 +87,45 @@ class BandMonitorTest(unittest.TestCase):
         self.assertAlmostEqual(self.mon.bands["433.92"].baseline, -31.0)
 
 
+    def _hop(self, a, b, start, minutes):
+        """rtl_433 hopping between two bands every 30 s at the given levels."""
+        t = start
+        end = start + timedelta(minutes=minutes)
+        while t < end:
+            t = _feed(self.mon, "433.920", a, t, 0.5)
+            t = _feed(self.mon, "868.300", b, t, 0.5)
+        return t
+
+    def test_broadband_alarm_at_once(self):
+        t = self._hop(-32.0, -34.0, self.t0, 90)
+        self.mon.take_events()
+        t = _feed(self.mon, "433.920", -15.0, t, 0.5)
+        self.assertEqual(self.mon.take_events(), [])         # one band alone waits its minutes
+        t = _feed(self.mon, "868.300", -16.0, t, 0.5)
+        evs = self.mon.take_events()
+        self.assertEqual([(e.kind, e.freq) for e in evs], [("broadband", "433.92 + 868.3")])
+        self.assertEqual(self.mon.state(self.mon.bands["868.3"], t), "jammed")
+        self._hop(-32.0, -34.0, t, 3)
+        closed = [e for e in self.mon.take_events() if e.kind == "broadband"]
+        self.assertTrue(closed and closed[-1].ended is not None)
+
+    def test_one_loud_band_is_not_broadband(self):
+        t = self._hop(-32.0, -34.0, self.t0, 90)
+        self._hop(-15.0, -34.0, t, 5)
+        self.assertNotIn("broadband", [e.kind for e in self.mon.take_events()])
+
+    def test_loud_buckets_stay_out_of_normal(self):
+        band = rfband.Band("433.92")
+        rows = [{"start": self.t0 - timedelta(minutes=5 * i), "avg": -31.0, "loud": False} for i in range(200, 6, -1)]
+        rows += [{"start": self.t0 - timedelta(minutes=5 * i), "avg": -10.0, "loud": True} for i in range(100, 6, -1)]
+        band.history.extend(sorted(rows, key=lambda r: r["start"]))
+        band._update_baseline(self.t0)
+        self.assertAlmostEqual(band.baseline, -31.0)          # half the day loud: still the quiet normal
+        band.history.clear()
+        band.history.extend({"start": self.t0 - timedelta(minutes=5 * i), "avg": -10.0, "loud": True} for i in range(280, 6, -1))
+        band._update_baseline(self.t0)
+        self.assertAlmostEqual(band.baseline, -10.0)          # loud all day: the new normal
+
+
 if __name__ == "__main__":
     unittest.main()

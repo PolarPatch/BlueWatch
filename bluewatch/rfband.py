@@ -3,6 +3,13 @@ frequency (433.92, 868.3, 868.95 MHz ...), and an alert when a band's
 noise floor stays far above its normal level -- what a car-key or alarm
 jammer looks like from a fixed receiver. Receive only.
 
+Two guards from Scarecrow (anubisdarkwatch/Scarecrow, CC BY 4.0; own code):
+several bands loud at the same time raise a "broadband" alarm at once (one
+ordinary transmitter rarely covers both 433 and 868 MHz, a wideband jammer
+does), and "normal" leaves out the buckets that were over the alert line,
+so a long jamming spell cannot quietly become the new normal (it can only
+when such buckets fill most of a day).
+
 Nothing extra runs for this: rtl_433 itself reports its estimated noise
 level (`-M noise`) and, with `-F log -v`, each retune ("Tuned to
 868.300MHz."), so every noise reading can be put on the right frequency
@@ -24,6 +31,9 @@ BASELINE_HOURS = 24
 BASELINE_SKIP_MINUTES = 30       # the newest buckets are not part of "normal"
 MIN_BASELINE_BUCKETS = 12        # an hour of data before anything alerts
 HYSTERESIS_DB = 3.0
+BROADBAND_MIN_BANDS = 2          # this many bands over the line at once
+BROADBAND_WINDOW_MINUTES = 5     # ... each over it in its latest reading, within this window
+LOUD_SHARE_ACCEPTED = 0.75       # over-the-line buckets count as normal once they fill this share
 NOISE_INTERVAL_SECONDS = 5
 
 _TUNED_RE = re.compile(r"Tuned to ([0-9.]+)\s*MHz", re.I)
@@ -62,6 +72,7 @@ class Bucket:
     start: datetime
     levels: list = field(default_factory=list)
     decodes: int = 0
+    loud: bool = False           # over the alert line when it closed (not part of "normal")
 
     def row(self) -> dict:
         return {
@@ -70,6 +81,7 @@ class Bucket:
             "max": round(max(self.levels), 1) if self.levels else None,
             "n": len(self.levels),
             "decodes": self.decodes,
+            "loud": self.loud,
         }
 
 
@@ -81,6 +93,7 @@ class Event:
     peak: float
     ended: Optional[datetime] = None
     alerted: bool = False
+    kind: str = "band"           # "band" or "broadband" (several bands at once)
 
     @property
     def delta(self) -> float:
@@ -94,6 +107,7 @@ class Event:
             "baseline": round(self.baseline, 1),
             "peak": round(self.peak, 1),
             "delta": self.delta,
+            "kind": self.kind,
         }
 
 
@@ -107,6 +121,7 @@ class Band:
         self.elevated_since: Optional[datetime] = None
         self.event: Optional[Event] = None
         self.baseline: Optional[float] = None
+        self.threshold_db: float = 10     # the monitor's alert line, copied in before each reading
 
     def _bucket_for(self, now: datetime) -> list[dict]:
         """Rolls the current bucket over when `now` is past it; returns the
@@ -116,6 +131,9 @@ class Band:
         done = []
         if self.bucket is None or self.bucket.start != start:
             if self.bucket is not None and (self.bucket.levels or self.bucket.decodes):
+                if self.event is not None or (self.baseline is not None and self.bucket.levels and
+                                              statistics.fmean(self.bucket.levels) >= self.baseline + self.threshold_db):
+                    self.bucket.loud = True
                 row = self.bucket.row()
                 self.history.append(row)
                 done.append(row)
@@ -126,7 +144,10 @@ class Band:
     def _update_baseline(self, now: datetime) -> None:
         lo = now - timedelta(hours=BASELINE_HOURS)
         hi = now - timedelta(minutes=BASELINE_SKIP_MINUTES)
-        vals = [r["avg"] for r in self.history if r["avg"] is not None and lo <= r["start"] <= hi]
+        window = [r for r in self.history if r["avg"] is not None and lo <= r["start"] <= hi]
+        quiet = [r["avg"] for r in window if not r.get("loud")]
+        # Loud buckets stay out of "normal" until they fill most of the day.
+        vals = quiet if len(quiet) > len(window) * (1 - LOUD_SHARE_ACCEPTED) else [r["avg"] for r in window]
         self.baseline = statistics.median(vals) if len(vals) >= MIN_BASELINE_BUCKETS else None
 
     def decodes_since(self, since: datetime) -> int:
@@ -149,6 +170,7 @@ class BandMonitor:
         self.pending_rows: list[tuple[str, dict]] = []   # finished buckets not yet stored
         self.pending_events: list[Event] = []            # opened/closed events not yet stored/alerted
         self.running = False
+        self.broadband: Optional[Event] = None
 
     # -- setup -----------------------------------------------------------
 
@@ -216,6 +238,7 @@ class BandMonitor:
         band = self._band(self.current)
         if band is None:
             return
+        band.threshold_db = self.threshold_db
         for row in band._bucket_for(now):
             self.pending_rows.append((band.freq, row))
         band.bucket.levels.append(level)
@@ -228,6 +251,7 @@ class BandMonitor:
         band = self._band(freq_label(mhz) if mhz else self.current)
         if band is None:
             return
+        band.threshold_db = self.threshold_db
         for row in band._bucket_for(now):
             self.pending_rows.append((band.freq, row))
         band.bucket.decodes += 1
@@ -259,6 +283,32 @@ class BandMonitor:
                 band.event.ended = now
                 self.pending_events.append(band.event)
                 band.event = None
+        self._judge_broadband(now)
+
+    def _over(self, band: Band, now: datetime, margin: float) -> bool:
+        """The band's latest reading, within the window, is `margin` dB or more over normal."""
+        return (band.baseline is not None and band.last_level is not None and band.last_at is not None
+                and now - band.last_at <= timedelta(minutes=BROADBAND_WINDOW_MINUTES)
+                and band.last_level >= band.baseline + margin)
+
+    def _judge_broadband(self, now: datetime) -> None:
+        """Several bands over the line at once: alarm without waiting."""
+        loud = sorted((b for b in self.bands.values() if self._over(b, now, self.threshold_db)), key=lambda b: float(b.freq))
+        if len(loud) >= BROADBAND_MIN_BANDS:
+            level = statistics.fmean(b.last_level for b in loud)
+            if self.broadband is None:
+                ev = Event(" + ".join(b.freq for b in loud), now, statistics.fmean(b.baseline for b in loud),
+                           level, kind="broadband")
+                self.broadband = ev
+                self.events.appendleft(ev)
+                self.pending_events.append(ev)
+            else:
+                self.broadband.peak = max(self.broadband.peak, level)
+        elif self.broadband is not None and sum(
+                1 for b in self.bands.values() if self._over(b, now, self.threshold_db - HYSTERESIS_DB)) < BROADBAND_MIN_BANDS:
+            self.broadband.ended = now
+            self.pending_events.append(self.broadband)
+            self.broadband = None
 
     def take_rows(self) -> list[tuple[str, dict]]:
         rows, self.pending_rows = self.pending_rows, []
@@ -271,7 +321,7 @@ class BandMonitor:
     # -- output ----------------------------------------------------------
 
     def state(self, band: Band, now: datetime) -> str:
-        if band.event is not None:
+        if band.event is not None or (self.broadband is not None and band.freq in self.broadband.freq.split(" + ")):
             return "jammed"
         if band.baseline is None:
             return "learning"

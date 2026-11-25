@@ -720,7 +720,7 @@ async def init_db() -> None:
                 await db.commit()
             except Exception:
                 pass  # Column already exists
-        for column, column_type in (("zone", "TEXT"), ("ring", "TEXT")):
+        for column, column_type in (("zone", "TEXT"), ("ring", "TEXT"), ("rssi_offsets", "TEXT")):
             try:
                 await db.execute(f"ALTER TABLE ears ADD COLUMN {column} {column_type}")
                 await db.commit()
@@ -3180,7 +3180,7 @@ async def list_ears() -> list[dict]:
         db.row_factory = aiosqlite.Row
         async with db.execute(
             "SELECT e.id, e.name, e.token_hint, e.enabled, e.created_at, e.last_contact,"
-            " e.last_address, e.software, e.heard_total, e.zone, e.ring,"
+            " e.last_address, e.software, e.heard_total, e.zone, e.ring, e.rssi_offsets,"
             " (SELECT COUNT(DISTINCT h.mac) FROM ear_heard h WHERE h.ear_id = e.id"
             "    AND h.last_heard >= ?) AS devices_today"
             " FROM ears e ORDER BY e.name COLLATE NOCASE",
@@ -3200,8 +3200,12 @@ async def get_ear_by_token_hash(token_hash: str) -> Optional[dict]:
 
 
 async def update_ear(ear_id: int, name: Optional[str] = None, enabled: Optional[bool] = None,
-                     zone: Optional[str] = None, ring: Optional[str] = None) -> bool:
+                     zone: Optional[str] = None, ring: Optional[str] = None,
+                     rssi_offsets: Optional[str] = None) -> bool:
     sets, args = [], []
+    if rssi_offsets is not None:
+        sets.append("rssi_offsets = ?")
+        args.append(rssi_offsets or None)
     if zone is not None:
         sets.append("zone = ?")
         args.append(zone or None)
@@ -3779,7 +3783,8 @@ async def get_rf_band_events(limit: int = 30) -> list[dict]:
             rows = await cursor.fetchall()
     return [
         {"freq": f, "started": st, "ended": en, "baseline": b, "peak": p,
-         "delta": round(p - b, 1) if p is not None and b is not None else None}
+         "delta": round(p - b, 1) if p is not None and b is not None else None,
+         "kind": "broadband" if " + " in (f or "") else "band"}
         for f, st, en, b, p in rows
     ]
 

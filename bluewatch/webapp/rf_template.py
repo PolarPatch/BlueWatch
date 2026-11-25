@@ -760,9 +760,9 @@ RF_TEMPLATE = r"""<!DOCTYPE html>
                     '<div class="band-chart">' + bandChart(hist, band.baseline, lim) + '</div></div>';
             });
             document.getElementById('band-rows').innerHTML = html;
-            document.getElementById('band-hint').textContent = 'Noise floor per frequency, last 24 h (dashed: normal and the alert line ' + b.threshold_db + ' dB over it). A floor that stays over the line for ' + b.min_minutes + ' min can be a jammer.' + (b.running ? '' : ' rtl_433 is not running.');
+            document.getElementById('band-hint').textContent = 'Noise floor per frequency, last 24 h (dashed: normal and the alert line ' + b.threshold_db + ' dB over it). A floor that stays over the line for ' + b.min_minutes + ' min can be a jammer; two bands over it at the same time alarm at once.' + (b.running ? '' : ' rtl_433 is not running.');
             var ev = (b.events || []).slice(0, 8).map(function(e) {
-                return '<span><b>' + bandEsc(e.freq) + ' MHz</b> ' + bandEsc(bandWhen(e.started)) + (e.ended ? ' &ndash; ' + bandEsc(bandWhen(e.ended)) : ' &ndash; still going') +
+                return '<span><b>' + bandEsc(e.freq) + ' MHz</b>' + (e.kind === 'broadband' ? ' several bands at once,' : '') + ' ' + bandEsc(bandWhen(e.started)) + (e.ended ? ' &ndash; ' + bandEsc(bandWhen(e.ended)) : ' &ndash; still going') +
                     ', ' + (e.delta != null ? '+' + Number(e.delta).toFixed(0) : '?') + ' dB over normal</span>';
             }).join('');
             document.getElementById('band-events').innerHTML = ev ? '<span class="stat-cap">Possible jamming</span>' + ev : '';

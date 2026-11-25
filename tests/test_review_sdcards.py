@@ -50,5 +50,15 @@ class SdCardTest(unittest.TestCase):
         self.assertIsNone(gattnames.name("12345678-0000-0000-0000-000000000000"))
 
 
+class EarCalibrationTest(unittest.TestCase):
+    def test_parse_and_offset(self):
+        from bluewatch import ears
+        offs = ears.parse_offsets('{"": -6, "Kitchen": 3, "Hall": 0, "Bad": "x", "Far": 99}')
+        self.assertEqual(offs, {"": -6.0, "Kitchen": 3.0, "Far": 30.0})
+        self.assertEqual(ears.offset_for(offs, "Kitchen"), -3.0)
+        self.assertEqual(ears.offset_for(offs, "Garage"), -6.0)
+        self.assertEqual(ears.parse_offsets("not json"), {})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -387,6 +387,7 @@ class WebServer:
         self.app.router.add_get("/api/ears", self.api_list_ears)
         self.app.router.add_post("/api/ears", self.api_create_ear)
         self.app.router.add_put("/api/ears/{ear_id}", self.api_update_ear)
+        self.app.router.add_post("/api/ears-local", self.api_ears_local)
         self.app.router.add_delete("/api/ears/{ear_id}", self.api_delete_ear)
         self.app.router.add_get("/api/device/{mac}/ears", self.api_device_ears)
         self.app.router.add_get("/api/rtl433-settings", self.api_get_rtl433_settings)
@@ -3136,7 +3137,22 @@ class WebServer:
         for row in rows:
             row["enabled"] = bool(row["enabled"])
             row["status"] = ears.HUB.ear_status(row["id"])
-        return json_response({"ears": rows, "protocol": ears.PROTOCOL_VERSION})
+            row["rssi_offsets"] = ears.parse_offsets(row.get("rssi_offsets"))
+        return json_response({"ears": rows, "protocol": ears.PROTOCOL_VERSION,
+                              "local_rssi_offset": await self._local_rssi_offset()})
+
+    async def _local_rssi_offset(self) -> float:
+        return ears.parse_offsets({"": await db.get_raw_setting("local_rssi_offset") or 0}).get("", 0.0)
+
+    async def api_ears_local(self, request: web.Request) -> web.Response:
+        """Calibration of BlueWatch's own radio for "nearest ear": {"offset": dB}."""
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "bad request"}, status=400)
+        value = ears.parse_offsets({"": data.get("offset")}).get("", 0.0)
+        await db.set_setting("local_rssi_offset", str(value))
+        return json_response({"status": "ok", "local_rssi_offset": value})
 
     async def api_create_ear(self, request: web.Request) -> web.Response:
         try:
@@ -3167,7 +3183,11 @@ class WebServer:
         ring = data.get("ring")
         if ring is not None:
             ring = str(ring)
-        ok = await db.update_ear(ear_id, name=name, enabled=None if enabled is None else bool(enabled), zone=zone, ring=ring)
+        offsets = None
+        if "rssi_offsets" in data:
+            offsets = json.dumps(ears.parse_offsets(data.get("rssi_offsets")))
+        ok = await db.update_ear(ear_id, name=name, enabled=None if enabled is None else bool(enabled), zone=zone, ring=ring,
+                                 rssi_offsets=offsets)
         self._ear_cache.clear()
         return json_response({"status": "ok"} if ok else {"error": "not found"}, status=200 if ok else 404)
 
@@ -3185,18 +3205,25 @@ class WebServer:
         """Who hears this device: the built-in radio and every remote ear,
         live (last 10 minutes) plus the stored per-listener history."""
         mac = request.match_info["mac"].upper()
-        names = {row["id"]: row["name"] for row in await db.list_ears()}
+        ear_rows = await db.list_ears()
+        names = {row["id"]: row["name"] for row in ear_rows}
+        offsets = {row["id"]: ears.parse_offsets(row.get("rssi_offsets")) for row in ear_rows}
         live = []
         if self._scanner is not None:
             local = self._scanner.get_live_rssi(mac)
             if local is not None and local["seconds_ago"] <= 600:
                 live.append({"ear": "BlueWatch", "listener": "this unit", "local": True,
-                             "rssi": local["rssi"], "seconds_ago": round(local["seconds_ago"], 1)})
+                             "rssi": local["rssi"], "seconds_ago": round(local["seconds_ago"], 1),
+                             "offset": await self._local_rssi_offset()})
         for row in ears.HUB.live_for(mac):
             live.append({"ear": names.get(row["ear_id"], "ear"), "listener": row["listener"],
-                         "local": False, "rssi": row["rssi"], "seconds_ago": row["seconds_ago"]})
+                         "local": False, "rssi": row["rssi"], "seconds_ago": row["seconds_ago"],
+                         "offset": ears.offset_for(offsets.get(row["ear_id"], {}), row["listener"])})
+        for r in live:
+            # "nearest" compares calibrated levels (Config > Ears)
+            r["rssi_cal"] = round(r["rssi"] + r["offset"], 1)
         recent = [r for r in live if r["seconds_ago"] <= 60]
-        nearest = max(recent, key=lambda r: r["rssi"]) if len(recent) > 1 else None
+        nearest = max(recent, key=lambda r: r["rssi_cal"]) if len(recent) > 1 else None
         history = await db.get_ear_heard_for_device(mac)
         return json_response({
             "mac": mac,

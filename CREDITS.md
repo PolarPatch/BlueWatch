@@ -623,3 +623,13 @@ against the IEEE registrant name before use:
   registry, OUI-Spy, FlipDeFlock and vendor manuals. Rows it marks as
   guesses ("inferred") were not taken, nor three "Meta" blocks that IEEE
   lists under Apple and HPE.
+
+### Scarecrow (review 2026-11-25)
+
+[anubisdarkwatch/Scarecrow](https://github.com/anubisdarkwatch/Scarecrow)
+(CC BY 4.0), receive-only firmware for the Evil Crow RF V2. Ideas only, own
+code: a per-node RSSI calibration offset so an amplified listener and a plain
+one compare fairly (per ear and per listener for "nearest ear"), an alarm
+when several bands are loud at the same time (broadband jamming), and a
+noise floor that is slow to rise (buckets over the alert line stay out of
+"normal" until they fill most of a day).

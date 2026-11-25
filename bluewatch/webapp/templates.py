@@ -3756,7 +3756,7 @@ HTML_TEMPLATE = """
             } catch (error) { return; }
             if (mac !== currentDeviceMac || !data.has_ears) return;
             const live = (data.live || []).slice().sort(function(a, b) {
-                return (a.seconds_ago > 60) - (b.seconds_ago > 60) || b.rssi - a.rssi;
+                return (a.seconds_ago > 60) - (b.seconds_ago > 60) || (b.rssi_cal != null ? b.rssi_cal : b.rssi) - (a.rssi_cal != null ? a.rssi_cal : a.rssi);
             });
             const nearest = data.nearest;
             // One ear (e.g. a single Home Assistant) -> the room name says it
@@ -3768,13 +3768,14 @@ HTML_TEMPLATE = """
                 html += '<div style="margin-bottom: 0.35rem;">Nearest: <strong style="color: var(--accent-blue, #58a6ff);">' + escapeHtml(earLabel(nearest)) + '</strong></div>';
             }
             html += live.map(function(r) {
-                const pct = Math.max(4, Math.min(100, Math.round((r.rssi + 100) / 70 * 100)));
+                const lvl = r.rssi_cal != null ? r.rssi_cal : r.rssi;
+                const pct = Math.max(4, Math.min(100, Math.round((lvl + 100) / 70 * 100)));
                 const stale = r.seconds_ago > 60;
                 const isNearest = nearest && earLabel(r) === earLabel(nearest);
                 return '<div style="display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr 4.2rem 3.2rem; gap: 0.5rem; align-items: center; opacity: ' + (stale ? '0.5' : '1') + ';">' +
                     '<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;' + (isNearest ? ' font-weight: 600;' : '') + '" title="' + escapeHtml(earLabel(r)) + '">' + escapeHtml(rowLabel(r)) + '</span>' +
                     '<span style="height: 6px; border-radius: 3px; background: var(--bg-tertiary);"><span style="display: block; height: 100%; width: ' + pct + '%; border-radius: 3px; background: ' + (isNearest ? 'var(--accent-blue, #58a6ff)' : 'var(--text-muted)') + ';"></span></span>' +
-                    '<span class="mono" style="text-align: right;">' + r.rssi + ' dBm</span>' +
+                    '<span class="mono" style="text-align: right;"' + (r.offset ? ' title="' + r.rssi + ' dBm heard, ' + (r.offset > 0 ? '+' : '') + r.offset + ' dB calibration"' : '') + '>' + Math.round(lvl) + ' dBm' + (r.offset ? '*' : '') + '</span>' +
                     '<span class="mono" style="text-align: right; color: var(--text-muted);">' + formatDurationCompact(r.seconds_ago) + '</span>' +
                     '</div>';
             }).join('');
@@ -5905,15 +5906,24 @@ SETTINGS_TEMPLATE = """
                 el.innerHTML = '<span style="color: var(--text-muted);">No ears yet. Create a token below to add one.</span>';
                 return;
             }
-            el.innerHTML = rows.map(function(e) {
+            const calHint = '<div style="font-size: 0.72rem; color: var(--text-muted); padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-color);">' +
+                '<strong style="color: var(--text-secondary);">Calibration</strong> · dB added to what a listener hears before Device Details picks the nearest one. ' +
+                'An ear with an amplifier or a better antenna reads louder than it is: give it a minus. Test with one device placed the same distance from two listeners. ' +
+                '<div style="margin-top: 0.35rem; display: flex; gap: 0.4rem; align-items: center;">This BlueWatch (own radio) ' + '<input type="number" step="1" min="-30" max="30" class="form-input" style="width: 3.8rem !important; min-width: 0 !important; padding: 0.1rem 0.3rem;" data-ear-local-cal="1" value="' + (data.local_rssi_offset || 0) + '" title="dB added before the nearest listener is picked">' + ' dB</div></div>';
+            el.innerHTML = calHint + rows.map(function(e) {
+                const offs = e.rssi_offsets || {};
                 const st = e.status || {};
                 let dot, state;
                 if (!e.enabled) { dot = 'var(--text-muted)'; state = 'paused'; }
                 else if (st.online) { dot = 'var(--accent-green, #3fb950)'; state = 'listening · ' + earAgo(st.seconds_since); }
                 else if (e.last_contact) { dot = 'var(--accent-amber, #d29922)'; state = 'quiet · last ' + new Date(e.last_contact).toLocaleString(); }
                 else { dot = 'var(--text-muted)'; state = 'waiting for first contact'; }
-                const listeners = (st.listeners || []).map(function(l) {
-                    return '<span style="display: inline-block; padding: 0.05rem 0.45rem; margin: 0.15rem 0.25rem 0 0; border: 1px solid var(--border-color); border-radius: 999px; opacity: ' + (l.seconds_since > 120 ? '0.55' : '1') + ';">' + earEsc(l.name) + '</span>';
+                const names = (st.listeners || []).map(function(l) { return l.name; });
+                Object.keys(offs).forEach(function(k) { if (k && names.indexOf(k) < 0) names.push(k); });
+                const listeners = names.map(function(name) {
+                    const l = (st.listeners || []).filter(function(x) { return x.name === name; })[0];
+                    return '<span style="display: inline-flex; gap: 0.3rem; align-items: center; padding: 0.05rem 0.2rem 0.05rem 0.45rem; margin: 0.15rem 0.25rem 0 0; border: 1px solid var(--border-color); border-radius: 999px; opacity: ' + (!l || l.seconds_since > 120 ? '0.55' : '1') + ';">' + earEsc(name) +
+                        (name !== 'ear' ? ' ' + '<input type="number" step="1" min="-30" max="30" class="form-input" style="width: 3.8rem !important; min-width: 0 !important; padding: 0.1rem 0.3rem;" data-ear-cal="' + e.id + '" data-ear-listener="' + earEsc(name) + '" value="' + (offs[name] || 0) + '" title="dB added before the nearest listener is picked">' : '') + '</span>';
                 }).join('');
                 return '<div style="display: flex; gap: 0.75rem; align-items: flex-start; justify-content: space-between; padding: 0.6rem 0; border-bottom: 1px solid var(--border-color);">' +
                     '<div style="min-width: 0;">' +
@@ -5929,6 +5939,7 @@ SETTINGS_TEMPLATE = """
                     ['', 'outer', 'inner'].map(function(r) { return '<option value="' + r + '"' + ((e.ring || '') === r ? ' selected' : '') + '>' +
                         (r === 'outer' ? 'Outer (edge of the property)' : r === 'inner' ? 'Inner (near the house)' : 'Not in the perimeter') + '</option>'; }).join('') +
                     '</select></div>' +
+                    '<div style="margin-top: 0.35rem; display: flex; gap: 0.4rem; align-items: center; font-size: 0.72rem;">Calibration, whole ear ' + '<input type="number" step="1" min="-30" max="30" class="form-input" style="width: 3.8rem !important; min-width: 0 !important; padding: 0.1rem 0.3rem;" data-ear-cal="' + e.id + '" data-ear-listener="" value="' + (offs[''] || 0) + '" title="dB added before the nearest listener is picked">' + ' dB</div>' +
                     '</div>' +
                     '<div style="display: flex; gap: 0.4rem; flex-shrink: 0;">' +
                     '<button class="btn" style="padding: 0.25rem 0.6rem;" data-ear-toggle="' + e.id + '" data-ear-enabled="' + (e.enabled ? '1' : '0') + '">' + (e.enabled ? 'Pause' : 'Resume') + '</button>' +
@@ -5938,6 +5949,21 @@ SETTINGS_TEMPLATE = """
         }
 
         document.addEventListener('change', async function(ev) {
+            if (ev.target.closest('[data-ear-local-cal]')) {
+                await fetch('/api/ears-local', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ offset: +ev.target.value || 0 }) });
+                showStatus('Calibration saved', 'success');
+                return;
+            }
+            const cal = ev.target.closest('[data-ear-cal]');
+            if (cal) {
+                const id = cal.getAttribute('data-ear-cal'), map = {};
+                document.querySelectorAll('[data-ear-cal]').forEach(function(i) {
+                    if (i.getAttribute('data-ear-cal') === id && +i.value) map[i.getAttribute('data-ear-listener')] = +i.value;
+                });
+                await fetch('/api/ears/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rssi_offsets: map }) });
+                showStatus('Calibration saved', 'success');
+                return;
+            }
             const z = ev.target.closest('[data-ear-zone]'), r = ev.target.closest('[data-ear-ring]');
             if (!z && !r) return;
             const id = (z || r).getAttribute(z ? 'data-ear-zone' : 'data-ear-ring');
@@ -10506,7 +10532,7 @@ LIVE_TEMPLATE = """
             } catch (error) { return; }
             if (mac !== currentDeviceMac || !data.has_ears) return;
             const live = (data.live || []).slice().sort(function(a, b) {
-                return (a.seconds_ago > 60) - (b.seconds_ago > 60) || b.rssi - a.rssi;
+                return (a.seconds_ago > 60) - (b.seconds_ago > 60) || (b.rssi_cal != null ? b.rssi_cal : b.rssi) - (a.rssi_cal != null ? a.rssi_cal : a.rssi);
             });
             const nearest = data.nearest;
             // One ear (e.g. a single Home Assistant) -> the room name says it
@@ -10518,13 +10544,14 @@ LIVE_TEMPLATE = """
                 html += '<div style="margin-bottom: 0.35rem;">Nearest: <strong style="color: var(--accent-blue, #58a6ff);">' + escapeHtml(earLabel(nearest)) + '</strong></div>';
             }
             html += live.map(function(r) {
-                const pct = Math.max(4, Math.min(100, Math.round((r.rssi + 100) / 70 * 100)));
+                const lvl = r.rssi_cal != null ? r.rssi_cal : r.rssi;
+                const pct = Math.max(4, Math.min(100, Math.round((lvl + 100) / 70 * 100)));
                 const stale = r.seconds_ago > 60;
                 const isNearest = nearest && earLabel(r) === earLabel(nearest);
                 return '<div style="display: grid; grid-template-columns: minmax(7rem, 12rem) 1fr 4.2rem 3.2rem; gap: 0.5rem; align-items: center; opacity: ' + (stale ? '0.5' : '1') + ';">' +
                     '<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;' + (isNearest ? ' font-weight: 600;' : '') + '" title="' + escapeHtml(earLabel(r)) + '">' + escapeHtml(rowLabel(r)) + '</span>' +
                     '<span style="height: 6px; border-radius: 3px; background: var(--bg-tertiary);"><span style="display: block; height: 100%; width: ' + pct + '%; border-radius: 3px; background: ' + (isNearest ? 'var(--accent-blue, #58a6ff)' : 'var(--text-muted)') + ';"></span></span>' +
-                    '<span class="mono" style="text-align: right;">' + r.rssi + ' dBm</span>' +
+                    '<span class="mono" style="text-align: right;"' + (r.offset ? ' title="' + r.rssi + ' dBm heard, ' + (r.offset > 0 ? '+' : '') + r.offset + ' dB calibration"' : '') + '>' + Math.round(lvl) + ' dBm' + (r.offset ? '*' : '') + '</span>' +
                     '<span class="mono" style="text-align: right; color: var(--text-muted);">' + formatDurationCompact(r.seconds_ago) + '</span>' +
                     '</div>';
             }).join('');

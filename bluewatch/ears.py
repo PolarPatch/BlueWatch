@@ -49,6 +49,40 @@ MAX_MAP_ENTRIES = 8
 MAX_UUIDS = 24
 MAX_PAYLOAD_BYTES = 255         # one manufacturer/service-data blob
 ONLINE_SECONDS = 90             # an ear with no batch for this long is "quiet"
+# Calibration: dB added to what a listener hears before "nearest ear" is
+# picked, so an amplified ear and a plain one compare fairly. Per ear ("")
+# and per listener (a Home Assistant proxy by name). Idea from Scarecrow's
+# per-node RSSI offset (anubisdarkwatch/Scarecrow, CC BY 4.0); own code.
+OFFSET_LIMIT_DB = 30
+
+
+def parse_offsets(value) -> dict[str, float]:
+    """A stored or posted offsets map -> {listener or "": dB}, clamped and
+    without zeros. Takes a dict or its JSON text; anything else is {}."""
+    import json
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, float] = {}
+    for k, v in list(value.items())[:64]:
+        if not isinstance(k, str) or len(k) > 60 or isinstance(v, bool):
+            continue
+        try:
+            v = round(max(-OFFSET_LIMIT_DB, min(OFFSET_LIMIT_DB, float(v))), 1)
+        except (TypeError, ValueError):
+            continue
+        if v:
+            out[k] = v
+    return out
+
+
+def offset_for(offsets: dict[str, float], listener: str) -> float:
+    """The ear's own offset plus the listener's."""
+    return offsets.get("", 0.0) + (offsets.get(listener, 0.0) if listener else 0.0)
 
 _MAC_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")

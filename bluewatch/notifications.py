@@ -710,6 +710,18 @@ class NotificationManager:
         if not self._settings or not self._settings.ntfy_enabled or not self._settings.rf_jam_alert_enabled:
             return
         minutes = max(1, int((datetime.now() - event["started"]).total_seconds() // 60))
+        if event.get("kind") == "broadband":
+            await self._send_notification(
+                title=f"Possible RF jamming on several bands ({event['freq']} MHz)",
+                message=(
+                    f"The noise floor rose {event['delta']:+.0f} dB over normal on {event['freq']} MHz at the same time. "
+                    "One ordinary transmitter rarely covers these bands together; a wideband jammer does."
+                ),
+                priority=4,
+                tags=["warning", "radio"],
+                cooldown_key="rf_jam:broadband",
+            )
+            return
         await self._send_notification(
             title=f"Possible RF jamming on {event['freq']} MHz",
             message=(
