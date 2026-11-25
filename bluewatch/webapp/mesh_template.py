@@ -514,19 +514,19 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             var msgs = data.messages || [];
             if (msgs.length) oldest = msgs[msgs.length - 1].id;
             ['meshtastic', 'meshcore'].forEach(function(n) {
-                var box = document.getElementById('list-' + n), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+                // Newest on top, oldest at the bottom; "Older messages" adds below.
+                var box = document.getElementById('list-' + n), keep = box.scrollTop;
                 var mine = msgs.filter(function(m) { return m.network === n; });
                 if (!append) box.textContent = '';
                 if (!append && !mine.length) box.appendChild(el('div', 'empty', query ? 'No messages match.' : 'No messages yet. Connect a node or a LoRa listener under Node connection.'));
-                mine.slice().reverse().forEach(function(m) { var r = row(m); if (/ \(sent\)$/.test(m.sender_name || '')) r.classList.add('mine');
-                    if (append) box.insertBefore(r, box.firstChild); else box.appendChild(r); });
+                mine.forEach(function(m) { var r = row(m); if (/ \(sent\)$/.test(m.sender_name || '')) r.classList.add('mine'); box.appendChild(r); });
                 var chans = {}; mine.forEach(function(m) { if (m.channel) chans[m.channel] = 1; });
                 var sel = document.getElementById('chan-' + n), cur = sel.value;
                 var opts = Object.keys(chans); var def = n === 'meshtastic' ? (meshCfg.meshtastic_channel || 'LongFast') : 'Public';
                 if (opts.indexOf(def) < 0) opts.unshift(def);
                 sel.innerHTML = opts.map(function(c) { return '<option>' + c.replace(/[<>&"]/g, '') + '</option>'; }).join('');
                 if (cur && opts.indexOf(cur) >= 0) sel.value = cur;
-                if (!append && atBottom) box.scrollTop = box.scrollHeight;
+                if (!append) box.scrollTop = keep < 40 ? 0 : keep;
             });
             more.style.display = msgs.length >= 200 ? '' : 'none';
         }).catch(function() {});
