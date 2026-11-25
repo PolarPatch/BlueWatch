@@ -126,8 +126,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .about p + p { margin-top: 0.4rem; }
 
     /* Day ring (meshactivity.py): same build as the RF log's Around the clock. */
-    .md-card { margin-bottom: 0.75rem; background: var(--ui-card, var(--bg-panel)); border: 1px solid var(--border-color); padding: 0.8rem 1rem; }
-    .md-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 0.75rem; margin-bottom: 0.6rem; }
+    .md-card { margin-bottom: 0.4rem; background: var(--ui-card, var(--bg-panel)); border: 1px solid var(--border-color); padding: 0.6rem 0.8rem; }
+    .md-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 0.75rem; margin-bottom: 0.45rem; }
     .md-head .cap2 { font-size: 0.55rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
     .md-head .hint { font-size: 0.65rem; color: var(--text-muted); }
     .md-grid { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 1.4rem; align-items: start; }
@@ -182,7 +182,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     @media (max-width: 900px) { .md-grid { grid-template-columns: 1fr; } .md-ring { max-width: 340px; margin: 0 auto 1rem; width: 100%; } }
     /* Node radar: own code after wadamesh's Nearby app and the T-Pager radar */
     /* Radar left, its controls and list right, sharing the height. */
-    .mr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.9rem; align-items: stretch; margin-bottom: 0.6rem; }
+    .mr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6rem; align-items: stretch; margin-bottom: 0.4rem; }
     .mr-radar { position: relative; aspect-ratio: 1.35 / 1; width: 100%; background: var(--ui-card-2, var(--bg-tertiary)); padding: 0.9rem 1.1rem; box-sizing: border-box; }
     .mr-radar canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
     .mr-clock { position: absolute; top: 1rem; left: 1.3rem; pointer-events: none; }
@@ -220,8 +220,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-row.h:hover { background: var(--ui-card-2, var(--bg-tertiary)); }
     .mr-row.h span { text-align: right; }
     .mr-row.h span:nth-child(2) { text-align: left; }
-    .mr-pos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.65rem; color: var(--text-muted); }
-    .mr-pos input { flex: 1; min-width: 12rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
+    #mr-card .md-head { flex-wrap: nowrap; align-items: center; }
+    .mr-pos { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.65rem; color: var(--text-muted); margin-left: 1rem; }
+    .mr-pos input { flex: 0 1 18rem; min-width: 10rem; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; padding: 0.3rem 0.45rem; }
     .mr-pos-msg { font-size: 0.62rem; }
     @media (max-width: 900px) { .mr-grid { grid-template-columns: 1fr; } .mr-radar { aspect-ratio: 1.25 / 1; } .mr-side { grid-template-rows: 15rem 8rem; } .mr-time { font-size: 1.8rem; } .mr-date { font-size: 0.7rem; } }
     @media (max-width: 560px) { .mr-row { grid-template-columns: 0.9rem minmax(0, 1fr) 3.8rem 4rem; } .mr-row .hp, .mr-row .ag, .mr-row .sg { display: none; } .mr-kv { grid-template-columns: auto 1fr; } }
@@ -282,7 +283,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     <div class="md-card" id="mr-card">
         <div class="md-head">
             <span class="cap2">Node radar</span>
-            <span class="hint mr-sum"></span>
+            <form class="mr-pos"><label>Your position</label><input placeholder="latitude, longitude (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-pos-msg"></span><span class="mr-chips"></span></form>
         </div>
         <div class="mr-grid">
             <div class="mr-radar"><canvas role="img" aria-label="Radar of the nodes around you, by distance and direction; north is up"></canvas>
@@ -293,7 +294,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="mr-sel"></div>
             </div>
         </div>
-        <form class="mr-pos"><label>Your position</label><input placeholder="latitude, longitude (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-pos-msg"></span><span class="mr-chips"></span></form>
         <div class="md-legend">
             <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" fill="var(--k5)"/></svg>companion</span>
             <span><svg viewBox="0 0 12 12"><rect x="3" y="3" width="6" height="6" transform="rotate(45 6 6)" fill="none" stroke="var(--k3)" stroke-width="1.4"/></svg>repeater</span>
@@ -1069,7 +1069,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                     '<span class="dist">' + (n.distance_m != null ? km(n.distance_m) : '–') + '</span><span class="brg">' + (n.bearing != null ? esc(n.cardinal) + ' ' + Math.round(n.bearing) + '°' : '') + '</span>' +
                     '<span class="hp">' + hops(n.min_hops) + '</span><span class="sg">' + (n.rssi != null ? Math.round(n.rssi) + ' dBm' : '') + '</span><span class="ag">' + age(n.age_s) + '</span></button>';
             }).join('') : '<div class="md-empty">No nodes yet. They come from your own Meshtastic or MeshCore node, or a LoRa listener (Node connection below).</div>';
-            card.querySelector('.mr-sum').textContent = (d.here ? 'Centre: ' + (d.own_name ? d.own_name + ', ' : '') + 'position from ' + d.here.source : 'No position for the centre yet') + ' · ' + (d.nodes || []).length + ' nodes heard, ' + nodes.length + ' on the radar' + (d.unplaced ? ', ' + d.unplaced + ' without a position' : '');
             var inp = card.querySelector('.mr-pos input');
             if (inp && document.activeElement !== inp) inp.value = d.position_text || '';
         }
