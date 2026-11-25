@@ -122,8 +122,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .node .direct { color: #3fb950; }
     .nodes-list { max-height: 30rem; overflow-y: auto; }
     @media (max-width: 900px) { .node { grid-template-columns: 1fr auto; } .node .opt { display: none; } .node.h { display: none; } }
-    .about { margin-top: 0.75rem; color: var(--text-muted); font-size: 0.72rem; max-width: 60rem; }
-    .about p + p { margin-top: 0.4rem; }
+    .about { margin-top: 0.5rem; color: var(--text-muted); font-size: 0.62rem; line-height: 1.45; max-width: none; }
+    .about p + p { margin-top: 0.2rem; }
 
     /* Day ring (meshactivity.py): same build as the RF log's Around the clock. */
     .md-card { margin-bottom: 0.4rem; background: var(--ui-card, var(--bg-panel)); border: 1px solid var(--border-color); padding: 0.6rem 0.8rem; }
@@ -196,7 +196,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .mr-chips label { font-size: 0.62rem; color: var(--text-muted); }
     .mr-count { position: absolute; bottom: 1rem; left: 1.3rem; font-size: 0.95rem; color: var(--text-primary); pointer-events: none; }
     .mr-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 7.4rem; gap: 0.5rem; min-width: 0; min-height: 0; }
-    .mr-chips { display: flex; gap: 0.4rem; align-items: center; margin-left: auto; }
+    .mr-chips { display: flex; gap: 0.4rem; align-items: center; margin-left: 0.6rem; }
     .mr-chips .btn.on { border-color: var(--ui-accent, var(--accent-blue)); color: var(--text-primary); }
     .mr-zoom { background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--text-primary); font: inherit; font-size: 0.7rem; padding: 0.25rem 0.4rem; }
     .mr-dot { display: inline-block; width: 10px; height: 10px; margin-right: 0.4rem; vertical-align: -1px; }
@@ -278,20 +278,17 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <h1>Mesh</h1>
             <p class="note">Messages on the public Meshtastic and MeshCore channels, read from your own node. Direct messages and private channels are never logged.</p>
         </div>
-        <div class="controls">
-            <input class="search" id="search" type="search" placeholder="Search text or sender">
-        </div>
     </div>
 
     <div class="md-card" id="mr-card">
         <div class="md-head">
             <span class="cap2">Node radar</span>
-            <span class="mr-chips"></span>
+
         </div>
         <div class="mr-grid">
             <div class="mr-radar"><canvas role="img" aria-label="Radar of the nodes around you, by distance and direction; north is up"></canvas>
                 <div class="mr-clock"><div class="mr-time"></div><div class="mr-date"></div></div><div class="mr-count"></div>
-                <form class="mr-pos"><span class="mr-pos-msg"></span><label>Your position</label><input placeholder="lat, lon (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button></form>
+                <form class="mr-pos"><span class="mr-pos-msg"></span><label>Your position</label><input placeholder="lat, lon (empty = your node's)" autocomplete="off"><button class="btn" type="submit">Save</button><span class="mr-chips"></span></form>
                 <div class="mr-nopos" hidden><b>The radar needs to know where you are</b><span>Write your position in the field under the radar (latitude, longitude), or give your own MeshCore or Meshtastic node a position. Then the nodes around you show up here, by distance and direction.</span></div></div>
             <div class="mr-side">
                 <div class="mr-list"></div>
@@ -332,12 +329,12 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <span class="hint">Your nodes and listeners, and the signal of every packet they hear. Bars: packets. A low, flat line with few packets points at the antenna or the radio setting.</span>
         </div>
         <div class="md-sig-cols">
-            <div class="md-sig-col" data-net="meshtastic">
+            <div class="md-sig-col" data-sig="meshtastic">
                 <div class="md-sig-h"><span class="md-net" style="--nc:var(--k2)">MT</span>Meshtastic</div>
                 <div class="md-sig-st"><b id="count-meshtastic">&ndash;</b> <span id="sub-meshtastic">messages last 24 h</span><div id="status-meshtastic"></div><div class="md-pk"></div></div>
                 <div class="md-sig-body"></div>
             </div>
-            <div class="md-sig-col" data-net="meshcore">
+            <div class="md-sig-col" data-sig="meshcore">
                 <div class="md-sig-h"><span class="md-net" style="--nc:var(--k4)">MC</span>MeshCore</div>
                 <div class="md-sig-st"><b id="count-meshcore">&ndash;</b> <span id="sub-meshcore">messages last 24 h</span><div id="status-meshcore"></div><div class="md-pk"></div></div>
                 <div class="md-sig-body"></div>
@@ -400,9 +397,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     </details>
 
     <div class="about">
-        <p>Sending: only when you press Send or Send advert. One short reply on a public channel, at most one every 5 seconds and 10 % airtime per hour. Your node still sends its own node info or adverts, as its firmware is set. Name, region and preset: Config &gt; Mesh.</p>
-        <p>Logged: Meshtastic channels with no key or the default key, MeshCore Public and #hashtag channels. Needs pip install meshtastic and/or meshcore.</p>
-        <p>Nodes: from your own nodes and LoRa listeners. A MeshCore node counts only with a correctly signed advert, and packets that came over the internet (MQTT) are left out. Hops 0 = heard directly; for a relayed node the signal is that of the last repeater. Positions are what nodes say about themselves.</p>
+        <p>Sends only when you press Send or Send advert: one short reply, at most every 5 s and 10 % airtime an hour; your node still sends its own adverts. Logged: Meshtastic channels with no or the default key, MeshCore Public and #hashtags (pip install meshtastic / meshcore). Nodes: MeshCore only with a signed advert, no MQTT. Hops 0 = heard directly. Name, region and preset: Config &gt; Mesh.</p>
     </div>
 </div>
 
@@ -539,11 +534,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             document.querySelectorAll('[data-net]').forEach(function(x) { x.classList.toggle('on', x === b); });
             load(false);
         });
-    });
-    var timer = null;
-    document.getElementById('search').addEventListener('input', function(e) {
-        clearTimeout(timer);
-        timer = setTimeout(function() { query = e.target.value.trim(); load(false); }, 300);
     });
     more.addEventListener('click', function() { load(true); });
 
@@ -710,7 +700,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 var s = data.signal[net] || {}, week = s.week || [], weekPts = [];
                 for (var i = 0; i < week.length; i += 2) { var a = week[i], b = week[i + 1] || {}, rs = [a.rssi, b.rssi].filter(function (v) { return v != null; });
                     weekPts.push({rssi: rs.length ? rs.reduce(function (p, q) { return p + q; }, 0) / rs.length : null, packets: (a.packets || 0) + (b.packets || 0)}); }
-                var col = box.querySelector('.md-sig-col[data-net="' + net + '"]');
+                var col = box.querySelector('.md-sig-col[data-sig="' + net + '"]');
                 // The last 12 hours (48 slots of 15 min) and the last 7 days.
                 var half = (s.day || []).slice(-48), rs = [], lows = [], highs = [], snrs = [], pk = 0, nowV = null;
                 half.forEach(function (d2) { pk += d2.packets || 0; if (d2.rssi != null) { rs.push(d2.rssi); nowV = d2.rssi; }
@@ -980,6 +970,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 ctx.beginPath(); ctx.arc(CX + p.x * R, C + p.y * R, 4 + 20 * u, 0, Math.PI * 2);
                 ctx.strokeStyle = rgba(acc, RING_A * (1 - u)); ctx.lineWidth = 1.3; ctx.stroke(); });
             // the nodes: dot = companion, hollow diamond = repeater, hollow square = room or sensor
+            var placedLabels = [];
             plots.forEach(function (p) {
                 var x = CX + p.x * R, y = C + p.y * R, col = rgb(css(KIND[p.n.kind][1]));
                 var fl = flares[p.k] != null ? Math.max(0, 1 - (now - flares[p.k]) / 1400) : 0;
@@ -999,7 +990,11 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                     var tw = ctx.measureText(p.name).width, right = p.x >= 0;
                     if (right && x + 11 + tw > W - 2) right = false; else if (!right && x - 11 - tw < 2) right = true;
                     ctx.textAlign = right ? 'left' : 'right';
-                    ctx.fillStyle = rgba(txt, show); ctx.fillText(p.name, x + (right ? 11 : -11), y + (p.stack || 0) * 15);
+                    // and never across another name: step down until free
+                    var lx = right ? x + 11 : x - 11 - tw, ly = y + (p.stack || 0) * 15;
+                    for (var tries = 0; tries < 5 && placedLabels.some(function (b) { return lx < b[0] + b[2] && lx + tw > b[0] && Math.abs(ly - b[1]) < 13; }); tries++) ly += 13;
+                    placedLabels.push([lx, ly, tw]);
+                    ctx.fillStyle = rgba(txt, show); ctx.fillText(p.name, x + (right ? 11 : -11), ly);
                 }
             });
             // you: a core that pulses, with a ring
