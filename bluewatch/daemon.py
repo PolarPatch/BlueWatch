@@ -350,6 +350,7 @@ class BlueWatchDaemon:
                     await db.save_mesh_activity(*meshnodes.BOOK.take_activity())
                     await db.save_mesh_links(meshnodes.BOOK.take_links())
                     await db.save_mesh_telemetry(meshnodes.BOOK.take_telemetry())
+                    await db.save_mesh_positions(meshnodes.BOOK.take_positions())
                 except Exception as e:
                     logger.debug(f"Mesh nodes save: {e}")
                 try:
@@ -380,6 +381,7 @@ class BlueWatchDaemon:
                 await db.save_mesh_activity(*meshnodes.BOOK.take_activity())
                 await db.save_mesh_links(meshnodes.BOOK.take_links())
                 await db.save_mesh_telemetry(meshnodes.BOOK.take_telemetry())
+                await db.save_mesh_positions(meshnodes.BOOK.take_positions())
             except Exception:
                 pass
 

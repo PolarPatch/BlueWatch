@@ -443,7 +443,11 @@ Direct messages and private channels are never logged.
 radio links heard between them (relays, MeshCore flood paths, Meshtastic
 neighbour lists), draws a MeshCore message's way through the repeaters, and
 has a network graph, nodes by hops, battery and solar nodes, cold nodes,
-favourites, push alerts for new and returning nodes and an RSS feed. Only the
+favourites, push alerts for new and returning nodes and an RSS feed. It also
+shows how far nodes are heard directly in each direction, the trails of nodes
+that move, records (farthest node, longest link), the busiest relays, signal
+against distance, a weekday-by-hour grid of nodes heard and new nodes per
+day. Only the
 map tiles are fetched from the internet; nothing is sent over the air.
 
 **Nodes heard** lists every mesh node a LoRa listener board picks up: name,

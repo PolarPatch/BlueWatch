@@ -25,6 +25,15 @@ TELEMETRY_FIELDS = ("battery", "voltage", "ch_util", "air_util", "temp", "humidi
 # Heard again after this long away: a "back" event for the Mesh 2 alerts.
 BACK_AFTER_DAYS = 3
 ME = "me"   # the own node, as one end of a link
+# A node's position is added to its trail when it moves at least this far.
+TRAIL_MIN_MOVE_M = 50
+
+
+def _moved_m(lat1, lon1, lat2, lon2) -> float:
+    """Rough distance in metres, good enough to tell a move from a jitter."""
+    import math
+    dx = (lon2 - lon1) * 111320 * math.cos(math.radians((lat1 + lat2) / 2))
+    return math.hypot(dx, (lat2 - lat1) * 111320)
 
 # Kinds for the Mesh page's day ring (meshactivity.py).
 _REPEATER_ROLES = {"repeater", "router", "router + client", "router (late)"}
@@ -65,6 +74,20 @@ class NodeBook:
         self.telemetry: list[tuple] = []     # (network, node, ts, *TELEMETRY_FIELDS) to save
         self.events: list[tuple[str, dict]] = []   # ("new" | "back", row) for alerts
         self.mqtt_skipped = 0                 # Meshtastic packets that came over the internet
+        self.positions: list[tuple] = []      # (network, node, ts, lat, lon) for trails, to save
+
+    def _keep(self, row: dict, info: dict, now: datetime) -> None:
+        """Copy what a node says about itself; a new position goes on its trail."""
+        lat, lon = info.get("lat"), info.get("lon")
+        if isinstance(lat, (int, float)) and isinstance(lon, (int, float)):
+            old_lat, old_lon = row.get("lat"), row.get("lon")
+            if old_lat is None or old_lon is None or _moved_m(old_lat, old_lon, lat, lon) >= TRAIL_MIN_MOVE_M:
+                self.positions.append((row["network"], row["node"], now.isoformat(timespec="seconds"),
+                                       round(float(lat), 6), round(float(lon), 6)))
+                del self.positions[:-5000]
+        for f in KEEP_FIELDS:
+            if info.get(f) not in (None, ""):
+                row[f] = info[f]
     def load(self, rows: list[dict]) -> None:
         for r in rows:
             self.nodes[(r["network"], r["node"])] = dict(r)
@@ -95,9 +118,7 @@ class NodeBook:
                 away = None
             if away is not None and away.days >= BACK_AFTER_DAYS:
                 self._event("back", dict(row, away_days=away.days))
-        for f in KEEP_FIELDS:
-            if info.get(f) not in (None, ""):
-                row[f] = info[f]
+        self._keep(row, info, now)
         row["last_seen"] = now.isoformat()
         self.hits.add((key[0], key[1], now.replace(second=0, microsecond=0).isoformat()))
         if not repeat:
@@ -144,9 +165,7 @@ class NodeBook:
                                      "last_seen": last_seen.isoformat(), "packets": 0, "best_rssi": None, "min_hops": None}
         elif last_seen is not None and last_seen.isoformat() > (row.get("last_seen") or ""):
             row["last_seen"] = last_seen.isoformat()
-        for f in KEEP_FIELDS:
-            if info.get(f) not in (None, ""):
-                row[f] = info[f]
+        self._keep(row, info, last_seen or datetime.now())
         if info.get("hops") is not None and row.get("min_hops") is None:
             row["min_hops"] = row["hops"] = info["hops"]
         self.dirty.add(key)
@@ -207,6 +226,10 @@ class NodeBook:
 
     def take_telemetry(self) -> list[tuple]:
         out, self.telemetry = self.telemetry, []
+        return out
+
+    def take_positions(self) -> list[tuple]:
+        out, self.positions = self.positions, []
         return out
 
     def take_events(self) -> list[tuple[str, dict]]:

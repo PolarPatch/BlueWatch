@@ -94,6 +94,52 @@ class BuildTests(unittest.TestCase):
         self.assertEqual([i["guid"] for i in items], ["node-meshcore-aa", "msg-3"])
 
 
+class RoundTwoTests(unittest.TestCase):
+    def test_trail_positions(self):
+        book = meshnodes.NodeBook()
+        t = datetime(2026, 11, 25, 12)
+        book.note({"network": "meshtastic", "node": "!a", "lat": 69.65, "lon": 18.95, "packet": 1}, now=t)
+        book.note({"network": "meshtastic", "node": "!a", "lat": 69.65001, "lon": 18.95, "packet": 2}, now=t)  # 1 m: jitter
+        book.note({"network": "meshtastic", "node": "!a", "lat": 69.66, "lon": 18.95, "packet": 3}, now=t)     # 1.1 km
+        self.assertEqual(len(book.take_positions()), 2)
+        self.assertEqual(book.take_positions(), [])
+
+    def test_records_relays_week_new(self):
+        now = datetime(2026, 11, 25, 12)
+        here = (69.65, 18.95, "set")
+        rows = [
+            {"network": "meshcore", "node": "aa", "public_key": "aa11", "role": "repeater", "lat": 69.70, "lon": 18.95,
+             "min_hops": 0, "last_seen": now.isoformat(), "first_seen": (now - timedelta(days=1)).isoformat()},
+            {"network": "meshcore", "node": "bb", "public_key": "bb22", "role": "companion", "lat": 69.80, "lon": 18.95,
+             "min_hops": 1, "last_seen": now.isoformat(), "first_seen": (now - timedelta(days=40)).isoformat()},
+            {"network": "meshtastic", "node": "!c", "lat": 69.66, "lon": 18.95, "min_hops": 0,
+             "last_seen": now.isoformat(), "first_seen": now.isoformat()},
+        ]
+        links = [{"network": "meshcore", "a": "#aa", "b": "me", "packets": 9, "last_seen": now.isoformat()},
+                 {"network": "meshcore", "a": "#aa", "b": "bb", "packets": 3, "last_seen": now.isoformat()}]
+        positions = [{"network": "meshcore", "node": "bb", "ts": "2026-11-24T10:00:00", "lat": 69.70, "lon": 18.95},
+                     {"network": "meshcore", "node": "bb", "ts": "2026-11-25T10:00:00", "lat": 69.80, "lon": 18.95}]
+        hours = [("meshcore", "2026-11-24", 10, 4), ("meshtastic", "2026-11-24", 10, 2), ("meshcore", "2026-11-17", 10, 2)]
+        out = meshmap.build(here, rows, links, [], [], set(), now, positions=positions, hours=hours)
+        rec = out["records"]
+        self.assertEqual(rec["all"]["farthest_direct"]["key"], "meshcore|aa")
+        self.assertEqual(rec["all"]["farthest"]["key"], "meshcore|bb")
+        self.assertEqual(rec["meshtastic"]["farthest_direct"]["key"], "meshtastic|!c")
+        self.assertEqual(rec["meshcore"]["most_links"], {"key": "meshcore|aa", "links": 2})
+        self.assertGreater(rec["meshcore"]["longest_link"]["distance_m"], 10000)
+        self.assertEqual(out["relays"][0]["key"], "meshcore|aa")
+        self.assertEqual(out["relays"][0]["packets"], 12)
+        self.assertEqual(out["relays"][0]["partners"], 2)
+        self.assertTrue([n for n in out["nodes"] if n["key"] == "meshcore|bb"][0]["moving"])
+        self.assertIn("meshcore|bb", out["trails"])
+        monday = datetime(2026, 11, 24).weekday()
+        self.assertEqual(out["week"]["meshcore"][monday][10], 3.0)   # (4 + 2) / 2 days
+        self.assertEqual(out["week"]["all"][monday][10], 4.0)        # (4 + 2 + 2) / 2
+        self.assertEqual(out["new_per_day"]["meshtastic"][-1], 1)
+        self.assertEqual(sum(out["new_per_day"]["meshcore"]), 1)
+        self.assertEqual(meshmap.node_hours([("meshcore", "2026-11-24", 3, 10), ("meshcore", "2026-11-25", 3, 20)])[3], 15.0)
+
+
 class TableTests(unittest.IsolatedAsyncioTestCase):
     async def test_links_and_telemetry_tables(self):
         from bluewatch import db
@@ -110,6 +156,12 @@ class TableTests(unittest.IsolatedAsyncioTestCase):
             msg = meshlog.MeshMessage(network="meshcore", channel="Public", channel_idx=0, text="hi", path="ab,cd")
             await db.add_mesh_message(msg)
             self.assertEqual((await db.get_mesh_messages())[0]["path"], "ab,cd")
+            await db.save_mesh_positions([("meshtastic", "!a", ts, 69.6, 18.9)])
+            self.assertEqual(len(await db.get_mesh_positions(datetime.now() - timedelta(hours=1))), 1)
+            await db.save_mesh_activity([("meshtastic", "!a", ts), ("meshtastic", "!b", ts)], [])
+            hours = await db.get_mesh_hours(datetime.now() - timedelta(hours=1))
+            self.assertEqual(hours[0][3], 2)
+            self.assertEqual((await db.get_mesh_hours(datetime.now() - timedelta(hours=1), "meshtastic", "!a"))[0][3], 1)
 
 
 if __name__ == "__main__":

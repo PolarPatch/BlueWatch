@@ -456,6 +456,17 @@ CREATE TABLE IF NOT EXISTS mesh_telemetry (
     PRIMARY KEY (network, node, ts)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_mesh_telemetry_ts ON mesh_telemetry(ts);
+
+-- Where nodes said they were, when they moved 50 m or more (Mesh 2 trails). 30 days.
+CREATE TABLE IF NOT EXISTS mesh_positions (
+    network TEXT NOT NULL,
+    node TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lon REAL NOT NULL,
+    PRIMARY KEY (network, node, ts)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_mesh_positions_ts ON mesh_positions(ts);
 """
 
 _CANONICAL_MAC_GLOB = (
@@ -3582,6 +3593,39 @@ async def get_mesh_telemetry(since: datetime) -> list[dict]:
         db.row_factory = aiosqlite.Row
         async with db.execute("SELECT * FROM mesh_telemetry WHERE ts >= ? ORDER BY ts", (since.isoformat(),)) as cursor:
             return [dict(r) for r in await cursor.fetchall()]
+
+
+async def save_mesh_positions(rows: list[tuple]) -> None:
+    """meshnodes.BOOK.take_positions(); drops rows over 30 days."""
+    if not rows:
+        return
+    async with _connect() as db:
+        await db.executemany("INSERT OR REPLACE INTO mesh_positions (network, node, ts, lat, lon) VALUES (?, ?, ?, ?, ?)", rows)
+        cutoff = (datetime.now() - timedelta(days=MESH_ACTIVITY_DAYS)).isoformat()
+        await db.execute("DELETE FROM mesh_positions WHERE ts < ?", (cutoff,))
+        await db.commit()
+
+
+async def get_mesh_positions(since: datetime) -> list[dict]:
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT * FROM mesh_positions WHERE ts >= ? ORDER BY ts LIMIT 50000", (since.isoformat(),)) as cursor:
+            return [dict(r) for r in await cursor.fetchall()]
+
+
+async def get_mesh_hours(since: datetime, network: Optional[str] = None, node: Optional[str] = None) -> list[tuple]:
+    """Nodes heard per day and hour: (network, "YYYY-MM-DD", hour, nodes).
+    With network and node: that node's minutes heard per day and hour."""
+    sql = ("SELECT network, substr(ts, 1, 10), CAST(substr(ts, 12, 2) AS INTEGER), COUNT(DISTINCT node) "
+           "FROM mesh_hits WHERE ts >= ?")
+    args: list = [since.isoformat()]
+    if network and node:
+        sql = sql.replace("COUNT(DISTINCT node)", "COUNT(*)") + " AND network = ? AND node = ?"
+        args += [network, node]
+    sql += " GROUP BY 1, 2, 3"
+    async with _connect() as db:
+        async with db.execute(sql, args) as cursor:
+            return [tuple(r) for r in await cursor.fetchall()]
 
 
 async def save_mesh_activity(hits: list[tuple], traffic: list[tuple]) -> None:

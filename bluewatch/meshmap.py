@@ -20,6 +20,8 @@ from typing import Optional
 from . import meshnodes, meshradar
 
 COLD_HOURS = 24          # not heard for this long: a cold node
+MOVING_M = 500           # a trail this long (end to end, 7 days): a moving node
+NETWORKS = ("meshtastic", "meshcore")
 SOLAR_MIN_SWING = 8      # battery points up by day, down by night
 SOLAR_MIN_DAYS = 2
 
@@ -94,12 +96,146 @@ def solar_nodes(telemetry: list[dict]) -> dict[str, dict]:
     return out
 
 
+def trails(positions: list[dict]) -> dict[str, list[list]]:
+    """Per node with two or more positions: [[lat, lon, ts], ...], oldest
+    first, at most 200 points (the newest)."""
+    per: dict[str, list[list]] = defaultdict(list)
+    for p in positions:
+        per[f"{p['network']}|{p['node']}"].append([p["lat"], p["lon"], p["ts"]])
+    return {k: v[-200:] for k, v in per.items() if len(v) > 1}
+
+
+def _span_m(points: list[list]) -> float:
+    best = 0.0
+    for p in points:
+        best = max(best, meshradar.distance_m(points[0][0], points[0][1], p[0], p[1]))
+    return best
+
+
+def records(here, nodes: list[dict], links: list[dict], routes: list[dict]) -> dict:
+    """The mesh's records per network ("all" too): the farthest node heard
+    directly, the farthest node at all, the longest link between two placed
+    ends, the longest route and the node with the most links."""
+    pos = {n["key"]: (n["lat"], n["lon"]) for n in nodes if n.get("lat") is not None and n.get("lon") is not None}
+    if here:
+        pos["me"] = (here[0], here[1])
+    by_key = {n["key"]: n for n in nodes}
+    out = {}
+    for net in ("all",) + NETWORKS:
+        mine = [n for n in nodes if net in ("all", n["network"])]
+        placed = [n for n in mine if n.get("distance_m") is not None]
+        direct = [n for n in placed if n.get("min_hops") == 0]
+        rec: dict = {}
+        if direct:
+            n = max(direct, key=lambda n: n["distance_m"])
+            rec["farthest_direct"] = {"key": n["key"], "distance_m": n["distance_m"]}
+        if placed:
+            n = max(placed, key=lambda n: n["distance_m"])
+            rec["farthest"] = {"key": n["key"], "distance_m": n["distance_m"], "hops": n.get("min_hops")}
+        best = None
+        for ln in links:
+            if net not in ("all", ln["network"]) or ln["a"] not in pos or ln["b"] not in pos:
+                continue
+            d = meshradar.distance_m(*pos[ln["a"]], *pos[ln["b"]])
+            if best is None or d > best["distance_m"]:
+                best = {"a": ln["a"], "b": ln["b"], "distance_m": round(d), "packets": ln.get("packets")}
+        if best:
+            rec["longest_link"] = best
+        rs = [r for r in routes if net in ("all", "meshcore")]
+        if rs:
+            r = max(rs, key=lambda r: r["hops"])
+            if r["hops"]:
+                rec["longest_route"] = {"id": r["id"], "hops": r["hops"], "sender": r["sender"]}
+        degree: dict[str, int] = defaultdict(int)
+        for ln in links:
+            if net in ("all", ln["network"]):
+                for end in (ln["a"], ln["b"]):
+                    if end in by_key:
+                        degree[end] += 1
+        if degree:
+            k = max(degree, key=lambda k: degree[k])
+            rec["most_links"] = {"key": k, "links": degree[k]}
+        out[net] = rec
+    return out
+
+
+def relays(links: list[dict], limit: int = 12) -> list[dict]:
+    """Nodes that carry the most: packets over the links they are an end of,
+    and how many others they link. Our own node is left out."""
+    per: dict[str, dict] = {}
+    for ln in links:
+        for end, other in ((ln["a"], ln["b"]), (ln["b"], ln["a"])):
+            if end == "me":
+                continue
+            r = per.setdefault(end, {"key": end, "network": ln["network"], "packets": 0, "partners": set()})
+            r["packets"] += ln.get("packets") or 0
+            r["partners"].add(other)
+    out = sorted(per.values(), key=lambda r: (-r["packets"], r["key"]))[:limit]
+    return [dict(r, partners=len(r["partners"])) for r in out]
+
+
+def week(hours: list[tuple]) -> dict[str, list[list]]:
+    """db.get_mesh_hours() rows to a weekday x hour grid per network ("all"
+    too): the mean number of nodes heard in that hour on that weekday.
+    Rows are Monday first."""
+    sums = {net: [[0.0] * 24 for _ in range(7)] for net in ("all",) + NETWORKS}
+    days: dict[int, set] = defaultdict(set)
+    per_all: dict[tuple, float] = defaultdict(float)
+    for net, day, hour, n in hours:
+        try:
+            wd = datetime.fromisoformat(day).weekday()
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= int(hour) < 24:
+            continue
+        days[wd].add(day)
+        if net in sums:
+            sums[net][wd][int(hour)] += n
+        per_all[(wd, int(hour))] += n
+    for (wd, h), n in per_all.items():
+        sums["all"][wd][h] = n
+    for net in sums:
+        for wd in range(7):
+            d = len(days[wd]) or 1
+            sums[net][wd] = [round(v / d, 1) for v in sums[net][wd]]
+    return sums
+
+
+def new_per_day(rows: list[dict], now: Optional[datetime] = None, days: int = 30) -> dict[str, list[int]]:
+    """Nodes heard for the first time, per day over the last 30 days, oldest
+    day first, per network."""
+    now = now or datetime.now()
+    start = (now - timedelta(days=days - 1)).date()
+    out = {net: [0] * days for net in NETWORKS}
+    for r in rows:
+        try:
+            d = (datetime.fromisoformat(str(r.get("first_seen"))).date() - start).days
+        except (TypeError, ValueError):
+            continue
+        if 0 <= d < days and r["network"] in out:
+            out[r["network"]][d] += 1
+    return out
+
+
+def node_hours(hours: list[tuple]) -> list[float]:
+    """One node's db.get_mesh_hours() rows: mean minutes heard per hour of day."""
+    total, days = [0.0] * 24, set()
+    for _net, day, hour, n in hours:
+        if 0 <= int(hour) < 24:
+            total[int(hour)] += n
+            days.add(day)
+    d = len(days) or 1
+    return [round(v / d, 1) for v in total]
+
+
 def build(here: Optional[tuple[float, float, str]], rows: list[dict], links: list[dict],
           messages: list[dict], telemetry: list[dict], favorites: set[str],
-          now: Optional[datetime] = None) -> dict:
+          now: Optional[datetime] = None, positions: Optional[list[dict]] = None,
+          hours: Optional[list[tuple]] = None) -> dict:
     now = now or datetime.now()
     resolve = resolver(rows)
     solar = solar_nodes(telemetry)
+    trail = trails(positions or [])
     nodes = []
     hops: dict[str, list[int]] = {"meshtastic": [0] * 9, "meshcore": [0] * 9}   # 0..7 hops, then unknown
     for r in rows:
@@ -110,7 +246,8 @@ def build(here: Optional[tuple[float, float, str]], rows: list[dict], links: lis
                                    "battery", "voltage", "ch_util", "air_util", "temp", "humidity", "uptime",
                                    "telemetry_at")}
         n.update(key=key, kind=meshnodes.kind(r.get("role")), age_s=age, favorite=key in favorites,
-                 cold=age is not None and age > COLD_HOURS * 3600, solar=key in solar)
+                 cold=age is not None and age > COLD_HOURS * 3600, solar=key in solar,
+                 moving=key in trail and _span_m(trail[key]) >= MOVING_M)
         if here and r.get("lat") is not None and r.get("lon") is not None:
             n["distance_m"] = round(meshradar.distance_m(here[0], here[1], r["lat"], r["lon"]))
             n["bearing"] = round(meshradar.bearing_deg(here[0], here[1], r["lat"], r["lon"]), 1)
@@ -145,10 +282,12 @@ def build(here: Optional[tuple[float, float, str]], rows: list[dict], links: lis
     return {
         "here": {"lat": here[0], "lon": here[1], "source": here[2]} if here else None,
         "nodes": nodes, "links": out_links, "unresolved_links": unresolved, "routes": routes[:60],
-        "hops": hops, "solar": solar, "cold_hours": COLD_HOURS,
+        "hops": hops, "solar": solar, "cold_hours": COLD_HOURS, "trails": trail,
+        "records": records(here, nodes, out_links, routes), "relays": relays(out_links),
+        "week": week(hours or []), "new_per_day": new_per_day(rows, now),
         "stats": {"nodes": len(nodes), "placed": sum(1 for n in nodes if n.get("lat") is not None),
                   "cold": sum(1 for n in nodes if n["cold"]), "favorites": sum(1 for n in nodes if n["favorite"]),
-                  "links": len(out_links), "mqtt_skipped": meshnodes.BOOK.mqtt_skipped,
+                  "links": len(out_links), "moving": sum(1 for n in nodes if n["moving"]), "mqtt_skipped": meshnodes.BOOK.mqtt_skipped,
                   "with_telemetry": sum(1 for n in nodes if n.get("telemetry_at"))},
     }
 

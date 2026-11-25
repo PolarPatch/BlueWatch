@@ -114,6 +114,16 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     .m2-tw { max-height: 24rem; overflow: auto; }
     .m2-tw.wide { overflow-x: auto; }
     .muted { color: var(--text-muted); }
+    .m2-rec { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.7rem; font-size: 0.68rem; }
+    .m2-rec dt { color: var(--text-muted); }
+    .m2-rec dd { min-width: 0; }
+    .m2-rec .big { font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .m2-rec a { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--text-muted); cursor: pointer; }
+    .m2-svg svg { display: block; width: 100%; }
+    .m2-svg .ax { font: 8px ui-monospace, monospace; fill: var(--text-secondary); }
+    .m2-svg .grid { stroke: var(--ui-line, var(--border-color)); stroke-width: 1; }
+    .m2-svg circle { cursor: pointer; }
+    html[data-theme^="contrast"] .dot-meshcore { fill: transparent; stroke: var(--text-primary); stroke-width: 1.5; }
     .m2-about { font-size: 0.62rem; color: var(--text-muted); padding: 0.3rem 0.1rem 1rem; max-width: 70rem; }
     @media (max-width: 600px) { .m2-stage { height: 24rem; } .m2-legend { display: none; } }
 </style>
@@ -139,6 +149,8 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
             <span class="m2-sp"></span>
             <button type="button" class="chip on" data-layer="links" title="Radio links heard between nodes">Links</button>
             <button type="button" class="chip on" data-layer="labels">Names</button>
+            <button type="button" class="chip" data-layer="cover" title="How far away nodes were heard directly, by direction">Coverage</button>
+            <button type="button" class="chip" data-layer="trails" title="Where moving nodes have been, last 7 days">Trails</button>
             <button type="button" class="chip" data-layer="favs" title="Only starred nodes">Favourites only</button>
             <select class="chip" id="m2-net" aria-label="Network"><option value="">All</option><option value="meshtastic">Meshtastic</option><option value="meshcore">MeshCore</option></select>
             <select class="chip" id="m2-range" aria-label="Range"><option value="0">Fit all</option><option value="5000">5 km</option><option value="20000">20 km</option><option value="50000">50 km</option></select>
@@ -191,6 +203,32 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         </div>
     </div>
 
+    <div class="m2-row">
+        <div class="m2-card">
+            <div class="m2-head"><span class="cap2">Records</span><span class="hint">the mesh's farthest and busiest</span></div>
+            <dl class="m2-rec" id="m2-rec"></dl>
+        </div>
+        <div class="m2-card">
+            <div class="m2-head"><span class="cap2">Busiest relays</span><span class="hint">packets over their links</span></div>
+            <div class="m2-list" id="m2-relays"></div>
+        </div>
+        <div class="m2-card m2-svg">
+            <div class="m2-head"><span class="cap2">Signal against distance</span><span class="hint">nodes heard directly</span></div>
+            <div id="m2-scatter"></div>
+        </div>
+    </div>
+
+    <div class="m2-row">
+        <div class="m2-card m2-svg" style="grid-column: span 2">
+            <div class="m2-head"><span class="cap2">Week</span><span class="hint">nodes heard per hour, by weekday, last 4 weeks</span></div>
+            <div id="m2-week"></div>
+        </div>
+        <div class="m2-card m2-svg">
+            <div class="m2-head"><span class="cap2">New nodes</span><span class="hint">heard for the first time, per day, 30 days</span></div>
+            <div id="m2-new"></div>
+        </div>
+    </div>
+
     <div class="m2-card">
         <div class="m2-head"><span class="cap2">All nodes</span><span class="hint" id="m2-count"></span></div>
         <div class="m2-tw wide"><table class="m2-table" id="m2-table"><thead><tr>
@@ -200,7 +238,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         </tr></thead><tbody></tbody></table></div>
     </div>
 
-    <p class="m2-about">Everything here is heard, never asked for: BlueWatch sends nothing to draw this page. Links come from relays (a Meshtastic packet names the last byte of the node that passed it on), from MeshCore flood paths (each repeater adds a byte of its key) and from the neighbour lists Meshtastic nodes send. A MeshCore path byte is only tied to a repeater when one known repeater fits. Meshtastic packets that came over the internet (MQTT) are left out. Map tiles from OpenStreetMap; ideas from MeshMonitor, OverMesh, MeshDash, meshcore-gui, groundcontrol and meshinfo (see CREDITS.md).</p>
+    <p class="m2-about">Everything here is heard, never asked for: BlueWatch sends nothing to draw this page. Links come from relays (a Meshtastic packet names the last byte of the node that passed it on), from MeshCore flood paths (each repeater adds a byte of its key) and from the neighbour lists Meshtastic nodes send. A MeshCore path byte is only tied to a repeater when one known repeater fits. Meshtastic packets that came over the internet (MQTT) are left out. Coverage is drawn from nodes heard directly that give out a position; a trail is kept when a node says it moved 50 m or more. Map tiles from OpenStreetMap; ideas from MeshMonitor, OverMesh, MeshDash, meshcore-gui, groundcontrol and meshinfo (see CREDITS.md).</p>
 </div>
 
 <script>
@@ -210,7 +248,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
     var $ = function (id) { return document.getElementById(id); };
-    var data = null, sel = null, route = null, view = 'map', net = '', layers = {links: true, labels: true, favs: false}, sortKey = 'age_s', sortDir = 1;
+    var data = null, sel = null, route = null, view = 'map', net = '', layers = {links: true, labels: true, favs: false, cover: false, trails: false}, sortKey = 'age_s', sortDir = 1;
     var NETS = {meshtastic: ['MT', '--k2'], meshcore: ['MC', '--k4']};
     var css = function (v, fb) { var s = getComputedStyle(document.documentElement).getPropertyValue(v).trim(); return s || fb; };
     var nodeBy = {};
@@ -259,10 +297,23 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
             {id: 8, ts: iso(620), sender: 'Kystvakt', channel: '#norway', text: 'Test from the harbour', hops: 1, steps: [{hash: null, key: K(4)}, step(0), {hash: null, key: 'me'}]},
             {id: 7, ts: iso(2600), sender: 'Fiskebåt', channel: 'Public', text: 'Anyone out by Ringvassøy?', hops: 3, steps: [{hash: null, key: null}, step(6), step(2), {hash: '9f', key: null}, {hash: null, key: 'me'}]}
         ];
+        nodes[10].moving = true; nodes[3].moving = true;
+        var tr = function (i, dl) { var n = nodes[i]; return dl.map(function (d, j) { return [n.lat - d[0], n.lon - d[1], iso((dl.length - j) * 3600)]; }).concat([[n.lat, n.lon, iso(60)]]); };
+        var trails = {}; trails[K(10)] = tr(10, [[0.06, -0.09], [0.045, -0.06], [0.03, -0.04], [0.012, -0.015]]); trails[K(3)] = tr(3, [[-0.03, 0.02], [-0.018, 0.012], [-0.007, 0.004]]);
+        var week = {all: [], meshtastic: [], meshcore: []};
+        for (var d = 0; d < 7; d++) { ['all', 'meshtastic', 'meshcore'].forEach(function (k) { week[k].push([]); });
+            for (var hh = 0; hh < 24; hh++) { var base = 3 + 4 * Math.max(0, Math.sin((hh - 6) / 24 * Math.PI * 2)) + (d >= 5 && hh > 9 && hh < 18 ? 3 : 0), mt = Math.round(base * 0.6 * 10) / 10, mc = Math.round(base * 0.8 * 10) / 10;
+                week.meshtastic[d].push(mt); week.meshcore[d].push(mc); week.all[d].push(Math.round((mt + mc) * 10) / 10); } }
+        var npd = {meshtastic: [], meshcore: []}; for (var q = 0; q < 30; q++) { npd.meshtastic.push([0, 1, 0, 0, 2, 0, 1][q % 7]); npd.meshcore.push([1, 0, 0, 3, 0, 1, 0][(q * 3) % 7]); }
+        var rec = {farthest_direct: {key: K(0), distance_m: nodes[0].distance_m}, farthest: {key: K(6), distance_m: nodes[6].distance_m, hops: 2},
+            longest_link: {a: K(2), b: K(6), distance_m: 19400, packets: 6}, longest_route: {id: 7, hops: 3, sender: 'Fiskebåt'}, most_links: {key: K(0), links: 4}};
+        var records = {all: rec, meshcore: rec, meshtastic: {farthest_direct: {key: K(7), distance_m: nodes[7].distance_m}, farthest: {key: K(11), distance_m: nodes[11].distance_m, hops: 2}, longest_link: {a: K(9), b: K(11), distance_m: 7900, packets: 2}, most_links: {key: K(9), links: 3}}};
+        var relays = [[0, 119, 4], [7, 117, 3], [1, 64, 3], [9, 31, 3], [2, 36, 2], [8, 22, 1]].map(function (r) { return {key: K(r[0]), network: nodes[r[0]].network, packets: r[1], partners: r[2]}; });
         var shape = []; for (var h = 0; h < 24; h++) shape.push(Math.round(55 + 30 * Math.sin((h - 9) / 24 * 2 * Math.PI)));
         return {here: {lat: C[0], lon: C[1], source: 'demo'}, nodes: nodes, links: links, routes: routes, hops: hops, unresolved_links: 2,
             solar: {'meshtastic|!c3d4e5f6': {days: 5, shape: shape}}, cold_hours: 24, own_name: 'BlueWatch Demo', alerts: {new: true, back: false},
-            stats: {nodes: nodes.length, placed: 12, cold: 2, favorites: 2, links: links.length, mqtt_skipped: 37, with_telemetry: 6}};
+            stats: {nodes: nodes.length, placed: 12, cold: 2, favorites: 2, links: links.length, moving: 2, mqtt_skipped: 37, with_telemetry: 6},
+            trails: trails, week: week, new_per_day: npd, records: records, relays: relays};
     }
     function demoHistory(n) {
         var out = [], now = Date.now();
@@ -271,7 +322,8 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
             var b = n.solar ? 55 + 30 * Math.sin((h - 9) / 24 * 2 * Math.PI) : Math.max(5, (n.battery || 60) + i / 12);
             out.push({ts: t.toISOString(), battery: n.battery > 100 ? 101 : Math.min(100, Math.round(b)), ch_util: 5 + 4 * Math.abs(Math.sin(i / 7))});
         }
-        return {history: out};
+        var hours = []; for (var h2 = 0; h2 < 24; h2++) hours.push(n.kind === 'repeater' ? 50 + (h2 * 7) % 11 : Math.max(0, Math.round(30 * Math.sin((h2 - 6) / 24 * Math.PI * 2) + (h2 > 7 && h2 < 23 ? 15 : 0))));
+        return {history: out, hours: hours};
     }
 
     // ---------------- map ----------------
@@ -344,12 +396,44 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         else if (kind === 'other') { c.rect(x - r, y - r, r * 2, r * 2); }
         else c.arc(x, y, r, 0, Math.PI * 2);
     }
+    function coverage() {
+        var sec = []; for (var i = 0; i < 16; i++) sec.push(0);
+        (data.nodes || []).forEach(function (n) {
+            if (n.min_hops !== 0 || n.distance_m == null || n.bearing == null || !shown(n)) return;
+            var i = Math.floor(((n.bearing + 11.25) % 360) / 22.5);
+            sec[i] = Math.max(sec[i], n.distance_m);
+        });
+        return sec;
+    }
     function drawMap(t) {
         if (!data) return;
         var c = ctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
         var fg = css('--text-primary', '#eaf6fa'), acc = css('--ui-accent', '#22d3ee'), bg = css('--ui-card', '#0d1117'), mut = css('--text-secondary', '#7fa8b8');
         var col = function (n) { return css(NETS[n.network] ? NETS[n.network][1] : '--k1', fg); };
         marks = [];
+        // coverage: per 22.5° sector, the farthest node heard directly
+        if (layers.cover && data.here) {
+            var sec = coverage(), hc = toScreen(data.here.lat, data.here.lon), mpp = 156543.03392 * Math.cos(data.here.lat * Math.PI / 180) / Math.pow(2, Z);
+            c.fillStyle = acc; c.strokeStyle = acc; c.lineWidth = 1;
+            sec.forEach(function (m, i) {
+                if (!m) return;
+                var r = m / mpp, a0 = (i * 22.5 - 11.25 - 90) * Math.PI / 180, a1 = a0 + 22.5 * Math.PI / 180;
+                c.beginPath(); c.moveTo(hc[0], hc[1]); c.arc(hc[0], hc[1], r, a0, a1); c.closePath();
+                c.globalAlpha = 0.2; c.fill(); c.globalAlpha = 0.8; c.stroke();
+            });
+            c.globalAlpha = 1;
+        }
+        // trails: where moving nodes have been
+        if (layers.trails && data.trails) {
+            Object.keys(data.trails).forEach(function (k) {
+                var n = nodeBy[k]; if (!n || !shown(n)) return;
+                var pts = data.trails[k].map(function (p) { return toScreen(p[0], p[1]); });
+                c.strokeStyle = col(n); c.lineWidth = k === sel ? 2.5 : 1.6; c.globalAlpha = k === sel ? 0.95 : 0.6; c.setLineDash([2, 3]);
+                c.beginPath(); pts.forEach(function (p, i) { i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); c.stroke(); c.setLineDash([]);
+                pts.forEach(function (p, i) { if (i === pts.length - 1) return; c.globalAlpha = 0.25 + 0.5 * i / pts.length; c.fillStyle = col(n); c.beginPath(); c.arc(p[0], p[1], 2, 0, Math.PI * 2); c.fill(); });
+            });
+            c.globalAlpha = 1;
+        }
         // links
         if (layers.links) {
             (data.links || []).forEach(function (l) {
@@ -534,13 +618,14 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     function kick() { if (!raf) raf = requestAnimationFrame(loop); }
     if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { visible = en[0].isIntersecting; kick(); }).observe($('m2-stage'));
     document.addEventListener('visibilitychange', kick);
-    window.addEventListener('resize', function () { size(); render(); if (data) renderHops(); kick(); });
+    window.addEventListener('resize', function () { size(); render(); if (data) { renderHops(); renderScatter(); renderWeek(); renderNew(); } kick(); });
 
     // ---------------- panels ----------------
     function select(key, center) {
         sel = key; var n = nodeBy[key];
         if (n && center && n.lat != null && view === 'map') { setCenter(n.lat, n.lon); }
-        render(); renderSel(); renderTable(); kick();
+        render(); renderSel(); renderTable(); renderScatter(); kick();
+        if (center && n && n.lat != null && view === 'map') $('m2-mapcard').scrollIntoView({behavior: REDUCED ? 'auto' : 'smooth', block: 'nearest'});
     }
     function kv(rows) { return '<dl class="m2-kv">' + rows.filter(function (r) { return r[1] != null && r[1] !== ''; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>'; }
     function lineChart(pts, field, lo, hi, unit, k) {
@@ -561,7 +646,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         var solar = data.solar && data.solar[n.key];
         box.innerHTML = '<h3><span class="tag" style="--nc:var(' + tg[1] + ')">' + tg[0] + '</span>' + esc(label(n)) +
             '<button type="button" class="star' + (n.favorite ? ' on' : '') + '" data-fav="' + esc(n.key) + '" aria-label="Favourite" aria-pressed="' + !!n.favorite + '">' + (n.favorite ? '&#9733;' : '&#9734;') + '</button></h3>' +
-            '<div class="sub">' + esc(n.role || 'node') + (n.hw ? ' · ' + esc(n.hw) : '') + (n.cold ? '<span class="badge">cold</span>' : '') + (solar ? '<span class="badge">solar</span>' : '') + '</div>' +
+            '<div class="sub">' + esc(n.role || 'node') + (n.hw ? ' · ' + esc(n.hw) : '') + (n.cold ? '<span class="badge">cold</span>' : '') + (solar ? '<span class="badge">solar</span>' : '') + (n.moving ? '<span class="badge">moving</span>' : '') + '</div>' +
             kv([['Heard', ago(n.age_s) + (n.age_s != null && n.age_s >= 60 ? ' ago' : '')], ['Distance', n.distance_m != null ? dist(n.distance_m) + (n.bearing != null ? ' · ' + Math.round(n.bearing) + '°' : '') : null],
                 ['Hops', n.min_hops != null ? (n.min_hops === 0 ? 'direct' : n.min_hops) : null], ['Signal', n.rssi != null ? Math.round(n.rssi) + ' dBm' + (n.snr != null ? ' · SNR ' + n.snr : '') : null],
                 ['Battery', bat], ['Voltage', n.voltage != null ? n.voltage.toFixed(2) + ' V' : null], ['Channel', n.ch_util != null ? n.ch_util.toFixed(1) + ' % busy' : null],
@@ -569,17 +654,27 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
                 ['Humidity', n.humidity != null ? Math.round(n.humidity) + ' %' : null], ['Packets', n.packets], ['Links', nb.length ? esc(nb.slice(0, 8).join(', ')) + (nb.length > 8 ? ' +' + (nb.length - 8) : '') : null],
                 ['Node id', esc(n.node)], ['Map', n.lat != null ? '<a href="https://www.openstreetmap.org/?mlat=' + n.lat + '&mlon=' + n.lon + '#map=14/' + n.lat + '/' + n.lon + '" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a>' : 'gives no position']]) +
             '<div id="m2-hist"></div>';
-        if (n.telemetry_at || solar) {
+        {
             var p = DEMO ? Promise.resolve(demoHistory(n)) : fetch('/api/mesh2/node?network=' + encodeURIComponent(n.network) + '&node=' + encodeURIComponent(n.node)).then(function (r) { return r.json(); });
             p.then(function (h) {
                 if (sel !== n.key) return;
                 var hist = h.history || [], el = $('m2-hist');
                 if (!el) return;
-                el.innerHTML = (lineChart(hist, 'battery', 0, 100, '%', '--k3') ? '<div class="m2-chart"><div class="t">Battery · 7 days</div>' + lineChart(hist, 'battery', 0, 100, '%', '--k3') + '</div>' : '') +
+                el.innerHTML = hoursChart(h.hours) + (lineChart(hist, 'battery', 0, 100, '%', '--k3') ? '<div class="m2-chart"><div class="t">Battery · 7 days</div>' + lineChart(hist, 'battery', 0, 100, '%', '--k3') + '</div>' : '') +
                     (lineChart(hist, 'ch_util', 0, 50, '%', '--k5') ? '<div class="m2-chart"><div class="t">Channel busy · 7 days</div>' + lineChart(hist, 'ch_util', 0, 50, '%', '--k5') + '</div>' : '') +
                     (solar ? '<div class="m2-chart"><div class="t">Solar day · battery by hour</div>' + lineChart(solar.shape.map(function (v, i) { return {ts: new Date(2000, 0, 1, i).toISOString(), b: v}; }), 'b', 0, 100, '%', '--k3') + '</div>' : '');
             }).catch(function () {});
         }
+    }
+    function hoursChart(hrs) {
+        if (!hrs || !hrs.some(function (v) { return v > 0; })) return '';
+        var max = Math.max.apply(null, hrs) || 1, W2 = 300, H2 = 56, bw = W2 / 24, out = '';
+        hrs.forEach(function (v, i) {
+            var h = v / max * (H2 - 14);
+            out += '<rect x="' + (i * bw + 1).toFixed(1) + '" y="' + (H2 - 11 - h).toFixed(1) + '" width="' + (bw - 2).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="var(--ui-accent)"><title>' + String(i).padStart(2, '0') + ':00 · ' + v + ' min heard a day</title></rect>';
+            if (i % 6 === 0) out += '<text x="' + (i * bw + 1) + '" y="' + (H2 - 1) + '" font-size="8" fill="var(--text-secondary)" font-family="ui-monospace,monospace">' + String(i).padStart(2, '0') + '</text>';
+        });
+        return '<div class="m2-chart"><div class="t">When it is heard · 7 days</div><svg viewBox="0 0 ' + W2 + ' ' + H2 + '" preserveAspectRatio="none" style="height:56px" role="img" aria-label="Minutes heard by hour of day">' + out + '</svg></div>';
     }
     $('m2-sel').addEventListener('click', function (e) { var b = e.target.closest('[data-fav]'); if (b) toggleFav(b.dataset.fav); });
     function toggleFav(key) {
@@ -637,7 +732,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     function renderStats() {
         var s = data.stats || {};
         $('m2-stats').innerHTML = [['Nodes', s.nodes], ['On the map', s.placed], ['Links heard', s.links], ['Links not tied to a node', data.unresolved_links],
-            ['With telemetry', s.with_telemetry], ['MQTT packets left out', s.mqtt_skipped]].map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + (r[1] == null ? '–' : r[1]) + '</dd>'; }).join('');
+            ['With telemetry', s.with_telemetry], ['Moving', s.moving], ['MQTT packets left out', s.mqtt_skipped]].map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + (r[1] == null ? '–' : r[1]) + '</dd>'; }).join('');
         $('m2-al-new').checked = !!(data.alerts && data.alerts.new); $('m2-al-back').checked = !!(data.alerts && data.alerts.back);
     }
     function renderTable() {
@@ -660,11 +755,75 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
                 '<td>' + (n.temp == null ? '–' : n.temp.toFixed(1) + '°') + '</td><td>' + (n.rssi == null ? '–' : Math.round(n.rssi)) + '</td><td>' + ago(n.age_s) + '</td></tr>';
         }).join('') || '<tr><td colspan="12" class="muted">No nodes heard yet.</td></tr>';
     }
+    function nameOf(k) { return k === 'me' ? (data.own_name || 'You') : nodeBy[k] ? label(nodeBy[k]) : String(k).split('|')[1] || k; }
+    function nodeLink(k) { return k === 'me' || !nodeBy[k] ? esc(nameOf(k)) : '<a data-key="' + esc(k) + '" tabindex="0">' + esc(nameOf(k)) + '</a>'; }
+    function renderRecords() {
+        var r = (data.records || {})[net || 'all'] || {}, rows = [];
+        if (r.farthest_direct) rows.push(['Farthest heard directly', '<span class="big">' + dist(r.farthest_direct.distance_m) + '</span> ' + nodeLink(r.farthest_direct.key)]);
+        if (r.farthest) rows.push(['Farthest node', '<span class="big">' + dist(r.farthest.distance_m) + '</span> ' + nodeLink(r.farthest.key) + (r.farthest.hops ? ' <span class="muted">' + r.farthest.hops + ' hops</span>' : '')]);
+        if (r.longest_link) rows.push(['Longest link', '<span class="big">' + dist(r.longest_link.distance_m) + '</span> ' + nodeLink(r.longest_link.a) + ' ↔ ' + nodeLink(r.longest_link.b)]);
+        if (r.longest_route) rows.push(['Longest route', '<span class="big">' + r.longest_route.hops + ' hops</span> ' + esc(r.longest_route.sender || '?')]);
+        if (r.most_links) rows.push(['Most links', '<span class="big">' + r.most_links.links + '</span> ' + nodeLink(r.most_links.key)]);
+        $('m2-rec').innerHTML = rows.length ? rows.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>'; }).join('') : '<dd class="hint" style="grid-column:1/-1">No records yet. They need nodes that give out a position, and your own position.</dd>';
+    }
+    function renderRelays() {
+        var list = (data.relays || []).filter(function (r) { return nodeBy[r.key] && shown(nodeBy[r.key]); }), max = list.length ? list[0].packets || 1 : 1;
+        $('m2-relays').innerHTML = list.length ? list.map(function (r) {
+            return item(nodeBy[r.key], '<span class="v"><span class="m2-bar" style="--kc:var(--ui-accent)"><b style="width:' + Math.round(r.packets / max * 100) + '%"></b></span>' + r.packets + ' · ' + r.partners + ' link' + (r.partners === 1 ? '' : 's') + '</span>');
+        }).join('') : '<div class="hint">No relays tied to a node yet. They show up as links are heard.</div>';
+    }
+    function renderScatter() {
+        var el = $('m2-scatter'), pts = (data.nodes || []).filter(function (n) { return n.min_hops === 0 && n.distance_m != null && (n.best_rssi != null || n.rssi != null) && shown(n); });
+        if (!pts.length) { el.innerHTML = '<div class="hint">Nothing to plot yet. It needs nodes heard directly that give out a position.</div>'; return; }
+        var W2 = Math.max(240, Math.round(el.clientWidth || 300)), H2 = 150, L = 30, B = 16, maxD = Math.max(1000, Math.max.apply(null, pts.map(function (n) { return n.distance_m; })) * 1.08);
+        var X = function (d) { return L + d / maxD * (W2 - L - 6); }, Y = function (v) { return 4 + (-40 - Math.max(-130, Math.min(-40, v))) / 90 * (H2 - B - 8); };
+        var out = '';
+        [-50, -70, -90, -110, -130].forEach(function (v) { out += '<line class="grid" x1="' + L + '" x2="' + (W2 - 4) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text class="ax" x="2" y="' + (Y(v) + 3) + '">' + v + '</text>'; });
+        for (var i = 0; i <= 4; i++) { var d = maxD * i / 4; out += '<text class="ax" x="' + X(d) + '" y="' + (H2 - 3) + '" text-anchor="' + (i === 0 ? 'start' : i === 4 ? 'end' : 'middle') + '">' + dist(Math.round(d)) + '</text>'; }
+        pts.forEach(function (n) {
+            var v = n.best_rssi != null ? n.best_rssi : n.rssi;
+            out += '<circle class="dot-' + n.network + '" data-key="' + esc(n.key) + '" cx="' + X(n.distance_m).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="' + (n.key === sel ? 5 : 3.5) + '" fill="var(' + (NETS[n.network] || ['', '--k1'])[1] + ')"' + (n.key === sel ? ' stroke="var(--ui-accent)" stroke-width="2"' : '') + '><title>' + esc(label(n)) + ' · ' + dist(n.distance_m) + ' · best ' + Math.round(v) + ' dBm</title></circle>';
+        });
+        el.innerHTML = '<svg viewBox="0 0 ' + W2 + ' ' + H2 + '" role="img" aria-label="Best signal (dBm) against distance">' + out + '</svg>';
+    }
+    var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    function renderWeek() {
+        var g = (data.week || {})[net || 'all'], el = $('m2-week');
+        if (!g || !g.some(function (r) { return r.some(function (v) { return v > 0; }); })) { el.innerHTML = '<div class="hint">Nothing heard yet.</div>'; return; }
+        var max = 0; g.forEach(function (r) { r.forEach(function (v) { max = Math.max(max, v); }); });
+        var W2 = Math.max(300, Math.round(el.clientWidth || 600)), L = 28, cw = (W2 - L) / 24, ch = 14, out = '', today = (new Date().getDay() + 6) % 7, nowH = new Date().getHours();
+        g.forEach(function (r, d) {
+            out += '<text class="ax" x="0" y="' + (d * ch + 10) + '"' + (d === today ? ' style="fill:var(--text-primary)"' : '') + '>' + DAYS[d] + '</text>';
+            r.forEach(function (v, h) {
+                out += '<rect x="' + (L + h * cw + 0.5).toFixed(1) + '" y="' + (d * ch + 1) + '" width="' + (cw - 1).toFixed(1) + '" height="' + (ch - 2) + '" fill="var(--ui-accent)" fill-opacity="' + (v ? (0.12 + 0.88 * v / max).toFixed(2) : 0.03) + '"' +
+                    (d === today && h === nowH ? ' stroke="var(--text-primary)" stroke-width="1"' : '') + '><title>' + DAYS[d] + ' ' + String(h).padStart(2, '0') + ':00 · ' + v + ' nodes</title></rect>';
+            });
+        });
+        for (var h = 0; h < 24; h += 3) out += '<text class="ax" x="' + (L + h * cw) + '" y="' + (7 * ch + 10) + '">' + String(h).padStart(2, '0') + '</text>';
+        el.innerHTML = '<svg viewBox="0 0 ' + W2 + ' ' + (7 * ch + 13) + '" role="img" aria-label="Nodes heard by weekday and hour">' + out + '</svg>';
+    }
+    function renderNew() {
+        var P = data.new_per_day || {}, el = $('m2-new'), mt = P.meshtastic || [], mc = P.meshcore || [], n = Math.max(mt.length, mc.length);
+        if (!n) { el.innerHTML = ''; return; }
+        var tot = [], max = 1;
+        for (var i = 0; i < n; i++) { var a = net === 'meshcore' ? 0 : mt[i] || 0, b = net === 'meshtastic' ? 0 : mc[i] || 0; tot.push([a, b]); max = Math.max(max, a + b); }
+        var W2 = Math.max(240, Math.round(el.clientWidth || 300)), H2 = 110, bw = W2 / n, out = '', sum = 0;
+        tot.forEach(function (t, i) {
+            var y = H2 - 14; sum += t[0] + t[1];
+            [[t[0], 'meshtastic'], [t[1], 'meshcore']].forEach(function (s) {
+                if (!s[0]) return; var h = s[0] / max * (H2 - 30); y -= h;
+                out += '<rect class="bar-' + s[1] + '" x="' + (i * bw + 1).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="var(' + NETS[s[1]][1] + ')"><title>' + s[0] + ' new ' + (s[1] === 'meshcore' ? 'MeshCore' : 'Meshtastic') + ' nodes, ' + (n - 1 - i ? (n - 1 - i) + ' days ago' : 'today') + '</title></rect>';
+            });
+        });
+        out += '<text class="ax" x="0" y="' + (H2 - 2) + '">30 d ago</text><text class="ax" x="' + W2 + '" y="' + (H2 - 2) + '" text-anchor="end">today</text><text class="ax" x="0" y="9">' + sum + ' new in 30 days</text>';
+        el.innerHTML = '<svg viewBox="0 0 ' + W2 + ' ' + H2 + '" role="img" aria-label="New nodes per day">' + out + '</svg>';
+    }
     function renderLegend() {
         var parts = [];
         if (net !== 'meshcore') parts.push('<span><i style="background:var(--k2)"></i>Meshtastic</span>');
         if (net !== 'meshtastic') parts.push('<span><i class="key-mc" style="background:var(--k4)"></i>MeshCore</span>');
         parts.push('<span>◆ repeater</span><span>● companion</span><span>■ other</span><span>○ cold</span>');
+        if (layers.trails) parts.push('<span>┄ trail</span>');
         $('m2-legend').innerHTML = parts.join('');
     }
     function renderEmpty() {
@@ -678,13 +837,14 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         nodeBy = {}; (data.nodes || []).forEach(function (n) { nodeBy[n.key] = n; });
         if (route) route = (data.routes || []).filter(function (r) { return r.id === route.id; })[0] || null;
         renderEmpty(); renderLegend(); renderHops(); renderPower(); renderCold(); renderRoutes(); renderStats(); renderTable(); renderSel();
+        renderRecords(); renderRelays(); renderScatter(); renderWeek(); renderNew();
         if (view === 'graph') buildGraph();
         if (!fitted && W) { fit(+$('m2-range').value); fitted = true; }
         render(); kick();
     }
 
     // lists and table: clicks
-    document.querySelectorAll('#m2-power, #m2-cold').forEach(function (el) {
+    document.querySelectorAll('#m2-power, #m2-cold, #m2-relays, #m2-rec, #m2-scatter').forEach(function (el) {
         el.addEventListener('click', function (e) { var it = e.target.closest('[data-key]'); if (it) select(it.dataset.key, true); });
         el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var it = e.target.closest('[data-key]'); if (it) select(it.dataset.key, true); } });
     });
@@ -718,7 +878,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     });
     document.querySelectorAll('[data-layer]').forEach(function (b) {
         b.addEventListener('click', function () { var k = b.dataset.layer; layers[k] = !layers[k]; b.classList.toggle('on', layers[k]); b.setAttribute('aria-pressed', layers[k]);
-            if (k === 'favs') { renderAll(); } else { render(); kick(); } });
+            if (k === 'favs') { renderAll(); } else { renderLegend(); render(); kick(); } });
         b.setAttribute('aria-pressed', !!layers[b.dataset.layer]);
     });
     $('m2-net').addEventListener('change', function () { net = this.value; renderAll(); });

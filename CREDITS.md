@@ -597,3 +597,7 @@ copied.
   (MIT: telemetry per node), and wadamesh beta_107 (favourite nodes). Map
   tiles &copy; [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors.
+  The second round on Mesh 2 (coverage by direction from nodes heard
+  directly, records, busiest relays, signal against distance, the week grid,
+  new nodes per day and position trails of moving nodes) is our own ideas
+  and code, built on the same passive data.

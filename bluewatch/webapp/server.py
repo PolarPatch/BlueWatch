@@ -2032,19 +2032,22 @@ class WebServer:
         out = meshmap.build(await self._mesh_here(), rows, await db.get_mesh_links(),
                             await db.get_mesh_messages(meshlog.NETWORK_MESHCORE, None, None, 120),
                             await db.get_mesh_telemetry(datetime.now() - timedelta(days=7)),
-                            await self._mesh_favorites())
+                            await self._mesh_favorites(),
+                            positions=await db.get_mesh_positions(datetime.now() - timedelta(days=7)),
+                            hours=await db.get_mesh_hours(datetime.now() - timedelta(days=28)))
         out["own_name"] = await self._mesh_own_name()
         out["alerts"] = {k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back")}
         return json_response(out)
 
     async def api_mesh2_node(self, request: web.Request) -> web.Response:
-        """One node's telemetry over 7 days (?network=&node=)."""
+        """One node's telemetry over 7 days and when it is heard (?network=&node=)."""
         from .. import meshmap
         network, node = request.query.get("network", ""), request.query.get("node", "")
         if network not in (meshlog.NETWORK_MESHTASTIC, meshlog.NETWORK_MESHCORE) or not node or len(node) > 80:
             raise web.HTTPBadRequest(text="network and node expected")
         rows = await db.get_mesh_telemetry(datetime.now() - timedelta(days=7))
-        return json_response({"history": meshmap.node_history(rows, network, node)})
+        hours = await db.get_mesh_hours(datetime.now() - timedelta(days=7), network, node)
+        return json_response({"history": meshmap.node_history(rows, network, node), "hours": meshmap.node_hours(hours)})
 
     async def api_mesh2_favorite(self, request: web.Request) -> web.Response:
         """Star or unstar a node: {"key": "network|node", "on": true}."""
