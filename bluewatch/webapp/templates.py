@@ -5893,8 +5893,14 @@ SETTINGS_TEMPLATE = """
             return Math.floor(seconds / 86400) + 'd ago';
         }
 
+        function earWifi(rssi) {
+            if (rssi == null) return '';
+            const q = rssi >= -60 ? 'strong' : rssi >= -70 ? 'good' : rssi >= -80 ? 'weak' : 'very weak';
+            return ' · Wi-Fi ' + rssi + ' dBm (' + q + ')';
+        }
         function earStats(e) {
             return (e.devices_today || 0) + ' devices in 24 h · ' + (e.heard_total || 0).toLocaleString() + ' adverts total' +
+                earWifi((e.status || {}).wifi_rssi) +
                 (e.software ? ' · ' + earEsc(e.software) : '') + (e.last_address ? ' · from ' + earEsc(e.last_address) : '') +
                 ' · token …' + earEsc(e.token_hint);
         }

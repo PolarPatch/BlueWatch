@@ -20,6 +20,8 @@ The wire format (v1) is deliberately small:
                 "m": {"76": "<hex>"}, "u": ["180f", "<uuid>"],
                 "s": {"fe2c": "<hex>"}}]}
 
+An ear may add `"wifi_rssi": -67`, its own Wi-Fi signal, shown with the ear.
+
 `at` and `sent` are both read from the ear's own clock, so the age of an
 observation is `sent - at` and a skewed ear clock does not matter.
 """
@@ -314,6 +316,13 @@ class EarHub:
         out.sort(key=lambda r: (r["seconds_ago"] > 60, -r["rssi"]))
         return out
 
+    def note_wifi(self, ear_id: int, rssi) -> None:
+        """The ear's own Wi-Fi signal (optional "wifi_rssi" in a batch)."""
+        if isinstance(rssi, (int, float)) and not isinstance(rssi, bool) and -127 <= rssi < 0:
+            stats = self._ear_stats.get(ear_id)
+            if stats is not None:
+                stats["wifi_rssi"] = int(rssi)
+
     def ear_status(self, ear_id: int) -> dict:
         now = time.monotonic()
         stats = self._ear_stats.get(ear_id)
@@ -326,7 +335,8 @@ class EarHub:
         )
         since = now - stats["last"]
         return {"online": since <= ONLINE_SECONDS, "seconds_since": round(since),
-                "listeners": listeners, "heard_since_start": stats["heard"]}
+                "listeners": listeners, "heard_since_start": stats["heard"],
+                "wifi_rssi": stats.get("wifi_rssi")}
 
     def forget_ear(self, ear_id: int) -> None:
         self._ear_stats.pop(ear_id, None)

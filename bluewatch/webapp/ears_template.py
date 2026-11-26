@@ -160,7 +160,7 @@ EARS_TEMPLATE = r"""<!DOCTYPE html>
                 ear_last: new Date(Date.now() - (i * 97 % 3600) * 1000).toISOString(), first_seen: new Date(Date.now() - (i % 6 ? 9e8 : 3600e3)).toISOString()});
         }
         return {hours: hours, summary: {ears_total: 60, only_ears: 40, both: 20, nearer_ear: 46, nearer_here: 14, local_total: 210, only_here: 190},
-            ears: [{id: 1, name: 'Bedroom ear', devices: 34, only_this: 22, nearer: 27, hits: 14000}, {id: 2, name: 'Home Assistant', devices: 26, only_this: 14, nearer: 19, hits: 9100}],
+            ears: [{id: 1, name: 'Bedroom ear', devices: 34, only_this: 22, nearer: 27, hits: 14000, wifi_rssi: -71}, {id: 2, name: 'Home Assistant', devices: 26, only_this: 14, nearer: 19, hits: 9100}],
             only_ear_types: [['phone', 12], ['smart_home', 9], ['audio', 6], ['watch', 6], ['tracker', 4], ['unknown', 3]], devices: devices};
     }
 
@@ -175,7 +175,9 @@ EARS_TEMPLATE = r"""<!DOCTYPE html>
     function earsList(list) {
         if (!list.length) { $('e-ears').innerHTML = '<div class="empty">No ears yet. Add one under Settings → Ears.</div>'; return; }
         $('e-ears').innerHTML = list.map(function (e) {
-            return '<div class="ear"><strong>' + esc(e.name) + '</strong><span class="nums">' + n(e.hits) + ' adverts</span>' +
+            var w = e.wifi_rssi, wq = w == null ? '' : w >= -60 ? 'strong' : w >= -70 ? 'good' : w >= -80 ? 'weak' : 'very weak';
+            return '<div class="ear"><strong>' + esc(e.name) + '</strong><span class="nums">' + n(e.hits) + ' adverts' +
+                (w == null ? '' : ' · Wi-Fi ' + w + ' dBm (' + wq + ')') + '</span>' +
                 '<span class="nums">' + n(e.devices) + ' devices · ' + n(e.only_this) + ' only this ear · ' + n(e.nearer) + ' nearer this ear</span><span></span></div>';
         }).join('');
     }

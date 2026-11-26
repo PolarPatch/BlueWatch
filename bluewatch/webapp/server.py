@@ -2027,8 +2027,10 @@ class WebServer:
         except ValueError:
             hours = 24
         since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
-        report = earsreport.build(await db.get_ears_report(since), await db.list_ears(),
-                                  await self._local_rssi_offset())
+        ear_rows = await db.list_ears()
+        report = earsreport.build(await db.get_ears_report(since), ear_rows, await self._local_rssi_offset())
+        for e in report["ears"]:
+            e["wifi_rssi"] = ears.HUB.ear_status(e["id"]).get("wifi_rssi")
         report["hours"] = hours
         return json_response(report)
 
@@ -3145,6 +3147,7 @@ class WebServer:
             if problem:
                 return json_response({"error": problem}, status=400)
             ears.HUB.take(ear["id"], heard)
+            ears.HUB.note_wifi(ear["id"], body.get("wifi_rssi"))
             software = body.get("software") if isinstance(body.get("software"), str) else None
             await db.note_ear_contact(ear["id"], request.remote, software[:64] if software else None, len(heard))
             return json_response({"taken": len(heard), "skipped": skipped,
