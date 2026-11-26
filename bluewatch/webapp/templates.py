@@ -5893,7 +5893,20 @@ SETTINGS_TEMPLATE = """
             return Math.floor(seconds / 86400) + 'd ago';
         }
 
-        async function loadEars() {
+        function earStats(e) {
+            return (e.devices_today || 0) + ' devices in 24 h · ' + (e.heard_total || 0).toLocaleString() + ' adverts total' +
+                (e.software ? ' · ' + earEsc(e.software) : '') + (e.last_address ? ' · from ' + earEsc(e.last_address) : '') +
+                ' · token …' + earEsc(e.token_hint);
+        }
+        function earState(e) {
+            const st = e.status || {};
+            if (!e.enabled) return 'paused';
+            if (st.online) return 'listening · ' + earAgo(st.seconds_since);
+            if (e.last_contact) return 'quiet · last ' + new Date(e.last_contact).toLocaleString();
+            return 'waiting for first contact';
+        }
+        let earsShape = null;
+        async function loadEars(statusOnly) {
             const el = document.getElementById('ears-list');
             if (!el) return;
             let data;
@@ -5902,6 +5915,23 @@ SETTINGS_TEMPLATE = """
                 data = await response.json();
             } catch (error) { return; }
             const rows = data.ears || [];
+            // what the fields and buttons show; the rest is patched in place
+            const shape = JSON.stringify([data.local_rssi_offset, rows.map(function(e) {
+                return [e.id, e.name, e.enabled, e.zone, e.ring, e.rssi_offsets, !!(e.status || {}).online,
+                        ((e.status || {}).listeners || []).map(function(l) { return l.name; })];
+            })]);
+            if (statusOnly && shape === earsShape) {
+                rows.forEach(function(e) {
+                    const s = el.querySelector('[data-ear-state="' + e.id + '"]');
+                    const t = el.querySelector('[data-ear-stats="' + e.id + '"]');
+                    if (s) s.textContent = '· ' + earState(e);
+                    if (t) t.innerHTML = earStats(e);
+                });
+                return;
+            }
+            if (statusOnly && el.contains(document.activeElement) &&
+                /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+            earsShape = shape;
             if (!rows.length) {
                 el.innerHTML = '<span style="color: var(--text-muted);">No ears yet. Create a token below to add one.</span>';
                 return;
@@ -5919,27 +5949,26 @@ SETTINGS_TEMPLATE = """
                 else if (e.last_contact) { dot = 'var(--accent-amber, #d29922)'; state = 'quiet · last ' + new Date(e.last_contact).toLocaleString(); }
                 else { dot = 'var(--text-muted)'; state = 'waiting for first contact'; }
                 const names = (st.listeners || []).map(function(l) { return l.name; });
+                // one listener that is the ear itself: the whole-ear field covers it
+                const perListener = names.length > 1 || Object.keys(offs).some(function(k) { return k && names.indexOf(k) < 0; });
                 Object.keys(offs).forEach(function(k) { if (k && names.indexOf(k) < 0) names.push(k); });
                 const listeners = names.map(function(name) {
                     const l = (st.listeners || []).filter(function(x) { return x.name === name; })[0];
                     return '<span style="display: inline-flex; gap: 0.3rem; align-items: center; padding: 0.05rem 0.2rem 0.05rem 0.45rem; margin: 0.15rem 0.25rem 0 0; border: 1px solid var(--border-color); border-radius: 999px; opacity: ' + (!l || l.seconds_since > 120 ? '0.55' : '1') + ';">' + earEsc(name) +
-                        (name !== 'ear' ? ' ' + '<input type="number" step="1" min="-30" max="30" class="form-input" style="width: 3.8rem !important; min-width: 0 !important; padding: 0.1rem 0.3rem;" data-ear-cal="' + e.id + '" data-ear-listener="' + earEsc(name) + '" value="' + (offs[name] || 0) + '" title="dB added before the nearest listener is picked">' : '') + '</span>';
+                        (perListener && name !== 'ear' ? ' ' + '<input type="number" step="1" min="-30" max="30" class="form-input" style="width: 3.8rem !important; min-width: 0 !important; padding: 0.1rem 0.3rem;" data-ear-cal="' + e.id + '" data-ear-listener="' + earEsc(name) + '" value="' + (offs[name] || 0) + '" title="dB added before the nearest listener is picked">' : '') + '</span>';
                 }).join('');
                 return '<div style="display: flex; gap: 0.75rem; align-items: flex-start; justify-content: space-between; padding: 0.6rem 0; border-bottom: 1px solid var(--border-color);">' +
                     '<div style="min-width: 0;">' +
-                    '<div><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ' + dot + '; margin-right: 0.4rem;"></span><strong>' + earEsc(e.name) + '</strong> <span style="color: var(--text-muted);">· ' + earEsc(state) + '</span></div>' +
-                    '<div style="color: var(--text-muted); font-size: 0.72rem; margin-top: 0.2rem;">' +
-                    (e.devices_today || 0) + ' devices in 24 h · ' + (e.heard_total || 0).toLocaleString() + ' adverts total' +
-                    (e.software ? ' · ' + earEsc(e.software) : '') + (e.last_address ? ' · from ' + earEsc(e.last_address) : '') +
-                    ' · token …' + earEsc(e.token_hint) + '</div>' +
-                    (listeners ? '<div style="margin-top: 0.2rem; font-size: 0.72rem;">' + listeners + '</div>' : '') +
-                    '<div style="margin-top: 0.35rem; display: flex; gap: 0.4rem; align-items: center; font-size: 0.72rem;">Zone ' +
+                    '<div><span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ' + dot + '; margin-right: 0.4rem;"></span><strong>' + earEsc(e.name) + '</strong> <span style="color: var(--text-muted);" data-ear-state="' + e.id + '">· ' + earEsc(state) + '</span></div>' +
+                    '<div style="color: var(--text-muted); font-size: 0.72rem; margin-top: 0.2rem;" data-ear-stats="' + e.id + '">' + earStats(e) + '</div>' +
+                    (perListener && listeners ? '<div style="margin-top: 0.2rem; font-size: 0.72rem;">Listeners ' + listeners + '</div>' : '') +
+                    '<div style="margin-top: 0.45rem; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; font-size: 0.72rem;"><span style="width: 5.5rem;">Zone</span>' +
                     '<input class="form-input" style="width: 9rem; padding: 0.2rem 0.4rem;" data-ear-zone="' + e.id + '" value="' + earEsc(e.zone || '') + '" placeholder="Barn, Gate…">' +
                     '<select class="form-input" style="padding: 0.2rem 0.4rem;" data-ear-ring="' + e.id + '">' +
                     ['', 'outer', 'inner'].map(function(r) { return '<option value="' + r + '"' + ((e.ring || '') === r ? ' selected' : '') + '>' +
                         (r === 'outer' ? 'Outer (edge of the property)' : r === 'inner' ? 'Inner (near the house)' : 'Not in the perimeter') + '</option>'; }).join('') +
                     '</select></div>' +
-                    '<div style="margin-top: 0.35rem; display: flex; gap: 0.4rem; align-items: center; font-size: 0.72rem;">Calibration, whole ear ' + '<input type="number" step="1" min="-30" max="30" class="form-input" style="width: 3.8rem !important; min-width: 0 !important; padding: 0.1rem 0.3rem;" data-ear-cal="' + e.id + '" data-ear-listener="" value="' + (offs[''] || 0) + '" title="dB added before the nearest listener is picked">' + ' dB</div>' +
+                    '<div style="margin-top: 0.35rem; display: flex; gap: 0.4rem; align-items: center; font-size: 0.72rem;"><span style="width: 5.5rem;">Calibration</span>' + '<input type="number" step="1" min="-30" max="30" class="form-input" style="width: 3.8rem !important; min-width: 0 !important; padding: 0.1rem 0.3rem;" data-ear-cal="' + e.id + '" data-ear-listener="" value="' + (offs[''] || 0) + '" title="dB added before the nearest listener is picked">' + ' dB</div>' +
                     '</div>' +
                     '<div style="display: flex; gap: 0.4rem; flex-shrink: 0;">' +
                     '<button class="btn" style="padding: 0.25rem 0.6rem;" data-ear-toggle="' + e.id + '" data-ear-enabled="' + (e.enabled ? '1' : '0') + '">' + (e.enabled ? 'Pause' : 'Resume') + '</button>' +
@@ -5969,6 +5998,8 @@ SETTINGS_TEMPLATE = """
             const id = (z || r).getAttribute(z ? 'data-ear-zone' : 'data-ear-ring');
             await fetch('/api/ears/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(z ? { zone: z.value } : { ring: r.value }) });
+            showStatus(z ? 'Zone saved' : 'Ring saved', 'success');
+            earsShape = null; loadEars();
         });
         document.addEventListener('click', async function(ev) {
             const toggle = ev.target.closest('[data-ear-toggle]');
@@ -6018,10 +6049,8 @@ SETTINGS_TEMPLATE = """
 
         setInterval(function() {
             const tab = document.getElementById('tab-ears');
-            // skip while someone is typing in the list, or the redraw eats the text
-            const typing = tab && tab.contains(document.activeElement) &&
-                /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
-            if (tab && tab.style.display === 'block' && !document.hidden && !typing) loadEars();
+            // status text only; the fields are redrawn just when they changed
+            if (tab && tab.style.display === 'block' && !document.hidden) loadEars(true);
         }, 5000);
 
         async function loadEsp32Settings() {
