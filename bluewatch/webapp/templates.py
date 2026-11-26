@@ -6018,7 +6018,10 @@ SETTINGS_TEMPLATE = """
 
         setInterval(function() {
             const tab = document.getElementById('tab-ears');
-            if (tab && tab.style.display === 'block' && !document.hidden) loadEars();
+            // skip while someone is typing in the list, or the redraw eats the text
+            const typing = tab && tab.contains(document.activeElement) &&
+                /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+            if (tab && tab.style.display === 'block' && !document.hidden && !typing) loadEars();
         }, 5000);
 
         async function loadEsp32Settings() {
