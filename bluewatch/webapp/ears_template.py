@@ -89,6 +89,8 @@ EARS_TEMPLATE = r"""<!DOCTYPE html>
             <button type="button" class="chip" data-hours="1">1 h</button>
             <button type="button" class="chip on" data-hours="24">24 h</button>
             <button type="button" class="chip" data-hours="168">7 days</button>
+            <span class="cap2" style="margin-left: 0.6rem;">Filter</span>
+            <button type="button" class="chip" id="e-apple" aria-pressed="false" title="Leave out devices made by Apple, everywhere on the page">Hide Apple</button>
             <span class="sp"></span>
             <span class="hint" id="e-updated"></span>
         </div>
@@ -140,8 +142,8 @@ EARS_TEMPLATE = r"""<!DOCTYPE html>
     var DEMO = /[?&]demo=1/.test(location.search) || (function () { try { return localStorage.getItem('bluewatch_demo_mode') === 'true'; } catch (e) { return false; } })();
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
     var $ = function (id) { return document.getElementById(id); };
-    var hours = 24, show = 'ears', sortKey = 'ear_best_cal', sortDir = -1, data = null;
-    try { hours = +localStorage.getItem('bluewatch_ears_hours') || 24; } catch (e) {}
+    var hours = 24, show = 'ears', sortKey = 'ear_best_cal', sortDir = -1, data = null, hideApple = false;
+    try { hours = +localStorage.getItem('bluewatch_ears_hours') || 24; hideApple = localStorage.getItem('bluewatch_ears_hide_apple') === '1'; } catch (e) {}
 
     function ageS(ts) { var t = Date.parse(ts); return isNaN(t) ? null : Math.max(0, (Date.now() - t) / 1000); }
     function ago(s) { if (s == null) return '–'; if (s < 60) return 'now'; if (s < 3600) return Math.round(s / 60) + ' min'; if (s < 86400) return Math.round(s / 3600) + ' h'; return Math.round(s / 86400) + ' d'; }
@@ -225,9 +227,13 @@ EARS_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     async function load() {
-        if (DEMO) { data = demo(); render(); return; }
+        if (DEMO) {
+            data = demo();
+            if (hideApple) data.devices = data.devices.filter(function (d) { return !/^apple/i.test(d.vendor || ''); });
+            render(); return;
+        }
         try {
-            var r = await fetch('/api/ears-report?hours=' + hours);
+            var r = await fetch('/api/ears-report?hours=' + hours + (hideApple ? '&hide_apple=1' : ''));
             if (!r.ok) return;
             data = await r.json(); render();
         } catch (e) {}
@@ -235,7 +241,11 @@ EARS_TEMPLATE = r"""<!DOCTYPE html>
 
     document.addEventListener('click', function (ev) {
         var h = ev.target.closest('[data-hours]'), s = ev.target.closest('[data-show]'), k = ev.target.closest('[data-sort]');
-        if (h) {
+        if (ev.target.closest('#e-apple')) {
+            hideApple = !hideApple;
+            try { localStorage.setItem('bluewatch_ears_hide_apple', hideApple ? '1' : '0'); } catch (e) {}
+            syncChips(); load();
+        } else if (h) {
             hours = +h.getAttribute('data-hours');
             try { localStorage.setItem('bluewatch_ears_hours', hours); } catch (e) {}
             syncChips(); load();
@@ -251,6 +261,7 @@ EARS_TEMPLATE = r"""<!DOCTYPE html>
     function syncChips() {
         document.querySelectorAll('[data-hours]').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-hours') === hours); });
         document.querySelectorAll('[data-show]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-show') === show); });
+        var a = $('e-apple'); a.classList.toggle('on', hideApple); a.setAttribute('aria-pressed', hideApple ? 'true' : 'false');
     }
     syncChips(); load();
     setInterval(function () { if (!document.hidden) load(); }, 30000);

@@ -5428,7 +5428,7 @@ async def delete_excluded_devices() -> int:
     return deleted
 
 
-async def get_ears_report(since: str) -> dict:
+async def get_ears_report(since: str, hide_apple: bool = False) -> dict:
     """For the /ears page: every (device, ear, listener) heard since `since`,
     with what BlueWatch's own radio heard of the same device in that time
     (ears store sightings without RSSI, so rssi IS NOT NULL means our radio),
@@ -5447,8 +5447,12 @@ async def get_ears_report(since: str) -> dict:
             (since, since, since),
         ) as cursor:
             rows = [dict(row) for row in await cursor.fetchall()]
-        async with db.execute(
-            "SELECT COUNT(DISTINCT mac) FROM sightings WHERE timestamp >= ? AND rssi IS NOT NULL", (since,)
-        ) as cursor:
+        local_sql = "SELECT COUNT(DISTINCT s.mac) FROM sightings s"
+        if hide_apple:
+            local_sql += " LEFT JOIN devices d ON d.mac = s.mac"
+        local_sql += " WHERE s.timestamp >= ? AND s.rssi IS NOT NULL"
+        if hide_apple:
+            local_sql += " AND COALESCE(d.vendor, '') NOT LIKE 'Apple%'"
+        async with db.execute(local_sql, (since,)) as cursor:
             local_total = (await cursor.fetchone())[0] or 0
     return {"rows": rows, "local_total": local_total}

@@ -13,13 +13,16 @@ def _cal(rssi: Optional[int], offset: float) -> Optional[float]:
     return None if rssi is None else rssi + offset
 
 
-def build(data: dict, ear_rows: list[dict], local_offset: float, limit: int = 400) -> dict:
-    """data: db.get_ears_report(); ear_rows: db.list_ears()."""
+def build(data: dict, ear_rows: list[dict], local_offset: float, limit: int = 400, hide_apple: bool = False) -> dict:
+    """data: db.get_ears_report(); ear_rows: db.list_ears(). hide_apple leaves
+    out devices whose vendor is Apple (they are most of what is heard)."""
     names = {e["id"]: e["name"] for e in ear_rows}
     offsets = {e["id"]: ears.parse_offsets(e.get("rssi_offsets")) for e in ear_rows}
     devices: dict[str, dict] = {}
     for r in data["rows"]:
         if r["ear_id"] not in names:
+            continue
+        if hide_apple and (r["vendor"] or "").lower().startswith("apple"):
             continue
         d = devices.get(r["mac"])
         if d is None:

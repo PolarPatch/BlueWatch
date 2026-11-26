@@ -2027,8 +2027,10 @@ class WebServer:
         except ValueError:
             hours = 24
         since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
+        hide_apple = request.query.get("hide_apple") == "1"
         ear_rows = await db.list_ears()
-        report = earsreport.build(await db.get_ears_report(since), ear_rows, await self._local_rssi_offset())
+        report = earsreport.build(await db.get_ears_report(since, hide_apple), ear_rows,
+                                  await self._local_rssi_offset(), hide_apple=hide_apple)
         for e in report["ears"]:
             e["wifi_rssi"] = ears.HUB.ear_status(e["id"]).get("wifi_rssi")
         report["hours"] = hours

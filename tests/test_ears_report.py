@@ -31,6 +31,11 @@ class EarsReportTest(unittest.TestCase):
         self.assertEqual(d["D"]["ear_best_cal"], -65)
         self.assertEqual(r["only_ear_types"], [("phone", 2)])
 
+    def test_hide_apple(self):
+        other = dict(row("B"), vendor="Plejd AB")
+        r = earsreport.build({"rows": [row("A"), other], "local_total": 5}, EARS, 0.0, hide_apple=True)
+        self.assertEqual([d["mac"] for d in r["devices"]], ["B"])
+
     def test_unknown_ear_rows_are_skipped(self):
         r = earsreport.build({"rows": [row("A", ear_id=9)], "local_total": 0}, EARS, 0.0)
         self.assertEqual(r["summary"]["ears_total"], 0)
