@@ -28,6 +28,7 @@ NAV = [
     ("crowd", "/crowd", "Crowd"),
     ("mesh", "/mesh", "Mesh"),
     ("mesh2", "/mesh2", "Mesh 2"),
+    ("ears", "/ears", "Ears"),          # shown once an ear is set up (ui2.js)
     ("rf", "/rf", "RF log"),
     ("config", "/settings", "Config"),
 ]
@@ -38,7 +39,8 @@ _RUNE = ('<svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="curren
 
 def header(active: str) -> str:
     links = "".join(
-        f'<a href="{href}" class="nav-link{" active" if key == active else ""}">{label}</a>'
+        f'<a href="{href}" class="nav-link{" active" if key == active else ""}"'
+        + (' data-nav-ears hidden' if key == "ears" and key != active else "") + f'>{label}</a>'
         for key, href, label in NAV
     )
     return (
@@ -337,6 +339,7 @@ html[data-ui="2"] .device-table th.ui2-drop-l { box-shadow: inset 3px 0 0 var(--
 html[data-ui="2"] .device-table th.ui2-drop-r { box-shadow: inset -3px 0 0 var(--ui-accent); }
 html[data-ui="2"] .ui2-colreset { margin-left: .5rem; }
 html[data-ui="2"] .ui2-colreset[hidden] { display: none !important; }
+html[data-ui="2"] .nav-link[hidden] { display: none !important; }
 
 /* Device Details: signal charts right under the Live panel */
 html[data-ui="2"] .signal-cols { margin: .9rem 0 .4rem; }
@@ -508,6 +511,21 @@ html[data-ui="2"] .ui2-side-foot a { color: var(--ui-accent); text-decoration: n
 """
 
 UI2_JS = r"""
+
+// ---------- Ears in the menu: only once an ear is set up ----------
+(function () {
+  var link = document.querySelector('[data-nav-ears]');
+  if (!link) return;
+  var KEY = 'bluewatch_has_ears';
+  try { if (localStorage.getItem(KEY) === '1') link.hidden = false; } catch (e) {}
+  if (/[?&]demo=1/.test(location.search)) { link.hidden = false; return; }
+  fetch('/api/ears').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d) return;
+    var any = (d.ears || []).length > 0;
+    link.hidden = !any;
+    try { localStorage.setItem(KEY, any ? '1' : '0'); } catch (e) {}
+  }).catch(function () {});
+})();
 
 // ---------- Device Details 2.0: calm signal charts and the device's day ring ----------
 (function () {
