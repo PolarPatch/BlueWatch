@@ -645,3 +645,7 @@ open Xiaomi MiBeacon object list, Qingping's FDCD service data,
 OpenWonderLabs/SwitchBotAPI-BLE, and the public Govee, Inkbird IBS-TH,
 ThermoPro TP35x, Aranet4, Oral-B and Tilt advertisement layouts.
 Encrypted payloads are left alone.
+
+### Ears page (2026-11-26)
+
+Own idea: the /ears page compares what the extra ears hear with BlueWatch's own radio (devices only an ear hears, which listener is nearer). No outside code or data.

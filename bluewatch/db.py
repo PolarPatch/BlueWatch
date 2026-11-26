@@ -5426,3 +5426,29 @@ async def delete_excluded_devices() -> int:
             await db.execute(f"DELETE FROM rf_readings WHERE device_key IN ({', '.join('?' for _ in subset)})", subset)
         await db.commit()
     return deleted
+
+
+async def get_ears_report(since: str) -> dict:
+    """For the /ears page: every (device, ear, listener) heard since `since`,
+    with what BlueWatch's own radio heard of the same device in that time
+    (ears store sightings without RSSI, so rssi IS NOT NULL means our radio),
+    and how many devices only our radio heard."""
+    async with _connect() as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT h.mac, h.ear_id, h.listener, h.last_heard, h.last_rssi, h.best_rssi, h.hits,"
+            " d.friendly_name, d.vendor, d.device_type, d.first_seen,"
+            " l.best AS local_best, l.last AS local_last, l.n AS local_hits"
+            " FROM ear_heard h LEFT JOIN devices d ON d.mac = h.mac"
+            " LEFT JOIN (SELECT mac, MAX(rssi) AS best, MAX(timestamp) AS last, COUNT(*) AS n FROM sightings"
+            "   WHERE timestamp >= ? AND rssi IS NOT NULL"
+            "   AND mac IN (SELECT mac FROM ear_heard WHERE last_heard >= ?) GROUP BY mac) l ON l.mac = h.mac"
+            " WHERE h.last_heard >= ?",
+            (since, since, since),
+        ) as cursor:
+            rows = [dict(row) for row in await cursor.fetchall()]
+        async with db.execute(
+            "SELECT COUNT(DISTINCT mac) FROM sightings WHERE timestamp >= ? AND rssi IS NOT NULL", (since,)
+        ) as cursor:
+            local_total = (await cursor.fetchone())[0] or 0
+    return {"rows": rows, "local_total": local_total}

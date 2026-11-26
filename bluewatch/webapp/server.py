@@ -25,6 +25,7 @@ from .rf_template import RF_TEMPLATE
 from .crowd_template import CROWD_TEMPLATE
 from .mesh_template import MESH_TEMPLATE
 from .mesh2_template import MESH2_TEMPLATE
+from .ears_template import EARS_TEMPLATE
 from .templates import ABOUT_TEMPLATE, HTML_TEMPLATE, LIVE_TEMPLATE, LOGIN_TEMPLATE, SETTINGS_TEMPLATE
 from . import ui2
 
@@ -65,6 +66,8 @@ CROWD_PAGE = ui2.apply(CROWD_TEMPLATE.replace(_CROWD_CTRL, "\n"), "crowd", "CROW
 MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))   # no search box (2026-11-25)
 # Mesh 2: a trial page (map, links, routes, hops, power, alerts).
 MESH2_PAGE = ui2.apply(MESH2_TEMPLATE, "mesh2", "MESH 2", "メッシュ２", _note(MESH2_TEMPLATE))
+# Ears: what the extra ears hear (not in the menu yet).
+EARS_PAGE = ui2.apply(EARS_TEMPLATE, "ears", "EARS", "イヤー", _note(EARS_TEMPLATE))
 # RF log: title left, intro in the middle, count / Pause / Refresh in a box on the right.
 _RF_CTRL = re.search(r'\n        <div class="controls">.*?\n        </div>\n', RF_TEMPLATE, re.S).group(0)
 RF_PAGE = ui2.apply(RF_TEMPLATE.replace(_RF_CTRL, "\n"), "rf", "RF LOG", "アールエフ", _note(RF_TEMPLATE),
@@ -363,6 +366,8 @@ class WebServer:
         self.app.router.add_get("/api/crowd", self.api_crowd)
         self.app.router.add_get("/mesh", self.mesh_page)
         self.app.router.add_get("/mesh2", self.mesh2_page)
+        self.app.router.add_get("/ears", self.ears_page)
+        self.app.router.add_get("/api/ears-report", self.api_ears_report)
         self.app.router.add_get("/mesh2/feed.xml", self.mesh2_feed)
         self.app.router.add_get("/api/mesh2", self.api_mesh2)
         self.app.router.add_get("/api/mesh2/node", self.api_mesh2_node)
@@ -2011,6 +2016,21 @@ class WebServer:
 
     async def mesh2_page(self, request: web.Request) -> web.Response:
         return web.Response(text=MESH2_PAGE, content_type="text/html")
+
+    async def ears_page(self, request: web.Request) -> web.Response:
+        return web.Response(text=EARS_PAGE, content_type="text/html")
+
+    async def api_ears_report(self, request: web.Request) -> web.Response:
+        from .. import earsreport
+        try:
+            hours = min(max(int(request.query.get("hours", 24)), 1), 24 * 30)
+        except ValueError:
+            hours = 24
+        since = (datetime.now() - timedelta(hours=hours)).isoformat(timespec="seconds")
+        report = earsreport.build(await db.get_ears_report(since), await db.list_ears(),
+                                  await self._local_rssi_offset())
+        report["hours"] = hours
+        return json_response(report)
 
     async def _mesh_here(self):
         from .. import meshradar
