@@ -28,6 +28,7 @@ NAV = [
     ("crowd", "/crowd", "Crowd"),
     ("mesh", "/mesh", "Mesh"),
     ("mesh2", "/mesh2", "Mesh 2"),
+    ("mesh3", "/mesh3", "Mesh 3"),
     ("ears", "/ears", "Ears"),          # shown once an ear is set up (ui2.js)
     ("rf", "/rf", "RF log"),
     ("config", "/settings", "Config"),

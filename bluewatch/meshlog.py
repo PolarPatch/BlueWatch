@@ -285,8 +285,17 @@ class MeshtasticSource:
                     if isinstance(nb.get("nodeId"), int) and nb["nodeId"] not in (0, 0xFFFFFFFF):
                         neighbours.append((f"!{nb['nodeId']:08x}", nb.get("snr")))
             relay = packet.get("relayNode")
+            from . import meshlive
+            live = meshlive.meshtastic_item(sender, packet.get("id"), packet.get("to"), hops, relay,
+                                            meshlive.MT_PORT_NAMES.get(str(port)) if port else None)
+            live_text = None
+            if port == "TEXT_MESSAGE_APP" and packet.get("toId") == "^all" and int(packet.get("channel", 0) or 0) in self.public:
+                live_text = _clean(decoded.get("text")) or None
+            live_name = _clean((((self.iface.nodes or {}).get(packet.get("fromId")) or {}).get("user") or {}).get("longName")) or None
 
             def note():
+                meshlive.LIVE.add(live, rssi, snr, sender_name=live_name, text=live_text,
+                                  channel=self.public.get(int(packet.get("channel", 0) or 0)) if live_text else None)
                 book = meshnodes.BOOK
                 book.count_packet(NETWORK_MESHTASTIC, rssi=rssi, snr=snr)
                 book.note(info, rssi, snr)
@@ -349,6 +358,19 @@ class MeshtasticSource:
             await asyncio.to_thread(iface.close)
 
 
+def _live_meshcore(raw: bytes, rssi, snr, advert: Optional[dict], msg) -> None:
+    """One MeshCore packet into the Mesh 3 live stream (meshlive.py)."""
+    from . import meshlive
+    item = meshlive.parse_meshcore(raw)
+    if item is None:
+        return
+    meshlive.LIVE.add(item, rssi, snr,
+                      sender_key=f"meshcore|{advert['node']}" if advert else None,
+                      sender_name=(advert or {}).get("name") or (msg.sender_name if msg is not None else None),
+                      text=msg.text if msg is not None else None,
+                      channel=msg.channel if msg is not None else None)
+
+
 class MeshCoreSource:
     def __init__(self, kind: str, where: str, port: int, queue: "asyncio.Queue[MeshMessage]"):
         self.kind, self.where, self.port, self.queue = kind, where, port, queue
@@ -378,6 +400,7 @@ class MeshCoreSource:
             advert = lorasniff.meshcore_advert(raw)
             meshnodes.BOOK.note(advert, p.get("rssi"), p.get("snr"))
             flood = lorasniff.meshcore_flood_path(raw)
+            msg = None
             if flood is not None:
                 sender = advert["node"] if advert else None
                 meshnodes.BOOK.path_links(NETWORK_MESHCORE, ["#" + h for h in flood], sender, snr=p.get("snr"))
@@ -387,6 +410,7 @@ class MeshCoreSource:
                         self._paths[(msg.sender_name or "", msg.text)] = ",".join(flood)
                         while len(self._paths) > 200:
                             self._paths.pop(next(iter(self._paths)))
+            _live_meshcore(raw, p.get("rssi"), p.get("snr"), advert, msg)
         except Exception as e:
             logger.debug(f"Mesh nodes: MeshCore packet skipped: {e}")
 
@@ -632,6 +656,7 @@ class SnifferSource:
             return
         # The node list (meshnodes.py): only when the firmware says which
         # network the packet is from, so a packet is never read as the wrong one.
+        advert = None
         try:
             from . import lorasniff, meshnodes
             if net in (NETWORK_MESHTASTIC, NETWORK_MESHCORE):
@@ -657,6 +682,19 @@ class SnifferSource:
                     out.path = ",".join(flood) if flood else None
                 except Exception:
                     pass
+        try:   # Mesh 3 live stream
+            if net == NETWORK_MESHTASTIC:
+                from . import meshlive
+                item = meshlive.parse_meshtastic(data, meshlive.meshtastic_port(self.mt, data))
+                if item is not None:
+                    item_name = self.mt.names.get(int(item["src"][1:], 16))
+                    meshlive.LIVE.add(item, rssi, snr, sender_name=item_name,
+                                      text=out.text if out is not None else None,
+                                      channel=out.channel if out is not None else None)
+            elif net == NETWORK_MESHCORE:
+                _live_meshcore(data, rssi, snr, advert, out)
+        except Exception as e:
+            logger.debug(f"Mesh 3: {e}")
         if out is not None:
             try:
                 self.queue.put_nowait(out)
