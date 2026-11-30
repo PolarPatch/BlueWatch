@@ -329,17 +329,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .m2-stats dt { color: var(--text-muted); }
     .m2-alerts a { color: var(--ui-accent, var(--accent-cyan)); font-size: 0.66rem; }
 
-    /* node table */
-    .m2-table { width: 100%; border-collapse: collapse; font-size: 0.66rem; }
-    .m2-table th { text-align: left; font-weight: 400; font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted);
-        padding: 0.2rem 0.4rem; border-bottom: 1px solid var(--border-color); position: sticky; top: 0; background: var(--ui-card, var(--bg-panel)); cursor: pointer; white-space: nowrap; }
-    .m2-table td { padding: 0.22rem 0.4rem; border-bottom: 1px solid var(--ui-line, var(--border-color)); white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .m2-table tr { cursor: pointer; }
-    .m2-table tbody tr:hover { background: var(--bg-hover); }
-    .m2-table tr.on { background: var(--bg-hover); box-shadow: inset 2px 0 0 var(--ui-accent, var(--accent-cyan)); }
-    .m2-table td.nm { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
-    .m2-tw { max-height: 24rem; overflow: auto; }
-    .m2-tw.wide { overflow-x: auto; }
     .m2-card .muted { color: var(--text-muted); }
     .m2-rec { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.7rem; font-size: 0.68rem; }
     .m2-rec dt { color: var(--text-muted); }
@@ -531,7 +520,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="m2-empty" id="m2-empty" hidden></div>
             </div>
             <div class="m2-side">
-                <div class="m2-sel" id="m2-sel"><span class="hint">Click a node on the map, in the graph or in the table for its details. Click a message under Routes to see its way through the repeaters.</span></div>
+                <div class="m2-sel" id="m2-sel"><span class="hint">Click a node on the map, in the graph or in a list for its details. Click a message under Routes to see its way through the repeaters.</span></div>
             </div>
         </div>
     </div>
@@ -581,14 +570,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
     </div>
 
-    <div class="m2-card">
-        <div class="m2-head"><span class="cap2">All nodes</span><span class="hint" id="m2-count"></span></div>
-        <div class="m2-tw wide"><table class="m2-table" id="m2-table"><thead><tr>
-            <th data-sort="favorite" aria-label="Favourite">&#9733;</th><th data-sort="name">Node</th><th data-sort="role">Role</th><th data-sort="hw">Hardware</th>
-            <th data-sort="min_hops">Hops</th><th data-sort="distance_m">Distance</th><th data-sort="battery">Battery</th><th data-sort="voltage">Volt</th>
-            <th data-sort="ch_util">Channel</th><th data-sort="temp">Temp</th><th data-sort="rssi">Signal</th><th data-sort="age_s">Heard</th>
-        </tr></thead><tbody></tbody></table></div>
-    </div>
 
     <p class="m2-about">Everything here is heard, never asked for: BlueWatch sends nothing to draw this page. Links come from relays (a Meshtastic packet names the last byte of the node that passed it on), from MeshCore flood paths (each repeater adds a byte of its key) and from the neighbour lists Meshtastic nodes send. A MeshCore path byte is only tied to a repeater when one known repeater fits. Meshtastic packets that came over the internet (MQTT) are left out. Coverage is drawn from nodes heard directly that give out a position; a trail is kept when a node says it moved 50 m or more. Map tiles from OpenStreetMap; ideas from MeshMonitor, OverMesh, MeshDash, meshcore-gui, groundcontrol and meshinfo (see CREDITS.md).</p>
 </div>
@@ -1316,7 +1297,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
     var $ = function (id) { return document.getElementById(id); };
-    var data = null, sel = null, route = null, view = 'map', net = '', layers = {links: true, labels: true, favs: false, cover: false, trails: false}, sortKey = 'age_s', sortDir = 1;
+    var data = null, sel = null, route = null, view = 'map', net = '', layers = {links: true, labels: true, favs: false, cover: false, trails: false};
     var NETS = {meshtastic: ['MT', '--k2'], meshcore: ['MC', '--k4']};
     var css = function (v, fb) { var s = getComputedStyle(document.documentElement).getPropertyValue(v).trim(); return s || fb; };
     var nodeBy = {};
@@ -1687,7 +1668,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     function select(key, center) {
         sel = key; var n = nodeBy[key];
         if (n && center && n.lat != null && view === 'map') { setCenter(n.lat, n.lon); }
-        render(); renderSel(); renderTable(); renderScatter(); kick();
+        render(); renderSel(); renderScatter(); kick();
         if (center && n && n.lat != null && view === 'map') $('m2-mapcard').scrollIntoView({behavior: REDUCED ? 'auto' : 'smooth', block: 'nearest'});
     }
     function kv(rows) { return '<dl class="m2-kv">' + rows.filter(function (r) { return r[1] != null && r[1] !== ''; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>'; }
@@ -1702,7 +1683,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     }
     function renderSel() {
         var box = $('m2-sel'), n = nodeBy[sel];
-        if (!n) { box.innerHTML = '<span class="hint">Click a node on the map, in the graph or in the table for its details. Click a message under Routes to see its way through the repeaters.</span>'; return; }
+        if (!n) { box.innerHTML = '<span class="hint">Click a node on the map, in the graph or in a list for its details. Click a message under Routes to see its way through the repeaters.</span>'; return; }
         var tg = NETS[n.network] || ['?', '--k1'], links = (data.links || []).filter(function (l) { return l.a === n.key || l.b === n.key; });
         var nb = links.map(function (l) { var o = l.a === n.key ? l.b : l.a; return o === 'me' ? (data.own_name || 'You') : (nodeBy[o] ? label(nodeBy[o]) : o.split('|')[1]); });
         var bat = n.battery == null ? null : n.battery > 100 ? 'outside power' : Math.round(n.battery) + ' %';
@@ -1744,7 +1725,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         var n = nodeBy[key]; if (!n) return;
         n.favorite = !n.favorite;
         if (!DEMO) fetch('/api/mesh2/favorite', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key: key, on: n.favorite})}).catch(function () {});
-        renderSel(); renderTable(); render(); kick();
+        renderSel(); render(); kick();
     }
 
     function renderHops() {
@@ -1798,26 +1779,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             ['With telemetry', s.with_telemetry], ['Moving', s.moving], ['MQTT packets left out', s.mqtt_skipped]].map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + (r[1] == null ? '–' : r[1]) + '</dd>'; }).join('');
         $('m2-al-new').checked = !!(data.alerts && data.alerts.new); $('m2-al-back').checked = !!(data.alerts && data.alerts.back);
     }
-    function renderTable() {
-        var list = (data.nodes || []).filter(shown).slice();
-        list.sort(function (a, b) {
-            var x = a[sortKey], y = b[sortKey];
-            if (sortKey === 'name') { x = label(a).toLowerCase(); y = label(b).toLowerCase(); }
-            if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
-            return (x < y ? -1 : x > y ? 1 : 0) * sortDir;
-        });
-        $('m2-count').textContent = list.length + ' node' + (list.length === 1 ? '' : 's');
-        $('m2-table').querySelector('tbody').innerHTML = list.map(function (n) {
-            var tg = NETS[n.network] || ['?', '--k1'];
-            return '<tr data-key="' + esc(n.key) + '"' + (n.key === sel ? ' class="on"' : '') + '>' +
-                '<td><button type="button" class="star' + (n.favorite ? ' on' : '') + '" data-fav="' + esc(n.key) + '" aria-label="Favourite" aria-pressed="' + !!n.favorite + '">' + (n.favorite ? '&#9733;' : '&#9734;') + '</button></td>' +
-                '<td class="nm"><span class="tag" style="--nc:var(' + tg[1] + ')">' + tg[0] + '</span>' + esc(label(n)) + (n.cold ? '<span class="badge">cold</span>' : '') + (data.solar && data.solar[n.key] ? '<span class="badge">solar</span>' : '') + '</td>' +
-                '<td>' + esc(n.role || '–') + '</td><td>' + esc(n.hw || '–') + '</td><td>' + (n.min_hops == null ? '–' : n.min_hops === 0 ? 'direct' : n.min_hops) + '</td>' +
-                '<td>' + dist(n.distance_m) + '</td><td>' + (n.battery == null ? '–' : n.battery > 100 ? 'plugged' : Math.round(n.battery) + ' %') + '</td>' +
-                '<td>' + (n.voltage == null ? '–' : n.voltage.toFixed(2)) + '</td><td>' + (n.ch_util == null ? '–' : n.ch_util.toFixed(1) + ' %') + '</td>' +
-                '<td>' + (n.temp == null ? '–' : n.temp.toFixed(1) + '°') + '</td><td>' + (n.rssi == null ? '–' : Math.round(n.rssi)) + '</td><td>' + ago(n.age_s) + '</td></tr>';
-        }).join('') || '<tr><td colspan="12" class="muted">No nodes heard yet.</td></tr>';
-    }
     function nameOf(k) { return k === 'me' ? (data.own_name || 'You') : nodeBy[k] ? label(nodeBy[k]) : String(k).split('|')[1] || k; }
     function nodeLink(k) { return k === 'me' || !nodeBy[k] ? esc(nameOf(k)) : '<a data-key="' + esc(k) + '" tabindex="0">' + esc(nameOf(k)) + '</a>'; }
     function renderRecords() {
@@ -1867,7 +1828,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     function renderAll() {
         nodeBy = {}; (data.nodes || []).forEach(function (n) { nodeBy[n.key] = n; });
         if (route) route = (data.routes || []).filter(function (r) { return r.id === route.id; })[0] || null;
-        renderEmpty(); renderLegend(); renderHops(); renderPower(); renderCold(); renderRoutes(); renderStats(); renderTable(); renderSel();
+        renderEmpty(); renderLegend(); renderHops(); renderPower(); renderCold(); renderRoutes(); renderStats(); renderSel();
         renderRecords(); renderRelays(); renderScatter();
         if (view === 'graph') buildGraph();
         if (!fitted && W) { fit(+$('m2-range').value); fitted = true; }
@@ -1890,12 +1851,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             $('m2-mapcard').scrollIntoView({behavior: REDUCED ? 'auto' : 'smooth', block: 'nearest'});
         }
         renderRoutes(); render(); kick();
-    });
-    $('m2-table').addEventListener('click', function (e) {
-        var f = e.target.closest('[data-fav]'); if (f) { toggleFav(f.dataset.fav); return; }
-        var th = e.target.closest('th[data-sort]');
-        if (th) { var k = th.dataset.sort; sortDir = sortKey === k ? -sortDir : (k === 'favorite' || k === 'battery' || k === 'rssi' ? -1 : 1); sortKey = k; renderTable(); return; }
-        var tr = e.target.closest('tr[data-key]'); if (tr) select(tr.dataset.key, true);
     });
     document.querySelectorAll('[data-view]').forEach(function (b) {
         b.addEventListener('click', function () {
