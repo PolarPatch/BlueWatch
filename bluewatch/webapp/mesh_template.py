@@ -252,7 +252,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .md-wait { height: 100px; display: grid; place-items: center; background: var(--ui-card-2, var(--bg-tertiary)); }
     @media (max-width: 900px) { .md-sig-cols { grid-template-columns: 1fr; } }
     @media (max-width: 560px) { .md-chips { grid-template-columns: 1fr 1fr; } .md-side { grid-template-columns: 1fr; grid-template-rows: 12rem 11rem 11rem; } .md-side.focus { grid-template-rows: 24rem; } .md-tiles { grid-template-columns: 1fr 1fr; } .rd-ev { grid-template-columns: 3rem minmax(0, 1fr) auto; } .rd-ev .dt { display: none; } }
-    /* Mesh map and node stats, moved over from /mesh2 (2026-11-30) */
+    /* Mesh map and node stats (meshmap.py) */
     [hidden] { display: none !important; }
     .m2-card { margin-bottom: 0.4rem; background: var(--ui-card, var(--bg-panel)); border: 1px solid var(--border-color); padding: 0.6rem 0.8rem; min-width: 0; }
     .m2-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-bottom: 0.45rem; }

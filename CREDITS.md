@@ -576,7 +576,7 @@ copied.
   time it passes north, nodes that flare when the beam crosses them, a ping
   ring when a packet comes in, nodes fading with how long ago they were
   heard). Redrawn from that description in our own code (canvas), not ported.
-- Mesh 2 page (`meshmap.py`, `mesh2_template.py`), ideas only, own code, no
+- Mesh map on the Mesh page (`meshmap.py`), ideas only, own code, no
   code copied from any of these:
   [Yeraze/meshmonitor](https://github.com/Yeraze/meshmonitor) (BSD-3-Clause:
   the map with clustered nodes, the hop distribution, solar nodes found from
@@ -649,8 +649,3 @@ Encrypted payloads are left alone.
 ### Ears page (2026-11-26)
 
 Own idea: the /ears page compares what the extra ears hear with BlueWatch's own radio (devices only an ear hears, which listener is nearer). No outside code or data.
-
-### Mesh 3: live traffic (2026-11-27)
-
-- [HamRadioDude/MESHTop](https://github.com/HamRadioDude/MESHTop) (MIT, by DudeTested): the live map with one fading streak per packet from the sender through the repeaters, a message's copies drawn as all the ways it came, a pinned route with a name on each stop, packet types by colour with filters, packets per minute and "only via this repeater". The path-byte guess (`meshlive.resolver`) follows its `Model::nodeByPrefix` in `src/core/model.cpp`: the nearest repeater that fits, a 1-byte guess with several candidates dropped past a distance, and no hop over a set length. Rewritten in Python and JavaScript, not copied. Own twist: the path is walked backwards from here.
-- MeshCore payload types and the TRACE layout (route in the payload, SNR per hop in the path field) from [meshcore-dev/MeshCore](https://github.com/meshcore-dev/MeshCore) `src/Packet.h` and `docs/payloads.md` (MIT).
