@@ -2052,8 +2052,7 @@ class WebServer:
                             await db.get_mesh_messages(meshlog.NETWORK_MESHCORE, None, None, 120),
                             await db.get_mesh_telemetry(datetime.now() - timedelta(days=7)),
                             await self._mesh_favorites(),
-                            positions=await db.get_mesh_positions(datetime.now() - timedelta(days=7)),
-                            hours=await db.get_mesh_hours(datetime.now() - timedelta(days=28)))
+                            positions=await db.get_mesh_positions(datetime.now() - timedelta(days=7)))
         out["own_name"] = await self._mesh_own_name()
         out["alerts"] = {k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back")}
         return json_response(out)

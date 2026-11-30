@@ -174,49 +174,6 @@ def relays(links: list[dict], limit: int = 12) -> list[dict]:
     return [dict(r, partners=len(r["partners"])) for r in out]
 
 
-def week(hours: list[tuple]) -> dict[str, list[list]]:
-    """db.get_mesh_hours() rows to a weekday x hour grid per network ("all"
-    too): the mean number of nodes heard in that hour on that weekday.
-    Rows are Monday first."""
-    sums = {net: [[0.0] * 24 for _ in range(7)] for net in ("all",) + NETWORKS}
-    days: dict[int, set] = defaultdict(set)
-    per_all: dict[tuple, float] = defaultdict(float)
-    for net, day, hour, n in hours:
-        try:
-            wd = datetime.fromisoformat(day).weekday()
-        except (TypeError, ValueError):
-            continue
-        if not 0 <= int(hour) < 24:
-            continue
-        days[wd].add(day)
-        if net in sums:
-            sums[net][wd][int(hour)] += n
-        per_all[(wd, int(hour))] += n
-    for (wd, h), n in per_all.items():
-        sums["all"][wd][h] = n
-    for net in sums:
-        for wd in range(7):
-            d = len(days[wd]) or 1
-            sums[net][wd] = [round(v / d, 1) for v in sums[net][wd]]
-    return sums
-
-
-def new_per_day(rows: list[dict], now: Optional[datetime] = None, days: int = 30) -> dict[str, list[int]]:
-    """Nodes heard for the first time, per day over the last 30 days, oldest
-    day first, per network."""
-    now = now or datetime.now()
-    start = (now - timedelta(days=days - 1)).date()
-    out = {net: [0] * days for net in NETWORKS}
-    for r in rows:
-        try:
-            d = (datetime.fromisoformat(str(r.get("first_seen"))).date() - start).days
-        except (TypeError, ValueError):
-            continue
-        if 0 <= d < days and r["network"] in out:
-            out[r["network"]][d] += 1
-    return out
-
-
 def node_hours(hours: list[tuple]) -> list[float]:
     """One node's db.get_mesh_hours() rows: mean minutes heard per hour of day."""
     total, days = [0.0] * 24, set()
@@ -230,8 +187,7 @@ def node_hours(hours: list[tuple]) -> list[float]:
 
 def build(here: Optional[tuple[float, float, str]], rows: list[dict], links: list[dict],
           messages: list[dict], telemetry: list[dict], favorites: set[str],
-          now: Optional[datetime] = None, positions: Optional[list[dict]] = None,
-          hours: Optional[list[tuple]] = None) -> dict:
+          now: Optional[datetime] = None, positions: Optional[list[dict]] = None) -> dict:
     now = now or datetime.now()
     resolve = resolver(rows)
     solar = solar_nodes(telemetry)
@@ -284,7 +240,6 @@ def build(here: Optional[tuple[float, float, str]], rows: list[dict], links: lis
         "nodes": nodes, "links": out_links, "unresolved_links": unresolved, "routes": routes[:60],
         "hops": hops, "solar": solar, "cold_hours": COLD_HOURS, "trails": trail,
         "records": records(here, nodes, out_links, routes), "relays": relays(out_links),
-        "week": week(hours or []), "new_per_day": new_per_day(rows, now),
         "stats": {"nodes": len(nodes), "placed": sum(1 for n in nodes if n.get("lat") is not None),
                   "cold": sum(1 for n in nodes if n["cold"]), "favorites": sum(1 for n in nodes if n["favorite"]),
                   "links": len(out_links), "moving": sum(1 for n in nodes if n["moving"]), "mqtt_skipped": meshnodes.BOOK.mqtt_skipped,

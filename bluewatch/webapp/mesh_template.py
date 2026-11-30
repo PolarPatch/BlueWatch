@@ -581,17 +581,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
     </div>
 
-    <div class="m2-row">
-        <div class="m2-card m2-svg" style="grid-column: span 2">
-            <div class="m2-head"><span class="cap2">Week</span><span class="hint">nodes heard per hour, by weekday, last 4 weeks</span></div>
-            <div id="m2-week"></div>
-        </div>
-        <div class="m2-card m2-svg">
-            <div class="m2-head"><span class="cap2">New nodes</span><span class="hint">heard for the first time, per day, 30 days</span></div>
-            <div id="m2-new"></div>
-        </div>
-    </div>
-
     <div class="m2-card">
         <div class="m2-head"><span class="cap2">All nodes</span><span class="hint" id="m2-count"></span></div>
         <div class="m2-tw wide"><table class="m2-table" id="m2-table"><thead><tr>
@@ -1379,11 +1368,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         nodes[10].moving = true; nodes[3].moving = true;
         var tr = function (i, dl) { var n = nodes[i]; return dl.map(function (d, j) { return [n.lat - d[0], n.lon - d[1], iso((dl.length - j) * 3600)]; }).concat([[n.lat, n.lon, iso(60)]]); };
         var trails = {}; trails[K(10)] = tr(10, [[0.06, -0.09], [0.045, -0.06], [0.03, -0.04], [0.012, -0.015]]); trails[K(3)] = tr(3, [[-0.03, 0.02], [-0.018, 0.012], [-0.007, 0.004]]);
-        var week = {all: [], meshtastic: [], meshcore: []};
-        for (var d = 0; d < 7; d++) { ['all', 'meshtastic', 'meshcore'].forEach(function (k) { week[k].push([]); });
-            for (var hh = 0; hh < 24; hh++) { var base = 3 + 4 * Math.max(0, Math.sin((hh - 6) / 24 * Math.PI * 2)) + (d >= 5 && hh > 9 && hh < 18 ? 3 : 0), mt = Math.round(base * 0.6 * 10) / 10, mc = Math.round(base * 0.8 * 10) / 10;
-                week.meshtastic[d].push(mt); week.meshcore[d].push(mc); week.all[d].push(Math.round((mt + mc) * 10) / 10); } }
-        var npd = {meshtastic: [], meshcore: []}; for (var q = 0; q < 30; q++) { npd.meshtastic.push([0, 1, 0, 0, 2, 0, 1][q % 7]); npd.meshcore.push([1, 0, 0, 3, 0, 1, 0][(q * 3) % 7]); }
         var rec = {farthest_direct: {key: K(0), distance_m: nodes[0].distance_m}, farthest: {key: K(6), distance_m: nodes[6].distance_m, hops: 2},
             longest_link: {a: K(2), b: K(6), distance_m: 19400, packets: 6}, longest_route: {id: 7, hops: 3, sender: 'Fiskebåt'}, most_links: {key: K(0), links: 4}};
         var records = {all: rec, meshcore: rec, meshtastic: {farthest_direct: {key: K(7), distance_m: nodes[7].distance_m}, farthest: {key: K(11), distance_m: nodes[11].distance_m, hops: 2}, longest_link: {a: K(9), b: K(11), distance_m: 7900, packets: 2}, most_links: {key: K(9), links: 3}}};
@@ -1392,7 +1376,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         return {here: {lat: C[0], lon: C[1], source: 'demo'}, nodes: nodes, links: links, routes: routes, hops: hops, unresolved_links: 2,
             solar: {'meshtastic|!c3d4e5f6': {days: 5, shape: shape}}, cold_hours: 24, own_name: 'BlueWatch Demo', alerts: {new: true, back: false},
             stats: {nodes: nodes.length, placed: 12, cold: 2, favorites: 2, links: links.length, moving: 2, mqtt_skipped: 37, with_telemetry: 6},
-            trails: trails, week: week, new_per_day: npd, records: records, relays: relays};
+            trails: trails, records: records, relays: relays};
     }
     function demoHistory(n) {
         var out = [], now = Date.now();
@@ -1697,7 +1681,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     function kick() { if (!raf) raf = requestAnimationFrame(loop); }
     if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { visible = en[0].isIntersecting; kick(); }).observe($('m2-stage'));
     document.addEventListener('visibilitychange', kick);
-    window.addEventListener('resize', function () { size(); render(); if (data) { renderHops(); renderScatter(); renderWeek(); renderNew(); } kick(); });
+    window.addEventListener('resize', function () { size(); render(); if (data) { renderHops(); renderScatter(); } kick(); });
 
     // ---------------- panels ----------------
     function select(key, center) {
@@ -1865,38 +1849,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         });
         el.innerHTML = '<svg viewBox="0 0 ' + W2 + ' ' + H2 + '" role="img" aria-label="Best signal (dBm) against distance">' + out + '</svg>';
     }
-    var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    function renderWeek() {
-        var g = (data.week || {})[net || 'all'], el = $('m2-week');
-        if (!g || !g.some(function (r) { return r.some(function (v) { return v > 0; }); })) { el.innerHTML = '<div class="hint">Nothing heard yet.</div>'; return; }
-        var max = 0; g.forEach(function (r) { r.forEach(function (v) { max = Math.max(max, v); }); });
-        var W2 = Math.max(300, Math.round(el.clientWidth || 600)), L = 28, cw = (W2 - L) / 24, ch = 14, out = '', today = (new Date().getDay() + 6) % 7, nowH = new Date().getHours();
-        g.forEach(function (r, d) {
-            out += '<text class="ax" x="0" y="' + (d * ch + 10) + '"' + (d === today ? ' style="fill:var(--text-primary)"' : '') + '>' + DAYS[d] + '</text>';
-            r.forEach(function (v, h) {
-                out += '<rect x="' + (L + h * cw + 0.5).toFixed(1) + '" y="' + (d * ch + 1) + '" width="' + (cw - 1).toFixed(1) + '" height="' + (ch - 2) + '" fill="var(--ui-accent)" fill-opacity="' + (v ? (0.12 + 0.88 * v / max).toFixed(2) : 0.03) + '"' +
-                    (d === today && h === nowH ? ' stroke="var(--text-primary)" stroke-width="1"' : '') + '><title>' + DAYS[d] + ' ' + String(h).padStart(2, '0') + ':00 · ' + v + ' nodes</title></rect>';
-            });
-        });
-        for (var h = 0; h < 24; h += 3) out += '<text class="ax" x="' + (L + h * cw) + '" y="' + (7 * ch + 10) + '">' + String(h).padStart(2, '0') + '</text>';
-        el.innerHTML = '<svg viewBox="0 0 ' + W2 + ' ' + (7 * ch + 13) + '" role="img" aria-label="Nodes heard by weekday and hour">' + out + '</svg>';
-    }
-    function renderNew() {
-        var P = data.new_per_day || {}, el = $('m2-new'), mt = P.meshtastic || [], mc = P.meshcore || [], n = Math.max(mt.length, mc.length);
-        if (!n) { el.innerHTML = ''; return; }
-        var tot = [], max = 1;
-        for (var i = 0; i < n; i++) { var a = net === 'meshcore' ? 0 : mt[i] || 0, b = net === 'meshtastic' ? 0 : mc[i] || 0; tot.push([a, b]); max = Math.max(max, a + b); }
-        var W2 = Math.max(240, Math.round(el.clientWidth || 300)), H2 = 110, bw = W2 / n, out = '', sum = 0;
-        tot.forEach(function (t, i) {
-            var y = H2 - 14; sum += t[0] + t[1];
-            [[t[0], 'meshtastic'], [t[1], 'meshcore']].forEach(function (s) {
-                if (!s[0]) return; var h = s[0] / max * (H2 - 30); y -= h;
-                out += '<rect class="bar-' + s[1] + '" x="' + (i * bw + 1).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="' + h.toFixed(1) + '" fill="var(' + NETS[s[1]][1] + ')"><title>' + s[0] + ' new ' + (s[1] === 'meshcore' ? 'MeshCore' : 'Meshtastic') + ' nodes, ' + (n - 1 - i ? (n - 1 - i) + ' days ago' : 'today') + '</title></rect>';
-            });
-        });
-        out += '<text class="ax" x="0" y="' + (H2 - 2) + '">30 d ago</text><text class="ax" x="' + W2 + '" y="' + (H2 - 2) + '" text-anchor="end">today</text><text class="ax" x="0" y="9">' + sum + ' new in 30 days</text>';
-        el.innerHTML = '<svg viewBox="0 0 ' + W2 + ' ' + H2 + '" role="img" aria-label="New nodes per day">' + out + '</svg>';
-    }
     function renderLegend() {
         var parts = [];
         if (net !== 'meshcore') parts.push('<span><i style="background:var(--k2)"></i>Meshtastic</span>');
@@ -1916,7 +1868,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         nodeBy = {}; (data.nodes || []).forEach(function (n) { nodeBy[n.key] = n; });
         if (route) route = (data.routes || []).filter(function (r) { return r.id === route.id; })[0] || null;
         renderEmpty(); renderLegend(); renderHops(); renderPower(); renderCold(); renderRoutes(); renderStats(); renderTable(); renderSel();
-        renderRecords(); renderRelays(); renderScatter(); renderWeek(); renderNew();
+        renderRecords(); renderRelays(); renderScatter();
         if (view === 'graph') buildGraph();
         if (!fitted && W) { fit(+$('m2-range').value); fitted = true; }
         render(); kick();

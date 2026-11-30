@@ -119,8 +119,7 @@ class RoundTwoTests(unittest.TestCase):
                  {"network": "meshcore", "a": "#aa", "b": "bb", "packets": 3, "last_seen": now.isoformat()}]
         positions = [{"network": "meshcore", "node": "bb", "ts": "2026-11-24T10:00:00", "lat": 69.70, "lon": 18.95},
                      {"network": "meshcore", "node": "bb", "ts": "2026-11-25T10:00:00", "lat": 69.80, "lon": 18.95}]
-        hours = [("meshcore", "2026-11-24", 10, 4), ("meshtastic", "2026-11-24", 10, 2), ("meshcore", "2026-11-17", 10, 2)]
-        out = meshmap.build(here, rows, links, [], [], set(), now, positions=positions, hours=hours)
+        out = meshmap.build(here, rows, links, [], [], set(), now, positions=positions)
         rec = out["records"]
         self.assertEqual(rec["all"]["farthest_direct"]["key"], "meshcore|aa")
         self.assertEqual(rec["all"]["farthest"]["key"], "meshcore|bb")
@@ -132,11 +131,6 @@ class RoundTwoTests(unittest.TestCase):
         self.assertEqual(out["relays"][0]["partners"], 2)
         self.assertTrue([n for n in out["nodes"] if n["key"] == "meshcore|bb"][0]["moving"])
         self.assertIn("meshcore|bb", out["trails"])
-        monday = datetime(2026, 11, 24).weekday()
-        self.assertEqual(out["week"]["meshcore"][monday][10], 3.0)   # (4 + 2) / 2 days
-        self.assertEqual(out["week"]["all"][monday][10], 4.0)        # (4 + 2 + 2) / 2
-        self.assertEqual(out["new_per_day"]["meshtastic"][-1], 1)
-        self.assertEqual(sum(out["new_per_day"]["meshcore"]), 1)
         self.assertEqual(meshmap.node_hours([("meshcore", "2026-11-24", 3, 10), ("meshcore", "2026-11-25", 3, 20)])[3], 15.0)
 
 
