@@ -70,10 +70,13 @@ All taken in demo mode (`?demo=1`): names, addresses and messages are made up.
 *Crowd: estimated people and personal devices over time*
 
 ![Mesh](screenshots/mesh.png)
-*Mesh: public Meshtastic and MeshCore channels side by side, with replies*
+*Mesh: node radar, the day ring, reception per network, the Meshtastic and MeshCore chats with replies, and the mesh map with links, routes, records and relays*
 
 ![RF log](screenshots/rf-log.png)
-*RF log: rtl_433 decodes on 433/868 MHz and the band monitor (noise floor per frequency, jamming alert)*
+*RF log: rtl_433 decodes on 433/868 MHz and the band monitor (noise floor per frequency, jamming alert), the Around the clock ring (cars by tyre sensors, remotes, weather) and weather stations*
+
+![Ears](screenshots/ears.png)
+*Ears: what the extra listeners hear and add to BlueWatch's own radio, per ear and per device type*
 
 ![All devices](screenshots/all-devices.png)
 *All devices: search, date range and the full device list*
@@ -439,26 +442,24 @@ heard by your own node (Meshtastic or MeshCore companion over USB or Wi-Fi) or
 by a LoRa listener board (`bluewatch-lora` firmware for the Heltec V3).
 Direct messages and private channels are never logged.
 
-Its **mesh map** puts the nodes on an OpenStreetMap map with the
-radio links heard between them (relays, MeshCore flood paths, Meshtastic
+Below the chats, the **mesh map** puts the nodes on an OpenStreetMap map with
+the radio links heard between them (relays, MeshCore flood paths, Meshtastic
 neighbour lists), draws a MeshCore message's way through the repeaters, and
-has a network graph, nodes by hops, battery and solar nodes, cold nodes,
-favourites, push alerts for new and returning nodes and an RSS feed. It also
-shows how far nodes are heard directly in each direction, the trails of nodes
-that move, records (farthest node, longest link), the busiest relays, signal
-against distance, a weekday-by-hour grid of nodes heard and new nodes per
-day. Only the
-map tiles are fetched from the internet; nothing is sent over the air.
+has a network graph, coverage by direction, trails of nodes that move,
+favourites, cold nodes, records (farthest node, longest link), the busiest
+relays, and push alerts for new and returning nodes plus an RSS feed. Only the
+map tiles are fetched from the internet; nothing is sent over the air for it.
 
-**Nodes heard** lists every mesh node a LoRa listener board picks up: name,
-network, role (router, repeater, room server, ...), hops (0 = heard directly),
-signal, packets and the position the node gives out about itself. Every
+The **node radar** at the top places every mesh node your node or a LoRa
+listener board picks up by distance and bearing from you, with a list beside
+it: name, network, role (router, repeater, room server, ...), hops (0 = heard
+directly), signal and when it was last heard. Every
 Meshtastic packet names its sender; names, role and position come from node
 info on the default channels. A MeshCore node shows up when it sends an
 advert, and only when the advert's Ed25519 signature checks out. Packets that
 came over the internet (MQTT) are left out.
 
-**Replies are the only thing BlueWatch ever transmits**, and only when you
+**Replies (and a MeshCore advert, when you press Send advert) are the only things BlueWatch ever transmits**, and only when you
 press Send: one short message on a public channel, built and encrypted here and
 sent by your LoRa listener board (its own LoRa chip, firmware 0.3 or newer) or
 else your own node. At most one message every 5 seconds and 10 % airtime per

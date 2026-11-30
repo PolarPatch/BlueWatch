@@ -26,7 +26,7 @@ from .crowd_template import CROWD_TEMPLATE
 from .mesh_template import MESH_TEMPLATE
 from .ears_template import EARS_TEMPLATE
 from .templates import ABOUT_TEMPLATE, HTML_TEMPLATE, LIVE_TEMPLATE, LOGIN_TEMPLATE, SETTINGS_TEMPLATE
-from . import ui2
+from . import ui2, whatsnew
 
 # 2.0 look: every page gets the shared top bar, a glitching title and /ui2.css
 # (see ui2.py). Done once at import; the page templates stay as they were.
@@ -50,8 +50,8 @@ def _note(page: str) -> str:
 LIVE_PAGE = ui2.apply(LIVE_TEMPLATE, "dashboard")  # no glitch title on the dashboard, only on the other pages
 ALL_PAGE = ui2.apply(HTML_TEMPLATE, "", "ALL DEVICES", "デバイス",
                      "Every device BlueWatch has heard. Search by address, vendor or name, or by a time range.")
-SETTINGS_PAGE = ui2.apply(SETTINGS_TEMPLATE, "config")
-ABOUT_PAGE = ui2.apply(ABOUT_TEMPLATE, "config", "ABOUT", "アバウト")
+SETTINGS_PAGE = whatsnew.apply(ui2.apply(SETTINGS_TEMPLATE, "config"))
+ABOUT_PAGE = whatsnew.apply(ui2.apply(ABOUT_TEMPLATE, "config", "ABOUT", "アバウト"))
 # Radar: title left, intro in the middle, counts and controls in a box on the right.
 _RADAR_HEAD = re.search(r'\n    <div class="radar-head">.*?\n    </div>\n', RADAR_TEMPLATE, re.S).group(0)
 RADAR_PAGE = ui2.apply(RADAR_TEMPLATE.replace(_RADAR_HEAD, "\n"), "radar", "RADAR", "レーダー",
@@ -63,8 +63,7 @@ CROWD_PAGE = ui2.apply(CROWD_TEMPLATE.replace(_CROWD_CTRL, "\n"), "crowd", "CROW
                        tools='<div class="ui2-toolbox">' + _CROWD_CTRL.strip() + '</div>')
 # Mesh: title left, intro in the middle.
 MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))   # no search box (2026-11-25)
-# Mesh 2: a trial page (map, links, routes, hops, power, alerts).
-# Ears: what the extra ears hear (not in the menu yet).
+# Ears: what the extra ears hear (in the menu once an ear is set up).
 EARS_PAGE = ui2.apply(EARS_TEMPLATE, "ears", "EARS", "イヤー", _note(EARS_TEMPLATE))
 # RF log: title left, intro in the middle, count / Pause / Refresh in a box on the right.
 _RF_CTRL = re.search(r'\n        <div class="controls">.*?\n        </div>\n', RF_TEMPLATE, re.S).group(0)

@@ -5191,6 +5191,13 @@ SETTINGS_TEMPLATE = """
                     <a href="https://github.com/PolarPatch/BlueWatch" target="_blank" rel="noopener" class="btn btn-primary" style="display: inline-block; text-decoration: none;">View on GitHub</a>
                 </div>
             </div>
+
+            <div class="panel">
+                <div class="panel-body" style="padding: 1.25rem 1.5rem;">
+                    <h2 style="font-size: 0.9rem; margin-bottom: 0.75rem;">What's new</h2>
+                    <!--WHATS_NEW-->
+                </div>
+            </div>
         </div>
     </main>
 
@@ -6536,6 +6543,7 @@ ABOUT_TEMPLATE = """
         .capability-icon { font-size: 1.25rem; margin-bottom: 0.5rem; }
         .capability-name { font-size: 0.7rem; font-weight: 600;  letter-spacing: 0.05em; margin-bottom: 0.25rem; }
         .capability-desc { font-size: 0.65rem; color: var(--text-muted); }
+        html[data-theme^="contrast"] .capability-icon { filter: grayscale(1); }
 
         .warning { background: rgba(220, 38, 38, 0.1); border: 1px solid var(--accent-red); border-radius: 6px; padding: 1rem; margin-top: 1rem; }
         .warning-title { color: var(--accent-red); font-size: 0.7rem;  letter-spacing: 0.1em; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; }
@@ -6570,13 +6578,13 @@ ABOUT_TEMPLATE = """
         <div class="hero">
             <div class="hero-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div>
             <h1 class="hero-title">Blue<span>Watch</span></h1>
-            <p class="hero-tagline">Bluetooth Reconnaissance Framework</p>
+            <p class="hero-tagline">Passive Radio Neighbourhood Monitor</p>
         </div>
 
         <div class="panel">
             <div class="panel-header">Mission Brief</div>
             <div class="panel-body">
-                <p>BlueWatch is a passive Bluetooth reconnaissance tool designed for authorized security assessments and research. It enables operators to identify, classify, and track Bluetooth-enabled devices within radio range.</p>
+                <p>BlueWatch is a passive radio monitor for authorized security assessments, research and your own surroundings. It identifies and classifies the Bluetooth devices in range, and since 2.0 also listens with RTL-SDR and HackRF radios (433/868 MHz), LoRa listener boards (Meshtastic, MeshCore, LoRaWAN, APRS), Wi-Fi ears and extra ears around the property. Receive only: no SDR ever transmits.</p>
                 <p>Developed in response to the <a href="https://whisperpair.eu/">WhisperPair vulnerability</a> (CVE-2025-36911), this framework demonstrates the surveillance potential of Bluetooth metadata collection.</p>
             </div>
         </div>
@@ -6592,31 +6600,51 @@ ABOUT_TEMPLATE = """
                     </div>
                     <div class="capability">
                         <div class="capability-icon">🔍</div>
-                        <div class="capability-name">OUI Lookup</div>
-                        <div class="capability-desc">Vendor identification</div>
+                        <div class="capability-name">Device Types</div>
+                        <div class="capability-desc">Vendor and type recognition</div>
                     </div>
                     <div class="capability">
-                        <div class="capability-icon">📊</div>
-                        <div class="capability-name">Pattern Intel</div>
-                        <div class="capability-desc">Behavioral analysis</div>
+                        <div class="capability-icon">📻</div>
+                        <div class="capability-name">SDR Radios</div>
+                        <div class="capability-desc">RTL-SDR + HackRF, receive only</div>
+                    </div>
+                    <div class="capability">
+                        <div class="capability-icon">📶</div>
+                        <div class="capability-name">Band Monitor</div>
+                        <div class="capability-desc">Noise floor and jamming alert</div>
+                    </div>
+                    <div class="capability">
+                        <div class="capability-icon">🛰</div>
+                        <div class="capability-name">LoRa Mesh</div>
+                        <div class="capability-desc">Meshtastic, MeshCore, APRS</div>
+                    </div>
+                    <div class="capability">
+                        <div class="capability-icon">👂</div>
+                        <div class="capability-name">Ears</div>
+                        <div class="capability-desc">More listeners, zones, perimeter</div>
+                    </div>
+                    <div class="capability">
+                        <div class="capability-icon">📺</div>
+                        <div class="capability-name">Wi-Fi Ears</div>
+                        <div class="capability-desc">Attack tools and Remote ID</div>
+                    </div>
+                    <div class="capability">
+                        <div class="capability-icon">🚁</div>
+                        <div class="capability-name">Drone Warning</div>
+                        <div class="capability-desc">Position and pilot</div>
                     </div>
                     <div class="capability">
                         <div class="capability-icon">🔔</div>
                         <div class="capability-name">Alert System</div>
                         <div class="capability-desc">Push notifications</div>
                     </div>
-                    <div class="capability">
-                        <div class="capability-icon">⭐</div>
-                        <div class="capability-name">Target Watch</div>
-                        <div class="capability-desc">Priority tracking</div>
-                    </div>
-                    <div class="capability">
-                        <div class="capability-icon">🔐</div>
-                        <div class="capability-name">MAC Filter</div>
-                        <div class="capability-desc">Randomized detection</div>
-                    </div>
                 </div>
             </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">What's New</div>
+            <div class="panel-body"><!--WHATS_NEW--></div>
         </div>
 
         <div class="panel">
@@ -6629,7 +6657,7 @@ ABOUT_TEMPLATE = """
             </div>
         </div>
 
-        <div class="version">v0.5.0 // BUILD 2026.01</div>
+        <div class="version">v<!--VERSION--> // <a href="https://github.com/PolarPatch/BlueWatch" target="_blank" rel="noopener" style="color: inherit;">GitHub</a></div>
     </main>
 
     
