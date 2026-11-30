@@ -406,6 +406,104 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
     </div>
 
+
+    <div class="md-card" id="md-card" hidden>
+        <div class="md-head">
+            <span class="cap2">Around the clock</span>
+            <span class="hint">Messages and nodes heard, last 24 h. Hover an hour, click to lock. Click a box for more about that kind.</span>
+        </div>
+        <div class="md-grid">
+            <div><div class="md-ring"><svg viewBox="0 0 360 360" role="img" aria-label="Mesh activity by hour: messages, companions, repeaters and other nodes"></svg>
+                <div class="md-center"><div><div class="v"></div><div class="l"></div></div></div></div></div>
+            <div><div class="md-chips"></div><div class="md-side"></div></div>
+        </div>
+        <div class="md-legend">
+            <span><svg viewBox="0 0 12 12"><rect x="1" y="3" width="10" height="6" fill="var(--k1)"/></svg>bars: last 24 h, stacked</span>
+            <span><svg viewBox="0 0 12 12"><rect x="1" y="4" width="10" height="4" fill="var(--text-secondary)"/></svg>outer band: all packets</span>
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k2)"/></svg>Meshtastic message</span>
+            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k4)"/></svg>MeshCore message</span>
+            <span>dots deeper in: more hops away</span>
+            <span>inner rings: the 7 days before</span>
+        </div>
+    </div>
+
+    <div class="md-card md-sig" id="md-sig">
+        <div class="md-head">
+            <span class="cap2">Reception</span>
+            <span class="hint">Your nodes and listeners, and the signal of every packet they hear. Bars: packets. A low, flat line with few packets points at the antenna or the radio setting.</span>
+        </div>
+        <div class="md-sig-cols">
+            <div class="md-sig-col" data-sig="meshtastic">
+                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k2)">MT</span>Meshtastic</div>
+                <div class="md-sig-st"><b id="count-meshtastic">&ndash;</b> <span id="sub-meshtastic">messages last 24 h</span><div id="status-meshtastic"></div><div class="md-pk"></div></div>
+                <div class="md-sig-body"></div>
+            </div>
+            <div class="md-sig-col" data-sig="meshcore">
+                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k4)">MC</span>MeshCore</div>
+                <div class="md-sig-st"><b id="count-meshcore">&ndash;</b> <span id="sub-meshcore">messages last 24 h</span><div id="status-meshcore"></div><div class="md-pk"></div></div>
+                <div class="md-sig-body"></div>
+            </div>
+        </div>
+    <div class="card" id="sniffer-card" style="display:none; margin-top: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
+
+
+    </div>
+
+    <div class="chats">
+        <section class="chat" data-chat="meshtastic">
+            <div class="chat-head"><b>Meshtastic</b><select class="chat-chan" id="chan-meshtastic" title="Channel"></select></div>
+            <div class="list chat-log" id="list-meshtastic"><div class="empty">Loading&hellip;</div></div>
+            <form class="chat-send" data-send="meshtastic"><input maxlength="200" placeholder="Reply on Meshtastic as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+            <div class="chat-msg" id="msg-meshtastic"></div>
+        </section>
+        <section class="chat" data-chat="meshcore">
+            <div class="chat-head"><b>MeshCore</b><span class="chat-tools"><button class="btn" type="button" id="advert" title="The node sends one advert with its name and key, so other nodes list it">Send advert</button><select class="chat-chan" id="chan-meshcore" title="Channel"></select></span></div>
+            <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
+            <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
+            <div class="chat-msg" id="msg-meshcore"></div>
+        </section>
+    </div>
+    <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
+
+    <div id="list" hidden></div>
+
+    <details class="card settings" id="settings">
+        <summary>Node connection</summary>
+        <form id="settings-form">
+            <div class="grid">
+                <div>
+                    <label for="set-meshtastic">Meshtastic node</label>
+                    <input id="set-meshtastic" placeholder="/dev/ttyUSB0 or tcp:192.168.1.50" autocomplete="off">
+                    <div class="hint">USB serial port, or tcp:host for a node with Wi-Fi (port 4403). Empty = off.</div>
+                </div>
+                <div>
+                    <label for="set-meshcore">MeshCore companion</label>
+                    <input id="set-meshcore" placeholder="/dev/ttyACM0 or tcp:192.168.1.60" autocomplete="off">
+                    <div class="hint">USB serial companion, or tcp:host for a Wi-Fi companion (port 5000). Empty = off.</div>
+                </div>
+                <div>
+                    <label for="set-sniffers">LoRa listener boards</label>
+                    <textarea id="set-sniffers" rows="2" placeholder="tcp:192.168.1.70&#10;/dev/ttyUSB1" style="width:100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem;"></textarea>
+                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware. They only listen, except a reply you send from this page (firmware 0.3+). One board hears one network, or alternates with "hop on". One per line, USB or tcp:host (port 5050).</div>
+                </div>
+                <div>
+                    <label for="set-hashtags">MeshCore #hashtag channels</label>
+                    <input id="set-hashtags" placeholder="#norway #oslo" autocomplete="off">
+                    <div class="hint">Decrypted by the listeners besides Public. Their keys come from the name, so anyone can read them.</div>
+                </div>
+                <div>
+                    <label for="set-keep">Keep messages (days, 0 = forever)</label>
+                    <input id="set-keep" type="number" min="0" max="3650" value="90">
+                </div>
+            </div>
+            <div class="row"><button class="btn" type="submit">Save</button><span class="msg-saved" id="saved"></span></div>
+        </form>
+    </details>
+
+    <div class="about">
+        <p>Sends only when you press Send or Send advert: one short reply, at most every 5 s and 10 % airtime an hour; your node still sends its own adverts. Logged: Meshtastic channels with no or the default key, MeshCore Public and #hashtags (pip install meshtastic / meshcore). Nodes: MeshCore only with a signed advert, no MQTT. Hops 0 = heard directly. Name, region and preset: Config &gt; Mesh.</p>
+    </div>
+
     <div class="m2-card" id="m2-mapcard">
         <div class="m2-head">
             <span class="cap2">Mesh map</span>
@@ -504,103 +602,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     </div>
 
     <p class="m2-about">Everything here is heard, never asked for: BlueWatch sends nothing to draw this page. Links come from relays (a Meshtastic packet names the last byte of the node that passed it on), from MeshCore flood paths (each repeater adds a byte of its key) and from the neighbour lists Meshtastic nodes send. A MeshCore path byte is only tied to a repeater when one known repeater fits. Meshtastic packets that came over the internet (MQTT) are left out. Coverage is drawn from nodes heard directly that give out a position; a trail is kept when a node says it moved 50 m or more. Map tiles from OpenStreetMap; ideas from MeshMonitor, OverMesh, MeshDash, meshcore-gui, groundcontrol and meshinfo (see CREDITS.md).</p>
-
-    <div class="md-card" id="md-card" hidden>
-        <div class="md-head">
-            <span class="cap2">Around the clock</span>
-            <span class="hint">Messages and nodes heard, last 24 h. Hover an hour, click to lock. Click a box for more about that kind.</span>
-        </div>
-        <div class="md-grid">
-            <div><div class="md-ring"><svg viewBox="0 0 360 360" role="img" aria-label="Mesh activity by hour: messages, companions, repeaters and other nodes"></svg>
-                <div class="md-center"><div><div class="v"></div><div class="l"></div></div></div></div></div>
-            <div><div class="md-chips"></div><div class="md-side"></div></div>
-        </div>
-        <div class="md-legend">
-            <span><svg viewBox="0 0 12 12"><rect x="1" y="3" width="10" height="6" fill="var(--k1)"/></svg>bars: last 24 h, stacked</span>
-            <span><svg viewBox="0 0 12 12"><rect x="1" y="4" width="10" height="4" fill="var(--text-secondary)"/></svg>outer band: all packets</span>
-            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k2)"/></svg>Meshtastic message</span>
-            <span><svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3.5" fill="var(--k4)"/></svg>MeshCore message</span>
-            <span>dots deeper in: more hops away</span>
-            <span>inner rings: the 7 days before</span>
-        </div>
-    </div>
-
-    <div class="md-card md-sig" id="md-sig">
-        <div class="md-head">
-            <span class="cap2">Reception</span>
-            <span class="hint">Your nodes and listeners, and the signal of every packet they hear. Bars: packets. A low, flat line with few packets points at the antenna or the radio setting.</span>
-        </div>
-        <div class="md-sig-cols">
-            <div class="md-sig-col" data-sig="meshtastic">
-                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k2)">MT</span>Meshtastic</div>
-                <div class="md-sig-st"><b id="count-meshtastic">&ndash;</b> <span id="sub-meshtastic">messages last 24 h</span><div id="status-meshtastic"></div><div class="md-pk"></div></div>
-                <div class="md-sig-body"></div>
-            </div>
-            <div class="md-sig-col" data-sig="meshcore">
-                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k4)">MC</span>MeshCore</div>
-                <div class="md-sig-st"><b id="count-meshcore">&ndash;</b> <span id="sub-meshcore">messages last 24 h</span><div id="status-meshcore"></div><div class="md-pk"></div></div>
-                <div class="md-sig-body"></div>
-            </div>
-        </div>
-    <div class="card" id="sniffer-card" style="display:none; margin-top: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
-
-
-    </div>
-
-    <div class="chats">
-        <section class="chat" data-chat="meshtastic">
-            <div class="chat-head"><b>Meshtastic</b><select class="chat-chan" id="chan-meshtastic" title="Channel"></select></div>
-            <div class="list chat-log" id="list-meshtastic"><div class="empty">Loading&hellip;</div></div>
-            <form class="chat-send" data-send="meshtastic"><input maxlength="200" placeholder="Reply on Meshtastic as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
-            <div class="chat-msg" id="msg-meshtastic"></div>
-        </section>
-        <section class="chat" data-chat="meshcore">
-            <div class="chat-head"><b>MeshCore</b><span class="chat-tools"><button class="btn" type="button" id="advert" title="The node sends one advert with its name and key, so other nodes list it">Send advert</button><select class="chat-chan" id="chan-meshcore" title="Channel"></select></span></div>
-            <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
-            <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
-            <div class="chat-msg" id="msg-meshcore"></div>
-        </section>
-    </div>
-    <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
-
-    <div id="list" hidden></div>
-
-    <details class="card settings" id="settings">
-        <summary>Node connection</summary>
-        <form id="settings-form">
-            <div class="grid">
-                <div>
-                    <label for="set-meshtastic">Meshtastic node</label>
-                    <input id="set-meshtastic" placeholder="/dev/ttyUSB0 or tcp:192.168.1.50" autocomplete="off">
-                    <div class="hint">USB serial port, or tcp:host for a node with Wi-Fi (port 4403). Empty = off.</div>
-                </div>
-                <div>
-                    <label for="set-meshcore">MeshCore companion</label>
-                    <input id="set-meshcore" placeholder="/dev/ttyACM0 or tcp:192.168.1.60" autocomplete="off">
-                    <div class="hint">USB serial companion, or tcp:host for a Wi-Fi companion (port 5000). Empty = off.</div>
-                </div>
-                <div>
-                    <label for="set-sniffers">LoRa listener boards</label>
-                    <textarea id="set-sniffers" rows="2" placeholder="tcp:192.168.1.70&#10;/dev/ttyUSB1" style="width:100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem;"></textarea>
-                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware. They only listen, except a reply you send from this page (firmware 0.3+). One board hears one network, or alternates with "hop on". One per line, USB or tcp:host (port 5050).</div>
-                </div>
-                <div>
-                    <label for="set-hashtags">MeshCore #hashtag channels</label>
-                    <input id="set-hashtags" placeholder="#norway #oslo" autocomplete="off">
-                    <div class="hint">Decrypted by the listeners besides Public. Their keys come from the name, so anyone can read them.</div>
-                </div>
-                <div>
-                    <label for="set-keep">Keep messages (days, 0 = forever)</label>
-                    <input id="set-keep" type="number" min="0" max="3650" value="90">
-                </div>
-            </div>
-            <div class="row"><button class="btn" type="submit">Save</button><span class="msg-saved" id="saved"></span></div>
-        </form>
-    </details>
-
-    <div class="about">
-        <p>Sends only when you press Send or Send advert: one short reply, at most every 5 s and 10 % airtime an hour; your node still sends its own adverts. Logged: Meshtastic channels with no or the default key, MeshCore Public and #hashtags (pip install meshtastic / meshcore). Nodes: MeshCore only with a signed advert, no MQTT. Hops 0 = heard directly. Name, region and preset: Config &gt; Mesh.</p>
-    </div>
 </div>
 
 <script>
