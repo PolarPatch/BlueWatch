@@ -309,7 +309,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .m2-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; margin-bottom: 0.4rem; }
     .m2-row .m2-card { margin-bottom: 0; }
     @media (max-width: 1000px) { .m2-row { grid-template-columns: 1fr; } }
-    .m2-hops svg { display: block; width: 100%; height: 140px; }
     /* no colours in the contrast themes: MeshCore bars and keys are outlined */
     html[data-theme^="contrast"] .bar-meshcore { fill: transparent; stroke: var(--text-primary); stroke-width: 1.5; }
     html[data-theme^="contrast"] .key-mc { background: transparent !important; border: 1.5px solid var(--text-primary); }
@@ -526,21 +525,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     </div>
 
     <div class="m2-row">
-        <div class="m2-card m2-hops">
-            <div class="m2-head"><span class="cap2">How far away</span><span class="hint">nodes by fewest hops, last 7 days</span></div>
-            <div id="m2-hops"></div>
-        </div>
-        <div class="m2-card">
-            <div class="m2-head"><span class="cap2">Power</span><span class="hint">battery the nodes send about themselves</span></div>
-            <div class="m2-list" id="m2-power"></div>
-        </div>
-        <div class="m2-card">
-            <div class="m2-head"><span class="cap2">Cold nodes</span><span class="hint" id="m2-cold-h">not heard for 24 h</span></div>
-            <div class="m2-list" id="m2-cold"></div>
-        </div>
-    </div>
-
-    <div class="m2-row">
         <div class="m2-card m2-route" style="grid-column: span 2">
             <div class="m2-head"><span class="cap2">Routes</span><span class="hint">MeshCore messages and the repeaters that carried them; click one to draw it</span></div>
             <div class="m2-list" id="m2-routes"></div>
@@ -564,9 +548,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <div class="m2-head"><span class="cap2">Busiest relays</span><span class="hint">packets over their links</span></div>
             <div class="m2-list" id="m2-relays"></div>
         </div>
-        <div class="m2-card m2-svg">
-            <div class="m2-head"><span class="cap2">Signal against distance</span><span class="hint">nodes heard directly</span></div>
-            <div id="m2-scatter"></div>
+        <div class="m2-card">
+            <div class="m2-head"><span class="cap2">Cold nodes</span><span class="hint" id="m2-cold-h">not heard for 24 h</span></div>
+            <div class="m2-list" id="m2-cold"></div>
         </div>
     </div>
 
@@ -1662,13 +1646,13 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     function kick() { if (!raf) raf = requestAnimationFrame(loop); }
     if ('IntersectionObserver' in window) new IntersectionObserver(function (en) { visible = en[0].isIntersecting; kick(); }).observe($('m2-stage'));
     document.addEventListener('visibilitychange', kick);
-    window.addEventListener('resize', function () { size(); render(); if (data) { renderHops(); renderScatter(); } kick(); });
+    window.addEventListener('resize', function () { size(); render(); kick(); });
 
     // ---------------- panels ----------------
     function select(key, center) {
         sel = key; var n = nodeBy[key];
         if (n && center && n.lat != null && view === 'map') { setCenter(n.lat, n.lon); }
-        render(); renderSel(); renderScatter(); kick();
+        render(); renderSel(); kick();
         if (center && n && n.lat != null && view === 'map') $('m2-mapcard').scrollIntoView({behavior: REDUCED ? 'auto' : 'smooth', block: 'nearest'});
     }
     function kv(rows) { return '<dl class="m2-kv">' + rows.filter(function (r) { return r[1] != null && r[1] !== ''; }).map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>'; }
@@ -1728,32 +1712,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         renderSel(); render(); kick();
     }
 
-    function renderHops() {
-        var H = data.hops || {}, mt = H.meshtastic || [], mc = H.meshcore || [], max = 1, W2 = Math.max(260, Math.round($('m2-hops').clientWidth || 360)), H2 = 140;
-        for (var i = 0; i < 9; i++) max = Math.max(max, (mt[i] || 0), (mc[i] || 0));
-        var bw = (W2 - 20) / 9, out = '';
-        for (i = 0; i < 9; i++) {
-            [['meshtastic', mt[i] || 0, 0], ['meshcore', mc[i] || 0, 1]].forEach(function (s) {
-                if (net && net !== s[0]) return;
-                var h = s[1] / max * (H2 - 34), x = 10 + i * bw + 3 + s[2] * (bw - 6) / 2, w = (bw - 8) / 2;
-                out += '<rect x="' + x.toFixed(1) + '" y="' + (H2 - 18 - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(0, h).toFixed(1) + '" class="bar-' + s[0] + '" fill="var(' + NETS[s[0]][1] + ')"><title>' + s[1] + ' ' + (s[0] === 'meshcore' ? 'MeshCore' : 'Meshtastic') + ' nodes, ' + (i === 8 ? 'hops unknown' : i === 0 ? 'heard directly' : i + ' hops') + '</title></rect>';
-                if (s[1]) out += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H2 - 21 - h).toFixed(1) + '" font-size="8" text-anchor="middle" fill="var(--text-secondary)" font-family="ui-monospace,monospace">' + s[1] + '</text>';
-            });
-            out += '<text x="' + (10 + i * bw + bw / 2).toFixed(1) + '" y="' + (H2 - 5) + '" font-size="9" text-anchor="middle" fill="var(--text-secondary)" font-family="ui-monospace,monospace">' + (i === 8 ? '?' : i === 0 ? 'direct' : i) + '</text>';
-        }
-        $('m2-hops').innerHTML = '<svg viewBox="0 0 ' + W2 + ' ' + H2 + '" role="img" aria-label="Nodes by number of hops">' + out + '</svg>' +
-            '<div class="m2-legend" style="position:static;background:none;padding:0"><span><i style="background:var(--k2)"></i>Meshtastic</span><span><i class="key-mc" style="background:var(--k4)"></i>MeshCore</span></div>';
-    }
     function item(n, right) {
         var tg = NETS[n.network] || ['?', '--k1'];
         return '<div class="it' + (n.key === sel ? ' on' : '') + '" data-key="' + esc(n.key) + '" tabindex="0"><span class="tag" style="--nc:var(' + tg[1] + ')">' + tg[0] + '</span><span class="nm">' + esc(label(n)) + '</span>' + right + '</div>';
-    }
-    function renderPower() {
-        var list = (data.nodes || []).filter(function (n) { return n.battery != null && shown(n); }).sort(function (a, b) { return a.battery - b.battery; });
-        $('m2-power').innerHTML = list.length ? list.map(function (n) {
-            var b = n.battery > 100 ? 100 : n.battery, solar = data.solar && data.solar[n.key];
-            return item(n, (solar ? '<span class="badge">solar</span>' : '') + '<span class="v"><span class="m2-bar" style="--kc:var(' + (b < 25 ? '--k4' : '--k3') + ')"><b style="width:' + b + '%"></b></span>' + (n.battery > 100 ? 'plugged' : Math.round(n.battery) + ' %') + (n.voltage != null ? ' · ' + n.voltage.toFixed(2) + ' V' : '') + '</span>');
-        }).join('') : '<div class="hint">No node has sent its battery yet. Meshtastic nodes send it every 30 min or so; MeshCore nodes do not.</div>';
     }
     function renderCold() {
         var list = (data.nodes || []).filter(function (n) { return n.cold && shown(n); }).sort(function (a, b) { return a.age_s - b.age_s; });
@@ -1796,20 +1757,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             return item(nodeBy[r.key], '<span class="v"><span class="m2-bar" style="--kc:var(--ui-accent)"><b style="width:' + Math.round(r.packets / max * 100) + '%"></b></span>' + r.packets + ' · ' + r.partners + ' link' + (r.partners === 1 ? '' : 's') + '</span>');
         }).join('') : '<div class="hint">No relays tied to a node yet. They show up as links are heard.</div>';
     }
-    function renderScatter() {
-        var el = $('m2-scatter'), pts = (data.nodes || []).filter(function (n) { return n.min_hops === 0 && n.distance_m != null && (n.best_rssi != null || n.rssi != null) && shown(n); });
-        if (!pts.length) { el.innerHTML = '<div class="hint">Nothing to plot yet. It needs nodes heard directly that give out a position.</div>'; return; }
-        var W2 = Math.max(240, Math.round(el.clientWidth || 300)), H2 = 150, L = 30, B = 16, maxD = Math.max(1000, Math.max.apply(null, pts.map(function (n) { return n.distance_m; })) * 1.08);
-        var X = function (d) { return L + d / maxD * (W2 - L - 6); }, Y = function (v) { return 4 + (-40 - Math.max(-130, Math.min(-40, v))) / 90 * (H2 - B - 8); };
-        var out = '';
-        [-50, -70, -90, -110, -130].forEach(function (v) { out += '<line class="grid" x1="' + L + '" x2="' + (W2 - 4) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text class="ax" x="2" y="' + (Y(v) + 3) + '">' + v + '</text>'; });
-        for (var i = 0; i <= 4; i++) { var d = maxD * i / 4; out += '<text class="ax" x="' + X(d) + '" y="' + (H2 - 3) + '" text-anchor="' + (i === 0 ? 'start' : i === 4 ? 'end' : 'middle') + '">' + dist(Math.round(d)) + '</text>'; }
-        pts.forEach(function (n) {
-            var v = n.best_rssi != null ? n.best_rssi : n.rssi;
-            out += '<circle class="dot-' + n.network + '" data-key="' + esc(n.key) + '" cx="' + X(n.distance_m).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="' + (n.key === sel ? 5 : 3.5) + '" fill="var(' + (NETS[n.network] || ['', '--k1'])[1] + ')"' + (n.key === sel ? ' stroke="var(--ui-accent)" stroke-width="2"' : '') + '><title>' + esc(label(n)) + ' · ' + dist(n.distance_m) + ' · best ' + Math.round(v) + ' dBm</title></circle>';
-        });
-        el.innerHTML = '<svg viewBox="0 0 ' + W2 + ' ' + H2 + '" role="img" aria-label="Best signal (dBm) against distance">' + out + '</svg>';
-    }
     function renderLegend() {
         var parts = [];
         if (net !== 'meshcore') parts.push('<span><i style="background:var(--k2)"></i>Meshtastic</span>');
@@ -1828,15 +1775,15 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     function renderAll() {
         nodeBy = {}; (data.nodes || []).forEach(function (n) { nodeBy[n.key] = n; });
         if (route) route = (data.routes || []).filter(function (r) { return r.id === route.id; })[0] || null;
-        renderEmpty(); renderLegend(); renderHops(); renderPower(); renderCold(); renderRoutes(); renderStats(); renderSel();
-        renderRecords(); renderRelays(); renderScatter();
+        renderEmpty(); renderLegend(); renderCold(); renderRoutes(); renderStats(); renderSel();
+        renderRecords(); renderRelays();
         if (view === 'graph') buildGraph();
         if (!fitted && W) { fit(+$('m2-range').value); fitted = true; }
         render(); kick();
     }
 
     // lists and table: clicks
-    document.querySelectorAll('#m2-power, #m2-cold, #m2-relays, #m2-rec, #m2-scatter').forEach(function (el) {
+    document.querySelectorAll('#m2-cold, #m2-relays, #m2-rec').forEach(function (el) {
         el.addEventListener('click', function (e) { var it = e.target.closest('[data-key]'); if (it) select(it.dataset.key, true); });
         el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var it = e.target.closest('[data-key]'); if (it) select(it.dataset.key, true); } });
     });
