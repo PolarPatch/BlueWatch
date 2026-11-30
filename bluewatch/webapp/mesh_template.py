@@ -455,42 +455,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
 
     <div id="list" hidden></div>
 
-    <details class="card settings" id="settings">
-        <summary>Node connection</summary>
-        <form id="settings-form">
-            <div class="grid">
-                <div>
-                    <label for="set-meshtastic">Meshtastic node</label>
-                    <input id="set-meshtastic" placeholder="/dev/ttyUSB0 or tcp:192.168.1.50" autocomplete="off">
-                    <div class="hint">USB serial port, or tcp:host for a node with Wi-Fi (port 4403). Empty = off.</div>
-                </div>
-                <div>
-                    <label for="set-meshcore">MeshCore companion</label>
-                    <input id="set-meshcore" placeholder="/dev/ttyACM0 or tcp:192.168.1.60" autocomplete="off">
-                    <div class="hint">USB serial companion, or tcp:host for a Wi-Fi companion (port 5000). Empty = off.</div>
-                </div>
-                <div>
-                    <label for="set-sniffers">LoRa listener boards</label>
-                    <textarea id="set-sniffers" rows="2" placeholder="tcp:192.168.1.70&#10;/dev/ttyUSB1" style="width:100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem;"></textarea>
-                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware. They only listen, except a reply you send from this page (firmware 0.3+). One board hears one network, or alternates with "hop on". One per line, USB or tcp:host (port 5050).</div>
-                </div>
-                <div>
-                    <label for="set-hashtags">MeshCore #hashtag channels</label>
-                    <input id="set-hashtags" placeholder="#norway #oslo" autocomplete="off">
-                    <div class="hint">Decrypted by the listeners besides Public. Their keys come from the name, so anyone can read them.</div>
-                </div>
-                <div>
-                    <label for="set-keep">Keep messages (days, 0 = forever)</label>
-                    <input id="set-keep" type="number" min="0" max="3650" value="90">
-                </div>
-            </div>
-            <div class="row"><button class="btn" type="submit">Save</button><span class="msg-saved" id="saved"></span></div>
-        </form>
-    </details>
-
-    <div class="about">
-        <p>Sends only when you press Send or Send advert: one short reply, at most every 5 s and 10 % airtime an hour; your node still sends its own adverts. Logged: Meshtastic channels with no or the default key, MeshCore Public and #hashtags (pip install meshtastic / meshcore). Nodes: MeshCore only with a signed advert, no MQTT. Hops 0 = heard directly. Name, region and preset: Config &gt; Mesh.</p>
-    </div>
 
     <div class="m2-card" id="m2-mapcard">
         <div class="m2-head">
@@ -554,6 +518,43 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
     </div>
 
+
+    <details class="card settings" id="settings">
+        <summary>Node connection</summary>
+        <form id="settings-form">
+            <div class="grid">
+                <div>
+                    <label for="set-meshtastic">Meshtastic node</label>
+                    <input id="set-meshtastic" placeholder="/dev/ttyUSB0 or tcp:192.168.1.50" autocomplete="off">
+                    <div class="hint">USB serial port, or tcp:host for a node with Wi-Fi (port 4403). Empty = off.</div>
+                </div>
+                <div>
+                    <label for="set-meshcore">MeshCore companion</label>
+                    <input id="set-meshcore" placeholder="/dev/ttyACM0 or tcp:192.168.1.60" autocomplete="off">
+                    <div class="hint">USB serial companion, or tcp:host for a Wi-Fi companion (port 5000). Empty = off.</div>
+                </div>
+                <div>
+                    <label for="set-sniffers">LoRa listener boards</label>
+                    <textarea id="set-sniffers" rows="2" placeholder="tcp:192.168.1.70&#10;/dev/ttyUSB1" style="width:100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem;"></textarea>
+                    <div class="hint">Heltec V3 boards running the bluewatch-lora firmware. They only listen, except a reply you send from this page (firmware 0.3+). One board hears one network, or alternates with "hop on". One per line, USB or tcp:host (port 5050).</div>
+                </div>
+                <div>
+                    <label for="set-hashtags">MeshCore #hashtag channels</label>
+                    <input id="set-hashtags" placeholder="#norway #oslo" autocomplete="off">
+                    <div class="hint">Decrypted by the listeners besides Public. Their keys come from the name, so anyone can read them.</div>
+                </div>
+                <div>
+                    <label for="set-keep">Keep messages (days, 0 = forever)</label>
+                    <input id="set-keep" type="number" min="0" max="3650" value="90">
+                </div>
+            </div>
+            <div class="row"><button class="btn" type="submit">Save</button><span class="msg-saved" id="saved"></span></div>
+        </form>
+    </details>
+
+    <div class="about">
+        <p>Sends only when you press Send or Send advert: one short reply, at most every 5 s and 10 % airtime an hour; your node still sends its own adverts. Logged: Meshtastic channels with no or the default key, MeshCore Public and #hashtags (pip install meshtastic / meshcore). Nodes: MeshCore only with a signed advert, no MQTT. Hops 0 = heard directly. Name, region and preset: Config &gt; Mesh.</p>
+    </div>
 
     <p class="m2-about">Everything here is heard, never asked for: BlueWatch sends nothing to draw this page. Links come from relays (a Meshtastic packet names the last byte of the node that passed it on), from MeshCore flood paths (each repeater adds a byte of its key) and from the neighbour lists Meshtastic nodes send. A MeshCore path byte is only tied to a repeater when one known repeater fits. Meshtastic packets that came over the internet (MQTT) are left out. Coverage is drawn from nodes heard directly that give out a position; a trail is kept when a node says it moved 50 m or more. Map tiles from OpenStreetMap; ideas from MeshMonitor, OverMesh, MeshDash, meshcore-gui, groundcontrol and meshinfo (see CREDITS.md).</p>
 </div>
