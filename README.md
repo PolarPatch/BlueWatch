@@ -70,7 +70,7 @@ All taken in demo mode (`?demo=1`): names, addresses and messages are made up.
 *Crowd: estimated people and personal devices over time*
 
 ![Mesh](screenshots/mesh.png)
-*Mesh: node radar, the day ring, reception per network, the Meshtastic and MeshCore chats with replies, and the mesh map with links, routes, records and relays*
+*Mesh: network health, the node radar with status lights and a 24-hour replay, the day ring, reception per network, the Meshtastic and MeshCore chats, and the mesh map with links, routes, echoes, movers, late nodes and questions to a node*
 
 ![RF log](screenshots/rf-log.png)
 *RF log: rtl_433 decodes on 433/868 MHz and the band monitor (noise floor per frequency, jamming alert), the Around the clock ring (cars by tyre sensors, remotes, weather) and weather stations*
@@ -450,7 +450,13 @@ favourites, cold nodes, records (farthest node, longest link), the busiest
 relays, and push alerts for new and returning nodes plus an RSS feed. Only the
 map tiles are fetched from the internet; nothing is sent over the air for it.
 
-The **node radar** at the top places every mesh node your node or a LoRa
+**Network health** at the very top gives five numbers for the last hour
+against the day before, each with what it means: traffic, how busy the
+channel is (time on air from packet size and preset), the share of packets
+that were copies through other repeaters, the noise floor (from RSSI and SNR)
+and the nodes heard.
+
+The **node radar** places every mesh node your node or a LoRa
 listener board picks up by distance and bearing from you, with a list beside
 it: name, network, role (router, repeater, room server, ...), hops (0 = heard
 directly), signal and when it was last heard. Every
@@ -459,12 +465,30 @@ info on the default channels. A MeshCore node shows up when it sends an
 advert, and only when the advert's Ed25519 signature checks out. Packets that
 came over the internet (MQTT) are left out.
 
-**Replies (and a MeshCore advert, when you press Send advert) are the only things BlueWatch ever transmits**, and only when you
-press Send: one short message on a public channel, built and encrypted here and
-sent by your LoRa listener board (its own LoRa chip, firmware 0.3 or newer) or
-else your own node. At most one message every 5 seconds and 10 % airtime per
-hour, and the board itself refuses anything but a mesh packet on the mesh's own
-frequency.
+Each node in the list has a **status light**: green, yellow, orange or red by
+how long it has been quiet against its *own* usual gap between visits over
+the last 7 days, not a fixed time; grey while it is still being learned. The
+same lights fill **Late nodes** at the bottom. The strip under the radar shows
+the nodes heard per 10 minutes over the last 24 hours: click it, or press
+**Replay 24 h**, and the radar plays the day back.
+
+**Echoes**, beside Routes, lists packets heard more than once: through other
+repeaters, or by a second listener, with the hops, path and signal of each
+copy. With no node selected, the map's side panel lists the nodes that
+**moved** in the last 24 hours and whether they left or came into a zone of
+1, 5, 10 or 25 km around you. Raw packets for these are kept in memory only.
+
+**BlueWatch only transmits on the mesh, and only when you press a button**:
+a reply on a public channel (Send), a MeshCore advert (Send advert), a question
+to one node from the map's side panel (Status, Telemetry or Trace for a
+MeshCore repeater; Trace, Position or Telemetry for a Meshtastic node), or
+**Who hears me** (one MeshCore discover request; the neighbours answer with
+how well they heard you). Replies are built and encrypted here and sent by
+your LoRa listener board (its own LoRa chip, firmware 0.3 or newer) or else
+your own node; questions and discover go through your own node. At most one
+transmission every 5 seconds and 10 % airtime per hour, and the board itself
+refuses anything but a mesh packet on the mesh's own frequency. Bluetooth and
+the SDRs never transmit.
 
 **Config > Mesh** sets the node name, the region (Europe, USA/Canada,
 Australia/NZ, or your own frequencies) and the Meshtastic preset; frequencies

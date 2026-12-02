@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bluewatch"
-version = "2.0.0"
+version = "2.1.0"
 description = "Bluetooth neighborhood monitor - track devices in your area"
 readme = "README.md"
 requires-python = ">=3.11"

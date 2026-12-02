@@ -5,7 +5,17 @@ from html import escape
 
 from .. import __version__
 
-# (title, what it is). Newest version first; only 2.0 for now.
+# (title, what it is), per version, newest first.
+WHATS_NEW_2_1 = [
+    ("Network health", "Five numbers on the Mesh page for the last hour against the day before: traffic, channel busy, repeats, noise floor and active nodes, each explained."),
+    ("Status lights", "Every mesh node is green, yellow, orange or red by how long it has been quiet against its own usual gap, not a fixed time. Late nodes are listed at the bottom."),
+    ("24-hour replay", "The strip under the node radar shows nodes heard per 10 minutes; click it or press Replay and the radar plays the last day back."),
+    ("Echoes and movers", "Packets heard more than once, with each copy's path and signal, and nodes that moved in the last day with a zone watch around you."),
+    ("Ask a node", "Status, telemetry, trace or position from one node, and Who hears me (MeshCore discover), through your own node, under the airtime limit."),
+    ("Raw advertising data", "Device Details shows a device's manufacturer and service data as hex, for what no decoder explains."),
+    ("Rolling-code remotes", "KeeLoq, Somfy RTS and Security+ remotes heard by rtl_433 are named as remotes in the RF log."),
+]
+
 WHATS_NEW = [
     ("New look", "Shared top bar, glitch titles, cyberpunk and high-contrast themes, and a 24-hour ring on the dashboard: today against a usual day, most seen and alerts per hour."),
     ("Device Details", "Live signal second by second per radio path, signal history for 24 hours and 7 days, and the device's 30-day ring with its routine."),
@@ -23,11 +33,17 @@ WHATS_NEW = [
 ]
 
 
+VERSIONS = [(__version__, WHATS_NEW_2_1), ("2.0", WHATS_NEW)]
+
+
 def html() -> str:
-    """The list as HTML for the About page and Config > About."""
-    items = "".join(f'<li><b>{escape(t)}</b> {escape(d)}</li>' for t, d in WHATS_NEW)
-    return (f'<div class="whats-new"><div class="whats-new-v">Version {escape(__version__)}</div>'
-            f'<ul>{items}</ul></div>')
+    """The lists as HTML for the About page and Config > About."""
+    out = []
+    for i, (v, rows) in enumerate(VERSIONS):
+        items = "".join(f'<li><b>{escape(t)}</b> {escape(d)}</li>' for t, d in rows)
+        gap = ' style="margin-top:1rem"' if i else ""
+        out.append(f'<div class="whats-new-v"{gap}>Version {escape(v)}</div><ul>{items}</ul>')
+    return f'<div class="whats-new">{"".join(out)}</div>'
 
 
 CSS = """
