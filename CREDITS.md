@@ -660,3 +660,9 @@ Own idea: the /ears page compares what the extra ears hear with BlueWatch's own 
   each node with its own usual gap between visits, and health compares the
   last hour with the day before. Code in `bluewatch/meshpackets.py` and
   `webapp/mesh2_template.py`.
+- **Vigito** (MalinchevART/Vigito, GPL-3.0): ideas only. Comparing two
+  radios: which nodes only one of them hears, and which hears better
+  (our "Listeners compared", for any number of listeners).
+- **live-mesh-map-world** (sauveteur71, GPL-3.0): ideas only. The 24-hour
+  replay, alert sectors (our zone watch on moved nodes) and node battery
+  autonomy (our battery runway, a straight-line trend over 48 hours).

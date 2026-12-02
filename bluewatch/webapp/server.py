@@ -371,6 +371,10 @@ class WebServer:
         self.app.router.add_get("/api/mesh2/health", self.api_mesh2_health)
         self.app.router.add_get("/api/mesh2/lights", self.api_mesh2_lights)
         self.app.router.add_post("/api/mesh2/ask", self.api_mesh2_ask)
+        self.app.router.add_get("/api/mesh2/listeners", self.api_mesh2_listeners)
+        self.app.router.add_get("/api/mesh2/replay", self.api_mesh2_replay)
+        self.app.router.add_get("/api/mesh2/movers", self.api_mesh2_movers)
+        self.app.router.add_get("/api/mesh2/runway", self.api_mesh2_runway)
         self.app.router.add_get("/ears", self.ears_page)
         self.app.router.add_get("/api/ears-report", self.api_ears_report)
         self.app.router.add_get("/mesh2/feed.xml", self.mesh2_feed)
@@ -2048,6 +2052,31 @@ class WebServer:
             cached = self._mesh2_hits = (now, await db.get_mesh_hit_times(now - timedelta(days=7)))
         rows = [r for r in meshnodes.BOOK.rows() if (r.get("last_seen") or "") >= (now - timedelta(days=14)).isoformat()]
         return json_response({"nodes": meshpackets.lights(cached[1], rows, now)})
+
+    async def api_mesh2_listeners(self, request: web.Request) -> web.Response:
+        from .. import meshpackets
+        return json_response(meshpackets.LOG.listeners())
+
+    async def api_mesh2_replay(self, request: web.Request) -> web.Response:
+        """The last 24 hours of nodes heard, in 10-minute slots."""
+        from .. import meshnodes, meshpackets
+        now = datetime.now()
+        hits = await db.get_mesh_hit_times(now - timedelta(hours=24))
+        out = meshpackets.replay(hits, meshnodes.BOOK.rows(), await self._mesh_here(), now)
+        return json_response(out)
+
+    async def api_mesh2_movers(self, request: web.Request) -> web.Response:
+        """Nodes that moved in the last 24 hours, for the zone watch."""
+        from .. import meshnodes, meshpackets
+        here = await self._mesh_here()
+        positions = await db.get_mesh_positions(datetime.now() - timedelta(hours=24))
+        return json_response({"here": bool(here), "nodes": meshpackets.movers(positions, meshnodes.BOOK.rows(), here)})
+
+    async def api_mesh2_runway(self, request: web.Request) -> web.Response:
+        """Battery trend and hours left per node (48 h of telemetry)."""
+        from .. import meshnodes, meshpackets
+        rows = await db.get_mesh_telemetry(datetime.now() - timedelta(hours=48))
+        return json_response({"nodes": meshpackets.runway(rows, meshnodes.BOOK.rows())})
 
     async def api_mesh2_ask(self, request: web.Request) -> web.Response:
         """Ask one node through the own node: {network, node, what}. what is

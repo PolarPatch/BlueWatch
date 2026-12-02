@@ -93,5 +93,47 @@ class LightsTest(unittest.TestCase):
         self.assertEqual(out[1]["light"], "grey")
 
 
+class NewCardsTest(unittest.TestCase):
+    def test_listeners(self):
+        log = meshpackets.PacketLog()
+        pkt = meshtx.meshtastic_text(0x12345678, "LongFast", "hi", packet_id=7)
+        log.add_raw("meshtastic", pkt, -90, 8, "A", now=1000.0)
+        log.add_raw("meshtastic", pkt, -80, 2, "B", now=1000.5)
+        log.add_raw("meshtastic", meshtx.meshtastic_text(0x22, "LongFast", "x", packet_id=8), -99, 1, "A", now=1001.0)
+        out = log.listeners()
+        self.assertEqual(out["listeners"], ["A", "B"])
+        self.assertEqual(out["only"], {"A": 1, "B": 0})
+        self.assertEqual(out["better"], {"A": 1, "B": 0})
+
+    def test_replay(self):
+        now = datetime(2026, 12, 2, 12, 0)
+        hits = [("meshcore", "aa", (now - timedelta(minutes=5)).isoformat()),
+                ("meshcore", "aa", (now - timedelta(hours=30)).isoformat())]
+        rows = [{"network": "meshcore", "node": "aa", "name": "A", "lat": 60.0, "lon": 10.0}]
+        out = meshpackets.replay(hits, rows, (60.0, 10.1), now)
+        self.assertEqual(out["slots"], 144)
+        self.assertEqual(out["nodes"][0]["slots"], [143])
+        self.assertAlmostEqual(out["nodes"][0]["bearing"], 270, delta=1)
+
+    def test_movers(self):
+        pos = [{"network": "meshtastic", "node": "!1", "ts": "2026-12-02T10:00:00", "lat": 60.0, "lon": 10.0},
+               {"network": "meshtastic", "node": "!1", "ts": "2026-12-02T11:00:00", "lat": 60.1, "lon": 10.0},
+               {"network": "meshtastic", "node": "!2", "ts": "2026-12-02T11:00:00", "lat": 60.1, "lon": 10.0}]
+        out = meshpackets.movers(pos, [], (60.0, 10.0))
+        self.assertEqual(len(out), 1)
+        self.assertAlmostEqual(out[0]["path_m"], 11120, delta=100)
+        self.assertEqual(out[0]["from_here_start_m"], 0)
+
+    def test_runway(self):
+        now = datetime(2026, 12, 2, 12, 0)
+        tel = [{"network": "meshtastic", "node": "!1", "ts": (now - timedelta(hours=10 - h)).isoformat(), "battery": 80 - 2 * h}
+               for h in range(0, 11)]
+        tel.append({"network": "meshtastic", "node": "!2", "ts": now.isoformat(), "battery": 101})
+        out = meshpackets.runway(tel, [], now)
+        self.assertEqual(out[0]["state"], "draining")
+        self.assertEqual(out[0]["hours_left"], 30)
+        self.assertEqual(out[-1]["state"], "powered")
+
+
 if __name__ == "__main__":
     unittest.main()

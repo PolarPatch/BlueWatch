@@ -1,6 +1,8 @@
-"""Mesh 2 trial page: the packet analyser, echoes, network health and
-status lights. Ideas from MeshEye (MalinchevART, GPL-3.0; ideas only, no
-code); own code, the packet parsing is the one from the old Mesh 3 trial.
+"""Mesh 2 trial page: the packet analyser, echoes, network health, status
+lights, listeners compared, 24-hour replay, movers and battery runway.
+Ideas from MeshEye and Vigito (MalinchevART, GPL-3.0) and live-mesh-map
+(sauveteur71, GPL-3.0); ideas only, no code. Own code; the packet parsing
+is the one from the old Mesh 3 trial.
 
 - Packet analyser: every LoRa packet a listener board or the own node
   hears, newest 500, with type, sender, hops, signal and hex. Kept in
@@ -20,7 +22,7 @@ import statistics
 import struct
 import time
 from collections import OrderedDict, deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 MAX_ITEMS = 500
@@ -115,7 +117,9 @@ class PacketLog:
         self.groups: OrderedDict = OrderedDict()   # hash -> group (first heard, copies)
         # epoch minute -> {network: [packets, copies, airtime ms, noise sum, noise n]}
         self.minutes: dict[int, dict[str, list]] = {}
-        self.radio: dict = {}                       # meshtx.radio_settings(cfg), set by the server
+        self.radio: dict = {}                       # meshtx.radio_settings(cfg), set by the daemon
+        # (network, node) -> {listener: [packets, snr sum, snr n, rssi sum, rssi n, last]}
+        self.heard: OrderedDict = OrderedDict()
 
     def _airtime(self, network: str, length: int) -> float:
         from . import meshtx
@@ -148,6 +152,21 @@ class PacketLog:
         if len(group["copies"]) < MAX_COPIES:
             group["copies"].append({"t": now, "listener": listener, "rssi": rssi, "snr": snr,
                                     "hops": item.get("hops"), "path": item.get("path") or []})
+        if item.get("src"):
+            k = (item["network"], item["src"])
+            per = self.heard.setdefault(k, {})
+            self.heard.move_to_end(k)
+            while len(self.heard) > MAX_GROUPS:
+                self.heard.popitem(last=False)
+            st = per.setdefault(listener, [0, 0.0, 0, 0.0, 0, 0.0])
+            st[0] += 1
+            st[5] = now
+            if snr is not None:
+                st[1] += snr
+                st[2] += 1
+            if rssi is not None:
+                st[3] += rssi
+                st[4] += 1
         self.seq += 1
         row = dict(item, seq=self.seq, t=now, listener=listener, len=length, rssi=rssi, snr=snr,
                    copy=copy_no, name=name or group.get("name"),
@@ -227,6 +246,28 @@ class PacketLog:
                 if len(out) >= limit:
                     break
         return out
+
+    def listeners(self) -> dict:
+        """Listeners compared (Vigito's A/B idea): for each node, which
+        listener heard it and how well; nodes only one listener hears, and
+        which listener hears better where both do."""
+        names = sorted({lst for per in self.heard.values() for lst in per})
+        only = {n: 0 for n in names}
+        better = {n: 0 for n in names}
+        rows = []
+        for (net, node), per in reversed(self.heard.items()):
+            cells = {}
+            for lst, st in per.items():
+                cells[lst] = {"packets": st[0], "snr": round(st[1] / st[2], 1) if st[2] else None,
+                              "rssi": round(st[3] / st[4]) if st[4] else None, "last": st[5]}
+            if len(cells) == 1:
+                only[next(iter(cells))] += 1
+            else:
+                scored = [(c["snr"], lst) for lst, c in cells.items() if c["snr"] is not None]
+                if len(scored) >= 2:
+                    better[max(scored)[1]] += 1
+            rows.append({"network": net, "node": node, "name": _book_name(net, node), "by": cells})
+        return {"listeners": names, "only": only, "better": better, "nodes": rows[:300]}
 
     def health(self, nodes: list[dict], now: Optional[float] = None) -> dict:
         """Five numbers over the last hour, each against the day before."""
@@ -357,6 +398,116 @@ def lights(hits: list[tuple], rows: list[dict], now: Optional[datetime] = None) 
                     "light": light(late, usual)})
     order = {"red": 0, "orange": 1, "yellow": 2, "green": 3, "grey": 4}
     out.sort(key=lambda x: (order[x["light"]], x["late_min"] if x["late_min"] is not None else 1e9))
+    return out
+
+
+# --- 24-hour replay, movers, battery runway ------------------------------------
+
+REPLAY_SLOT_MIN = 10
+
+
+def _db(lat1, lon1, lat2, lon2) -> tuple[float, float]:
+    from . import meshradar
+    return meshradar.distance_m(lat1, lon1, lat2, lon2), meshradar.bearing_deg(lat1, lon1, lat2, lon2)
+
+
+def replay(hits: list[tuple], rows: list[dict], here: Optional[tuple], now: Optional[datetime] = None) -> dict:
+    """The last 24 hours in 10-minute slots: which nodes were heard in each
+    (live-mesh-map's replay idea). Each node with its distance and bearing
+    from here when both positions are known."""
+    now = now or datetime.now()
+    start = now - timedelta(hours=24)
+    slots: dict[tuple[str, str], set[int]] = {}
+    for net, node, ts in hits:
+        try:
+            t = datetime.fromisoformat(ts)
+        except (TypeError, ValueError):
+            continue
+        if t < start:
+            continue
+        slots.setdefault((net, node), set()).add(int((t - start).total_seconds() // (REPLAY_SLOT_MIN * 60)))
+    book = {(r["network"], r["node"]): r for r in rows}
+    nodes = []
+    for (net, node), s in slots.items():
+        r = book.get((net, node)) or {}
+        d = b = None
+        if here and r.get("lat") is not None and r.get("lon") is not None:
+            d, b = _db(here[0], here[1], r["lat"], r["lon"])
+        nodes.append({"network": net, "node": node, "name": r.get("name"), "role": r.get("role"),
+                      "distance_m": round(d) if d is not None else None, "bearing": round(b) if b is not None else None,
+                      "slots": sorted(s)})
+    nodes.sort(key=lambda n: -len(n["slots"]))
+    return {"start": start.isoformat(timespec="seconds"), "slot_min": REPLAY_SLOT_MIN,
+            "slots": 24 * 60 // REPLAY_SLOT_MIN, "nodes": nodes[:400]}
+
+
+def movers(positions: list[dict], rows: list[dict], here: Optional[tuple]) -> list[dict]:
+    """Nodes that moved in the given positions (a day's trail): how far
+    along their trail, from where to where, and their distance from here at
+    the start and the end, for the zone watch on the page."""
+    by: dict[tuple[str, str], list[dict]] = {}
+    for p in positions:
+        by.setdefault((p["network"], p["node"]), []).append(p)
+    book = {(r["network"], r["node"]): r for r in rows}
+    out = []
+    for key, ps in by.items():
+        if len(ps) < 2:
+            continue
+        ps.sort(key=lambda p: p["ts"])
+        path = sum(_db(a["lat"], a["lon"], b["lat"], b["lon"])[0] for a, b in zip(ps, ps[1:]))
+        r = book.get(key) or {}
+        item = {"network": key[0], "node": key[1], "name": r.get("name"), "role": r.get("role"),
+                "points": len(ps), "path_m": round(path), "first_ts": ps[0]["ts"], "last_ts": ps[-1]["ts"],
+                "straight_m": round(_db(ps[0]["lat"], ps[0]["lon"], ps[-1]["lat"], ps[-1]["lon"])[0])}
+        if here:
+            item["from_here_start_m"] = round(_db(here[0], here[1], ps[0]["lat"], ps[0]["lon"])[0])
+            item["from_here_end_m"] = round(_db(here[0], here[1], ps[-1]["lat"], ps[-1]["lon"])[0])
+        out.append(item)
+    out.sort(key=lambda x: -x["path_m"])
+    return out[:100]
+
+
+def runway(telemetry: list[dict], rows: list[dict], now: Optional[datetime] = None) -> list[dict]:
+    """Battery runway (live-mesh-map's node autonomy idea): the battery
+    trend of each node over its last 48 hours of reports, and how many hours
+    are left at that rate. 101 % means outside power."""
+    now = now or datetime.now()
+    since = (now - timedelta(hours=48)).isoformat()
+    by: dict[tuple[str, str], list[tuple[float, float]]] = {}
+    for t in telemetry:
+        b = t.get("battery")
+        if not isinstance(b, (int, float)) or t.get("ts", "") < since:
+            continue
+        try:
+            h = datetime.fromisoformat(t["ts"]).timestamp() / 3600
+        except (TypeError, ValueError, KeyError):
+            continue
+        by.setdefault((t["network"], t["node"]), []).append((h, float(b)))
+    book = {(r["network"], r["node"]): r for r in rows}
+    out = []
+    for key, pts in by.items():
+        pts.sort()
+        last = pts[-1][1]
+        r = book.get(key) or {}
+        item = {"network": key[0], "node": key[1], "name": r.get("name"), "role": r.get("role"),
+                "battery": round(last), "reports": len(pts), "slope": None, "hours_left": None, "state": "unknown"}
+        if last > 100:
+            item["state"] = "powered"
+        elif len(pts) >= 3 and pts[-1][0] - pts[0][0] >= 3:
+            n = len(pts)
+            mx, my = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
+            den = sum((p[0] - mx) ** 2 for p in pts)
+            slope = sum((p[0] - mx) * (p[1] - my) for p in pts) / den if den else 0.0
+            item["slope"] = round(slope, 2)
+            if slope < -0.05:
+                item["state"], item["hours_left"] = "draining", round(last / -slope)
+            elif slope > 0.05:
+                item["state"] = "charging"
+            else:
+                item["state"] = "steady"
+        out.append(item)
+    order = {"draining": 0, "steady": 1, "charging": 2, "unknown": 3, "powered": 4}
+    out.sort(key=lambda x: (order[x["state"]], x["hours_left"] if x["hours_left"] is not None else 1e9, x["battery"]))
     return out
 
 

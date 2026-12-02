@@ -1,7 +1,9 @@
 """The /mesh2 page: trial page for new mesh features before they move to
-/mesh. Network health, status lights with questions to a node, echoes and
-the packet analyser (meshpackets.py). Ideas from MeshEye (MalinchevART,
-GPL-3.0; ideas only, no code)."""
+/mesh. Network health, status lights with questions to a node, echoes,
+listeners compared, 24-hour replay, movers and zone watch, battery runway
+and the packet analyser (meshpackets.py). Ideas from MeshEye and Vigito
+(MalinchevART) and live-mesh-map (sauveteur71), all GPL-3.0; ideas only,
+no code."""
 
 MESH2_TEMPLATE = r"""<!DOCTYPE html>
 <html lang="en" data-theme="cyberpunk">
@@ -112,6 +114,42 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     .hex div + div { margin-top: 0.2rem; }
     @media (max-width: 900px) { .pk { grid-template-columns: 4.6rem 6.5rem minmax(0, 1fr) 6.5rem; } .pk .opt { display: none; } }
     .about { margin-top: 0.5rem; color: var(--text-muted); font-size: 0.62rem; line-height: 1.45; }
+
+    /* listeners compared */
+    .lsum { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.4rem; }
+    .lt { width: 100%; border-collapse: collapse; font-size: 0.68rem; }
+    .lt th { text-align: left; font-weight: 400; color: var(--text-muted); font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.2rem 0.3rem; position: sticky; top: 0; background: var(--ui-card, var(--bg-panel)); }
+    .lt td { padding: 0.25rem 0.3rem; border-top: 1px solid var(--border-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .lt td.best { color: var(--ui-accent, var(--accent-cyan)); font-weight: 600; }
+    .lt td.none { color: var(--text-muted); }
+    .ltw { max-height: 22rem; overflow: auto; }
+
+    /* replay */
+    .rp { display: grid; grid-template-columns: minmax(260px, 460px) minmax(0, 1fr); gap: 1rem; align-items: start; }
+    @media (max-width: 900px) { .rp { grid-template-columns: 1fr; } }
+    .rp svg.ring { display: block; width: 100%; height: auto; }
+    .rp .ctl { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.4rem; }
+    .rp input[type=range] { flex: 1; accent-color: var(--ui-accent, var(--accent-cyan)); min-width: 0; }
+    .rp .clock { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 6.5rem; }
+    .strip { display: block; width: 100%; height: 46px; margin-top: 0.4rem; cursor: pointer; }
+    .rpl { font-size: 0.7rem; max-height: 26rem; overflow-y: auto; }
+    .rpl div { padding: 0.15rem 0; border-bottom: 1px solid var(--border-color); display: flex; gap: 0.4rem; align-items: baseline; }
+    .rpl div.now b { color: var(--ui-accent, var(--accent-cyan)); }
+    .rpl div.off { color: var(--text-muted); }
+    .rpl div.off b { font-weight: 400; }
+
+    /* movers + runway */
+    .mv { font-size: 0.7rem; max-height: 24rem; overflow-y: auto; }
+    .mv .it { padding: 0.35rem 0.2rem; border-bottom: 1px solid var(--border-color); }
+    .mv .it:last-child { border-bottom: 0; }
+    .mv .t { display: flex; gap: 0.4rem; align-items: baseline; flex-wrap: wrap; }
+    .mv .t b { font-weight: 600; }
+    .mv .s { font-size: 0.62rem; color: var(--text-secondary); }
+    .tag { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid currentColor; padding: 0 0.3rem; }
+    .tag.out { color: var(--g-bad); } .tag.in { color: var(--g-watch); } .tag.stay { color: var(--text-muted); }
+    .tag.draining { color: var(--g-bad); } .tag.steady { color: var(--text-secondary); } .tag.charging { color: var(--g-ok); } .tag.powered { color: var(--g-ok); } .tag.unknown { color: var(--text-muted); }
+    .bar { height: 4px; background: var(--ui-track, var(--border-color)); margin-top: 0.25rem; }
+    .bar i { display: block; height: 100%; background: var(--bc, var(--ui-accent, var(--accent-cyan))); }
 </style>
 </head>
 <body>
@@ -123,7 +161,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     <div class="head">
         <div>
             <h1>Mesh 2</h1>
-            <p class="note">Trial page for new mesh features: network health, status lights with questions to a node, echoes and the packet analyser. What works moves to the Mesh page.</p>
+            <p class="note">Trial page for new mesh features: network health, status lights with questions to a node, echoes, listeners compared, a 24-hour replay, movers, battery runway and the packet analyser. What works moves to the Mesh page.</p>
         </div>
     </div>
 
@@ -151,6 +189,35 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     </div>
 
     <div class="x-card">
+        <div class="x-head"><span class="cap2">Listeners compared</span><span class="hint">who hears each node, and how well · since BlueWatch started</span></div>
+        <div id="listeners"><div class="empty">Loading…</div></div>
+    </div>
+
+    <div class="x-card">
+        <div class="x-head"><span class="cap2">24-hour replay</span><span class="hint">nodes heard in each 10 minutes of the last day · placed by distance and bearing from you</span></div>
+        <div class="rp">
+            <div>
+                <svg class="ring" id="rp-ring" viewBox="-240 -240 480 480" role="img" aria-label="Nodes heard around you"></svg>
+                <div class="ctl"><button class="chip" id="rp-play">Play</button><input type="range" id="rp-slot" min="0" max="143" value="143" aria-label="Time of day"><span class="clock" id="rp-clock"></span></div>
+                <svg class="strip" id="rp-strip" viewBox="0 0 144 46" preserveAspectRatio="none" aria-label="Nodes heard per 10 minutes"></svg>
+            </div>
+            <div class="rpl" id="rp-list"><div class="empty">Loading…</div></div>
+        </div>
+    </div>
+
+    <div class="row2">
+        <div class="x-card">
+            <div class="x-head"><span class="cap2">Movers and zone watch</span><span class="hint">nodes that moved in the last 24 h</span><span class="sp"></span>
+                <span class="hint">zone</span><button class="chip" data-zone="1">1 km</button><button class="chip on" data-zone="5">5 km</button><button class="chip" data-zone="10">10 km</button><button class="chip" data-zone="25">25 km</button></div>
+            <div class="mv" id="movers"><div class="empty">Loading…</div></div>
+        </div>
+        <div class="x-card">
+            <div class="x-head"><span class="cap2">Battery runway</span><span class="hint">battery trend over 48 h and hours left at that rate</span></div>
+            <div class="mv" id="runway"><div class="empty">Loading…</div></div>
+        </div>
+    </div>
+
+    <div class="x-card">
         <div class="x-head"><span class="cap2">Packet analyser</span><span class="hint" id="pk-count"></span><span class="sp"></span>
             <button class="chip on" data-pn="all">All</button><button class="chip" data-pn="meshcore">MeshCore</button><button class="chip" data-pn="meshtastic">Meshtastic</button>
             <button class="chip" data-pc="1" title="Hide copies of packets already listed">First copy only</button>
@@ -158,7 +225,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         <div class="pks" id="pks"><div class="pk h"><span>Time</span><span>Network</span><span>Type</span><span>From → to</span><span class="opt">Hops</span><span class="opt">Path</span><span>RSSI / SNR</span><span class="opt">Bytes</span></div><div id="pk-rows"><div class="empty">Waiting for packets…</div></div></div>
     </div>
 
-    <p class="about">Packets are kept in memory only (the newest 500) and never written to disk. Encrypted packets show only their header. Asking a node sends one short request over the air under the same airtime limit as replies (one message at most every 5 s, 10 % airtime per hour). Ideas from MeshEye (MalinchevART).</p>
+    <p class="about">Packets are kept in memory only (the newest 500) and never written to disk. Encrypted packets show only their header. Asking a node sends one short request over the air under the same airtime limit as replies (one message at most every 5 s, 10 % airtime per hour). Ideas from MeshEye and Vigito (MalinchevART) and live-mesh-map (sauveteur71).</p>
 </div>
 
 <script>
@@ -386,6 +453,162 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
     document.querySelector('[data-pc]').addEventListener('click', function (e) { pkFirst = !pkFirst; e.currentTarget.classList.toggle('on', pkFirst); drawPackets(); });
     $('pk-pause').addEventListener('click', function (e) { paused = !paused; e.currentTarget.classList.toggle('on', paused); e.currentTarget.textContent = paused ? 'Resume' : 'Pause'; drawPackets(); });
 
+    // ---------------- listeners compared ----------------
+    function demoListeners() {
+        var L = ['MeshCore node', '/dev/ttyUSB1', 'tcp:192.168.1.80'], nodes = DN.map(function (n, i) {
+            var by = {};
+            L.forEach(function (l, k) { if ((i + k) % 4 !== 3) by[l] = {packets: 40 - i * 3 - k * 5, snr: 9 - i * 0.8 - k * 2.5 + (i % 3 === 1 && k === 1 ? 6 : 0), rssi: -90 - i * 2 - k * 4}; });
+            return {network: i % 3 ? 'meshcore' : 'meshtastic', node: 'd' + i, name: n, by: by};
+        });
+        return {listeners: L, only: {'MeshCore node': 2, '/dev/ttyUSB1': 1, 'tcp:192.168.1.80': 0}, better: {'MeshCore node': 5, '/dev/ttyUSB1': 2, 'tcp:192.168.1.80': 0}, nodes: nodes};
+    }
+    function loadListeners() {
+        get('/api/mesh2/listeners', demoListeners).then(function (d) {
+            var L = d.listeners || [];
+            if (!L.length) { $('listeners').innerHTML = '<div class="empty">No packets with a known sender heard yet.</div>'; return; }
+            var h = '<div class="lsum">' + L.map(function (l) {
+                return '<span class="cp"><b>' + esc(listener(l)) + '</b> · only it hears ' + (d.only[l] || 0) + (L.length > 1 ? ' · hears best ' + (d.better[l] || 0) : '') + '</span>';
+            }).join('') + '</div>';
+            if (L.length < 2) h += '<div class="hint" style="margin-bottom:.4rem">Only one listener so far. Add a LoRa listener board (Node connection on the Mesh page) to compare who hears what.</div>';
+            h += '<div class="ltw"><table class="lt"><tr><th>Node</th>' + L.map(function (l) { return '<th>' + esc(listener(l)) + '</th>'; }).join('') + '</tr>';
+            h += (d.nodes || []).map(function (n) {
+                var best = null;
+                L.forEach(function (l) { var c = n.by[l]; if (c && c.snr != null && (best === null || c.snr > n.by[best].snr)) best = l; });
+                return '<tr><td>' + netTag(n.network) + ' ' + esc(n.name || short(n.node)) + '</td>' + L.map(function (l) {
+                    var c = n.by[l];
+                    if (!c) return '<td class="none">–</td>';
+                    return '<td class="' + (L.length > 1 && l === best && Object.keys(n.by).length > 1 ? 'best' : '') + '">' + c.packets + ' pk · ' + sig(c.rssi, c.snr) + '</td>';
+                }).join('') + '</tr>';
+            }).join('') + '</table></div>';
+            $('listeners').innerHTML = h;
+        }).catch(function () {});
+    }
+
+    // ---------------- 24-hour replay ----------------
+    var rp = null, rpSlot = 143, rpTimer = null;
+    function demoReplay() {
+        var start = new Date(Date.now() - 86400000), nodes = DN.concat(['Moor Hut', 'Sea View', 'Quarry']).map(function (n, i) {
+            var s = [], every = [3, 6, 2, 12, 4, 8, 18, 3, 24, 5, 9, 7, 30][i];
+            for (var k = i % every; k < 144; k += every) if (!(i === 0 && k > 90)) s.push(k);
+            return {network: i % 3 ? 'meshcore' : 'meshtastic', node: 'd' + i, name: n, role: i % 2 ? 'repeater' : 'companion',
+                distance_m: i === 11 ? null : [800, 2400, 5200, 9100, 14000, 600, 21000, 3300, 40000, 1200, 7600, null, 16000][i], bearing: (i * 67) % 360, slots: s};
+        });
+        return {start: start.toISOString(), slot_min: 10, slots: 144, nodes: nodes};
+    }
+    function rpPos(n, i) {
+        var maxd = 1;
+        rp.nodes.forEach(function (x) { if (x.distance_m != null && x.distance_m > maxd) maxd = x.distance_m; });
+        var r, a;
+        if (n.distance_m != null && n.bearing != null) {
+            r = 30 + 170 * Math.log10(1 + n.distance_m / 100) / Math.log10(1 + maxd / 100);
+            a = n.bearing;
+        } else {
+            var h = 0; String(n.node).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; });
+            r = 222; a = h % 360;
+        }
+        a = (a - 90) * Math.PI / 180;
+        return [r * Math.cos(a), r * Math.sin(a)];
+    }
+    function rpDraw() {
+        if (!rp) return;
+        var start = Date.parse(rp.start), t = new Date(start + (rpSlot + 1) * rp.slot_min * 60000);
+        $('rp-clock').textContent = t.toTimeString().slice(0, 5);
+        var svg = '<circle r="200" fill="none" stroke="var(--border-color)"/><circle r="115" fill="none" stroke="var(--border-color)" stroke-dasharray="2 4"/>' +
+            '<circle r="222" fill="none" stroke="var(--border-color)" stroke-dasharray="1 6"/><text x="0" y="-226" text-anchor="middle" font-size="9" fill="var(--text-muted)">N</text>' +
+            '<text x="0" y="236" text-anchor="middle" font-size="8" fill="var(--text-muted)">outer ring: no position</text><circle r="4" fill="var(--ui-accent, var(--accent-cyan))"/>';
+        var live = [], recent = [], quiet = [];
+        rp.nodes.forEach(function (n, i) {
+            var on = n.slots.indexOf(rpSlot) >= 0, near = !on && (n.slots.indexOf(rpSlot - 1) >= 0 || n.slots.indexOf(rpSlot - 2) >= 0);
+            var p = rpPos(n, i), col = n.network === 'meshtastic' ? 'var(--n-mt)' : 'var(--n-mc)';
+            if (on) { live.push(n); svg += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="10" fill="none" stroke="' + col + '" opacity=".5"/>'; }
+            svg += '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + (on ? 5 : 3) + '" fill="' + (on || near ? col : 'none') + '" stroke="' + col + '" opacity="' + (on ? 1 : near ? 0.55 : 0.25) + '"><title>' + esc(n.name || n.node) + '</title></circle>';
+            if (on) svg += '<text x="' + (p[0] + 8).toFixed(1) + '" y="' + (p[1] + 3).toFixed(1) + '" font-size="9" fill="var(--text-primary)">' + esc(n.name || short(n.node)) + '</text>';
+            if (near) recent.push(n); else if (!on) quiet.push(n);
+        });
+        $('rp-ring').innerHTML = svg;
+        $('rp-slot').value = rpSlot;
+        function line(n, cls) { return '<div class="' + cls + '">' + netTag(n.network) + '<b>' + esc(n.name || short(n.node)) + '</b><span class="mut">' + (n.distance_m != null ? (n.distance_m / 1000).toFixed(1) + ' km' : '') + ' · ' + n.slots.length + ' of 144</span></div>'; }
+        $('rp-list').innerHTML = '<div class="cap2" style="border:0">Heard ' + t.toTimeString().slice(0, 5) + ': ' + live.length + '</div>' + live.map(function (n) { return line(n, 'now'); }).join('') +
+            (recent.length ? '<div class="cap2" style="border:0;margin-top:.4rem">Just before</div>' + recent.map(function (n) { return line(n, ''); }).join('') : '') +
+            (quiet.length ? '<div class="cap2" style="border:0;margin-top:.4rem">Quiet</div>' + quiet.map(function (n) { return line(n, 'off'); }).join('') : '');
+        var bars = '', mx = 1, cnt = [];
+        for (var k = 0; k < rp.slots; k++) { var c = 0; rp.nodes.forEach(function (n) { if (n.slots.indexOf(k) >= 0) c++; }); cnt.push(c); if (c > mx) mx = c; }
+        cnt.forEach(function (c, k) { var h = 40 * c / mx; bars += '<rect x="' + k + '" y="' + (44 - h).toFixed(1) + '" width=".8" height="' + h.toFixed(1) + '" fill="' + (k === rpSlot ? 'var(--text-primary)' : 'var(--ui-accent, var(--accent-cyan))') + '" opacity="' + (k === rpSlot ? 1 : 0.55) + '"/>'; });
+        $('rp-strip').innerHTML = bars;
+    }
+    function loadReplay() {
+        get('/api/mesh2/replay', demoReplay).then(function (d) { rp = d; rpSlot = Math.min(rpSlot, (d.slots || 144) - 1); rpDraw(); }).catch(function () {});
+    }
+    $('rp-slot').addEventListener('input', function (e) { rpSlot = +e.target.value; rpDraw(); });
+    $('rp-strip').addEventListener('click', function (e) { var r = e.currentTarget.getBoundingClientRect(); rpSlot = Math.max(0, Math.min(143, Math.floor((e.clientX - r.left) / r.width * 144))); rpDraw(); });
+    $('rp-play').addEventListener('click', function (e) {
+        var b = e.currentTarget;
+        if (rpTimer) { clearInterval(rpTimer); rpTimer = null; b.textContent = 'Play'; b.classList.remove('on'); return; }
+        if (rpSlot >= 143) rpSlot = 0;
+        b.textContent = 'Stop'; b.classList.add('on');
+        rpTimer = setInterval(function () { rpSlot++; if (rpSlot >= 143) { rpSlot = 143; clearInterval(rpTimer); rpTimer = null; b.textContent = 'Play'; b.classList.remove('on'); } rpDraw(); }, 160);
+    });
+
+    // ---------------- movers + zone ----------------
+    var zoneKm = 5, mv = null;
+    function demoMovers() {
+        return {here: true, nodes: [
+            {network: 'meshtastic', node: 'd6', name: 'Kayak', role: 'client', points: 41, path_m: 18400, straight_m: 6100, from_here_start_m: 1200, from_here_end_m: 7300},
+            {network: 'meshtastic', node: 'd4', name: 'Cabin Base', role: 'client', points: 12, path_m: 5200, straight_m: 4800, from_here_start_m: 8800, from_here_end_m: 4100},
+            {network: 'meshcore', node: 'd2', name: 'Harbour Node', role: 'companion', points: 6, path_m: 900, straight_m: 300, from_here_start_m: 2100, from_here_end_m: 2300}]};
+    }
+    function km(m) { return m == null ? '?' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km'; }
+    function drawMovers() {
+        if (!mv) return;
+        var z = zoneKm * 1000;
+        $('movers').innerHTML = (mv.nodes || []).map(function (n) {
+            var tag = '';
+            if (n.from_here_start_m != null) {
+                var a = n.from_here_start_m <= z, b = n.from_here_end_m <= z;
+                tag = a && !b ? '<span class="tag out">left zone</span>' : !a && b ? '<span class="tag in">came into zone</span>' : '<span class="tag stay">' + (b ? 'inside' : 'outside') + '</span>';
+            }
+            return '<div class="it"><div class="t">' + netTag(n.network) + '<b>' + esc(n.name || short(n.node)) + '</b>' + tag + '</div>' +
+                '<div class="s">moved ' + km(n.path_m) + ' along ' + n.points + ' points · ' + km(n.straight_m) + ' start to end' +
+                (n.from_here_start_m != null ? ' · from you ' + km(n.from_here_start_m) + ' → ' + km(n.from_here_end_m) : '') + '</div></div>';
+        }).join('') || '<div class="empty">No node moved in the last 24 hours.</div>';
+        if (!mv.here && (mv.nodes || []).length) $('movers').insertAdjacentHTML('afterbegin', '<div class="hint">Set your position under the radar on the Mesh page to watch a zone.</div>');
+    }
+    function loadMovers() { get('/api/mesh2/movers', demoMovers).then(function (d) { mv = d; drawMovers(); }).catch(function () {}); }
+    document.querySelectorAll('[data-zone]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            zoneKm = +b.getAttribute('data-zone');
+            document.querySelectorAll('[data-zone]').forEach(function (x) { x.classList.toggle('on', x === b); });
+            drawMovers();
+        });
+    });
+
+    // ---------------- battery runway ----------------
+    function demoRunway() {
+        return {nodes: [
+            {network: 'meshcore', node: 'd1', name: 'Fjord Relay', role: 'repeater', battery: 34, reports: 22, slope: -1.4, hours_left: 24, state: 'draining'},
+            {network: 'meshtastic', node: 'd7', name: 'Tower North', role: 'router', battery: 71, reports: 40, slope: -0.6, hours_left: 118, state: 'draining'},
+            {network: 'meshcore', node: 'd3', name: 'Ridge 868', role: 'repeater', battery: 88, reports: 30, slope: 0.01, hours_left: null, state: 'steady'},
+            {network: 'meshtastic', node: 'd4', name: 'Cabin Base', role: 'client', battery: 63, reports: 18, slope: 2.2, hours_left: null, state: 'charging'},
+            {network: 'meshtastic', node: 'd8', name: 'Birch Lane', role: 'client', battery: 101, reports: 9, slope: null, hours_left: null, state: 'powered'}]};
+    }
+    function loadRunway() {
+        get('/api/mesh2/runway', demoRunway).then(function (d) {
+            $('runway').innerHTML = (d.nodes || []).map(function (n) {
+                var left = n.state === 'draining' ? ' · about ' + (n.hours_left < 72 ? n.hours_left + ' h' : Math.round(n.hours_left / 24) + ' days') + ' left' : '';
+                var rate = n.slope != null ? ' · ' + (n.slope > 0 ? '+' : '') + n.slope + ' %/h' : '';
+                var pct = Math.max(0, Math.min(100, n.battery));
+                return '<div class="it"><div class="t">' + netTag(n.network) + '<b>' + esc(n.name || short(n.node)) + '</b><span class="tag ' + esc(n.state) + '">' + esc(n.state) + '</span></div>' +
+                    '<div class="s">' + (n.battery > 100 ? 'outside power' : n.battery + ' %') + rate + left + ' · ' + n.reports + ' reports</div>' +
+                    '<div class="bar" style="--bc:' + (n.state === 'draining' && n.hours_left < 48 ? 'var(--g-bad)' : 'var(--ui-accent, var(--accent-cyan))') + '"><i style="width:' + pct + '%"></i></div></div>';
+            }).join('') || '<div class="empty">No battery reports in the last 48 hours. Meshtastic nodes send them as telemetry; MeshCore nodes answer Telemetry above.</div>';
+        }).catch(function () {});
+    }
+
+    loadListeners(); loadReplay(); loadMovers(); loadRunway();
+    setInterval(loadListeners, 15000);
+    setInterval(function () { if (!rpTimer) loadReplay(); }, 300000);
+    setInterval(loadMovers, 300000);
+    setInterval(loadRunway, 300000);
     loadHealth(); loadLights(); loadEchoes(); loadPackets();
     setInterval(loadPackets, 3000);
     setInterval(loadEchoes, 10000);
