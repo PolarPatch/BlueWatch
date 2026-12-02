@@ -27,7 +27,10 @@ CATEGORIES = ("car", "remote", "weather", "other")
 
 _REMOTE_RE = re.compile(r"switch|remote|doorbell|door-?bell|button|security|smoke|alarm|pir|motion|door|window|"
                         r"contact|keyfob|key-?fob|garage|gate|chime|panic|sensor-?trigger|nexa|proove|klikaan|"
-                        r"intertechno|kerui|chuango|honeywell-activlink|byron|friedland", re.I)
+                        r"intertechno|kerui|chuango|honeywell-activlink|byron|friedland|"
+                        # rolling-code remotes by rtl_433 model name: Somfy RTS (blinds),
+                        # KeeLoq (Microchip HCS200/HCS300), Security+ garage openers
+                        r"somfy|keeloq|hcs[23]00|secplus", re.I)
 _REMOTE_FIELDS = ("button", "state", "command", "cmd", "event", "alarm", "tamper", "trigger", "closed", "motion")
 
 

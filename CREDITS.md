@@ -666,3 +666,13 @@ Own idea: the /ears page compares what the extra ears hear with BlueWatch's own 
 - **live-mesh-map-world** (sauveteur71, GPL-3.0): ideas only. The 24-hour
   replay, alert sectors (our zone watch on moved nodes) and node battery
   autonomy (our battery runway, a straight-line trend over 48 hours).
+
+## OnAir 4.9 review (2026-12-02)
+
+- **OnAir** (adswill/OnAir, GPL-3.0 with an attribution term): ideas only,
+  no code. From its 4.9 release: raw advertising data shown as hex when
+  nothing decodes it (our Device Details "Raw advertising data"); KeeLoq,
+  Somfy RTS and Security+ rolling-code remotes (we name rtl_433's own
+  decodes as remotes); Meshtastic reactions (tapbacks) marked in the chat;
+  MeshCore node discover ("Who hears me" on /mesh2, through the meshcore
+  library's own discover request).

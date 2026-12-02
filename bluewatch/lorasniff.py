@@ -213,6 +213,8 @@ class MeshtasticDecoder:
             text = _clean(bytes(payload).decode("utf-8", "replace"))
             if not text:
                 return None
+            if data.get(8, [0])[0]:   # Data.emoji: a reaction (tapback) to another message
+                text = f"{text} (reaction)"
             # The same message comes back from every repeater; keep the first.
             if (sender, packet_id) in self._seen:
                 return None

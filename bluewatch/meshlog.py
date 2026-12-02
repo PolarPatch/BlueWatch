@@ -148,6 +148,11 @@ def _telemetry_values(telemetry) -> dict:
     return out
 
 
+def lorasniff_role(node_type) -> str:
+    from .lorasniff import MESHCORE_ROLES
+    return MESHCORE_ROLES.get(node_type, "") if isinstance(node_type, int) else ""
+
+
 def _clean(text) -> str:
     s = "".join(ch for ch in str(text or "") if ch.isprintable() or ch in "\n")
     return s.strip()[:MAX_TEXT]
@@ -381,6 +386,8 @@ class MeshtasticSource:
             text = _clean((packet.get("decoded") or {}).get("text"))
             if not text:
                 return
+            if (packet.get("decoded") or {}).get("emoji"):   # a reaction (tapback) to another message
+                text = f"{text} (reaction)"
             sender = packet.get("fromId")
             user = ((self.iface.nodes or {}).get(sender) or {}).get("user") or {}
             hops = None
@@ -594,6 +601,39 @@ class MeshCoreSource:
             return {"kind": "trace", "plan": path, "path": [{"hash": h.get("hash"), "snr": h.get("snr")}
                                                             for h in (res.payload or {}).get("path") or []]}
         raise ValueError(what)
+
+    async def discover(self, wait_s: float = 12.0) -> list[dict]:
+        """Mesh 2: who hears me (OnAir's MeshCore discover idea). The node
+        sends one zero-hop discover request; every neighbour that hears it
+        answers with its key, its type and how well it heard us."""
+        import random
+        from meshcore import EventType
+        if self.mc is None:
+            raise RuntimeError("the MeshCore node is not connected")
+        tag = random.randint(1, 0xFFFFFFFF)
+        want = tag.to_bytes(4, "little").hex()
+        found: dict[str, dict] = {}
+
+        async def on_reply(event):
+            p = event.payload or {}
+            if str(p.get("tag")) != want or not p.get("pubkey"):
+                return
+            found[p["pubkey"]] = {"public_key": p["pubkey"], "role": lorasniff_role(p.get("node_type")),
+                                  "snr_there": p.get("SNR_in"), "snr_here": p.get("SNR"), "rssi_here": p.get("RSSI")}
+
+        sub = self.mc.subscribe(EventType.DISCOVER_RESPONSE, on_reply)
+        try:
+            # all node types: companions, repeaters, room servers, sensors
+            ev = await self.mc.commands.send_node_discover_req(0x1E, prefix_only=False, tag=tag)
+            if ev is None or ev.type == EventType.ERROR:
+                raise RuntimeError("the node did not send the discover request (firmware too old?)")
+            await asyncio.sleep(wait_s)
+        finally:
+            try:
+                self.mc.unsubscribe(sub)
+            except Exception:
+                pass
+        return list(found.values())
 
     async def _on_channel_msg(self, event) -> None:
         p = event.payload or {}
@@ -1041,6 +1081,12 @@ class MeshLogManager:
         if network == NETWORK_MESHCORE:
             return await src.ask(public_key or node, what, role)
         return await src.ask(node, what)
+
+    async def discover(self) -> list[dict]:
+        src = self._sources.get(NETWORK_MESHCORE)
+        if src is None or not getattr(src, "alive", False):
+            raise RuntimeError("needs your own MeshCore node connected (Node connection on the Mesh page)")
+        return await src.discover()
 
     async def _drain(self) -> None:
         while True:

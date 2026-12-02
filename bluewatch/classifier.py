@@ -2770,6 +2770,8 @@ def classify_device_detail(
         if any(x in name_lower for x in (
             "somfy", "nice-flor", "dickert", "proflame", "instat", "watts-vision",
             "honeywell-activlink", "elro-db", "chuango", "cavius",
+            # rolling-code remotes (rtl_433 Somfy-RTS, Microchip-HCS200, Secplus-v1/v2)
+            "hcs200", "hcs300", "keeloq", "secplus",
         )):
             return TYPE_SMART_HOME, HIGH, 'rtl_433 protocol decode'
 

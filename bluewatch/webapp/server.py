@@ -41,6 +41,25 @@ def category_and_descendants(group_id: int, groups) -> list[int]:
     return ids
 
 
+def _raw_adv(device) -> list[dict]:
+    """Manufacturer and service data of a device as hex, with the company
+    or service name when known."""
+    from ..company_identifiers import lookup_company_name
+    out = []
+    for cid, data in sorted((device.manufacturer_data or {}).items()):
+        try:
+            out.append({"kind": "manufacturer", "key": f"0x{int(cid):04X}", "name": lookup_company_name(int(cid)),
+                        "hex": bytes(data).hex()[:512]})
+        except (TypeError, ValueError):
+            continue
+    for uuid, data in sorted((device.service_data or {}).items()):
+        try:
+            out.append({"kind": "service", "key": str(uuid)[:40], "name": None, "hex": bytes(data).hex()[:512]})
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 def _note(page: str) -> str:
     """A page's own intro line (<p class="note">), shown beside its title."""
     m = re.search(r'<p class="note">(.*?)</p>', page, re.S)
@@ -375,6 +394,7 @@ class WebServer:
         self.app.router.add_get("/api/mesh2/replay", self.api_mesh2_replay)
         self.app.router.add_get("/api/mesh2/movers", self.api_mesh2_movers)
         self.app.router.add_get("/api/mesh2/runway", self.api_mesh2_runway)
+        self.app.router.add_post("/api/mesh2/discover", self.api_mesh2_discover)
         self.app.router.add_get("/ears", self.ears_page)
         self.app.router.add_get("/api/ears-report", self.api_ears_report)
         self.app.router.add_get("/mesh2/feed.xml", self.mesh2_feed)
@@ -929,6 +949,9 @@ class WebServer:
                 "last_seen": (device.last_seen.isoformat()) if device.last_seen else None,
                 "total_sightings": device.total_sightings,
                 "service_uuids": device.service_uuids,
+                # Raw advertising data as hex (OnAir's idea): what the
+                # decoders above did not explain can still be read by eye.
+                "raw_adv": _raw_adv(device),
                 "notes": device.notes,
                 "group_id": device.group_id,
                 "identity_mac_count": device.identity_mac_count,
@@ -2077,6 +2100,37 @@ class WebServer:
         from .. import meshnodes, meshpackets
         rows = await db.get_mesh_telemetry(datetime.now() - timedelta(hours=48))
         return json_response({"nodes": meshpackets.runway(rows, meshnodes.BOOK.rows())})
+
+    async def api_mesh2_discover(self, request: web.Request) -> web.Response:
+        """Who hears me: one MeshCore discover request from the own node;
+        the neighbours answer with how well they heard it."""
+        from .. import meshnodes, meshtx
+        if meshlog.MANAGER is None:
+            return json_response({"error": "The mesh log is not running"}, status=503)
+        if getattr(self, "_mesh2_asking", False):
+            return json_response({"error": "Another question is still waiting for its answer"}, status=429)
+        cfg = await db.get_mesh_config()
+        radio = meshtx.radio_settings(cfg).get(meshlog.NETWORK_MESHCORE)
+        ms = meshtx.airtime_ms(20, radio) if radio else 500
+        if not hasattr(self, "_tx_budget"):
+            self._tx_budget = meshtx.TxBudget(10.0)
+        why = self._tx_budget.check(ms)
+        if why:
+            return json_response({"error": why}, status=429)
+        self._mesh2_asking = True
+        self._tx_budget.spend(ms)
+        try:
+            found = await meshlog.MANAGER.discover()
+        except Exception as e:
+            return json_response({"error": str(e) or type(e).__name__}, status=502)
+        finally:
+            self._mesh2_asking = False
+        for f in found:
+            row = meshnodes.BOOK.nodes.get((meshlog.NETWORK_MESHCORE, f["public_key"][:16])) or {}
+            f["name"] = row.get("name")
+            f["role"] = f.get("role") or row.get("role")
+        found.sort(key=lambda f: -(f.get("snr_there") if isinstance(f.get("snr_there"), (int, float)) else -99))
+        return json_response({"ok": True, "nodes": found})
 
     async def api_mesh2_ask(self, request: web.Request) -> web.Response:
         """Ask one node through the own node: {network, node, what}. what is

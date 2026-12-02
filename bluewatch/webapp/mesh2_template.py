@@ -179,6 +179,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         </div>
         <div class="x-card">
             <div class="x-head"><span class="cap2">Ask a node</span><span class="hint">one short request through your own node</span></div>
+            <div class="x-head" style="margin-top:.2rem"><button class="chip" id="discover">Who hears me</button><span class="hint">MeshCore discover: one request, the neighbours answer with how well they heard you</span></div>
             <div class="answer" id="answer"><div class="empty">Use the buttons beside a node: Status, Telemetry or Trace for MeshCore, Trace, Position or Telemetry for Meshtastic. The node answers over the air; it can take up to a minute.</div></div>
         </div>
     </div>
@@ -225,7 +226,7 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         <div class="pks" id="pks"><div class="pk h"><span>Time</span><span>Network</span><span>Type</span><span>From → to</span><span class="opt">Hops</span><span class="opt">Path</span><span>RSSI / SNR</span><span class="opt">Bytes</span></div><div id="pk-rows"><div class="empty">Waiting for packets…</div></div></div>
     </div>
 
-    <p class="about">Packets are kept in memory only (the newest 500) and never written to disk. Encrypted packets show only their header. Asking a node sends one short request over the air under the same airtime limit as replies (one message at most every 5 s, 10 % airtime per hour). Ideas from MeshEye and Vigito (MalinchevART) and live-mesh-map (sauveteur71).</p>
+    <p class="about">Packets are kept in memory only (the newest 500) and never written to disk. Encrypted packets show only their header. Asking a node sends one short request over the air under the same airtime limit as replies (one message at most every 5 s, 10 % airtime per hour). Ideas from MeshEye and Vigito (MalinchevART), live-mesh-map (sauveteur71) and OnAir (adswill).</p>
 </div>
 
 <script>
@@ -390,6 +391,26 @@ MESH2_TEMPLATE = r"""<!DOCTYPE html>
         }).catch(function () {
             $('answer').innerHTML = '<div class="q">' + q + '</div><div class="err">Could not reach BlueWatch</div>';
         }).then(function () { document.querySelectorAll('[data-ask]').forEach(function (x) { x.disabled = false; }); });
+    });
+
+    $('discover').addEventListener('click', function (e) {
+        var b = e.currentTarget;
+        b.disabled = true;
+        $('answer').innerHTML = '<div class="q">Who hears me</div><div class="mut">Listening for answers… about 12 seconds.</div>';
+        var p = DEMO ? new Promise(function (res) { setTimeout(function () { res({ok: true, nodes: [
+                {public_key: 'aa11', name: 'Hilltop RPT', role: 'repeater', snr_there: 9.5, snr_here: 8.25, rssi_here: -84},
+                {public_key: 'bb22', name: 'Ridge 868', role: 'repeater', snr_there: 3.25, snr_here: 4, rssi_here: -97},
+                {public_key: 'cc33', name: null, role: 'room server', snr_there: -6.5, snr_here: -5.25, rssi_here: -112}]}); }, 900); })
+            : fetch('/api/mesh2/discover', {method: 'POST'}).then(function (r) { return r.json(); });
+        p.then(function (d) {
+            if (!d || !d.ok) { $('answer').innerHTML = '<div class="q">Who hears me</div><div class="err">' + esc((d && d.error) || 'No answer') + '</div>'; return; }
+            var n = d.nodes || [];
+            $('answer').innerHTML = '<div class="q">Who hears me · ' + n.length + ' answered</div>' + (n.length ? '<table><tr><td>Node</td><td>heard you</td><td>heard here</td></tr>' +
+                n.map(function (x) { return '<tr><td>' + esc(x.name || short(x.public_key)) + ' <span class="mut">' + esc(x.role || '') + '</span></td><td>' + (x.snr_there == null ? '–' : (+x.snr_there).toFixed(1) + ' dB') + '</td><td>' + sig(x.rssi_here, x.snr_here) + '</td></tr>'; }).join('') + '</table>'
+                : '<div class="mut">No neighbour answered. Repeaters need recent firmware to answer a discover.</div>');
+        }).catch(function () {
+            $('answer').innerHTML = '<div class="q">Who hears me</div><div class="err">Could not reach BlueWatch</div>';
+        }).then(function () { b.disabled = false; });
     });
 
     // ---------------- echoes ----------------
