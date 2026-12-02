@@ -94,17 +94,6 @@ class LightsTest(unittest.TestCase):
 
 
 class NewCardsTest(unittest.TestCase):
-    def test_listeners(self):
-        log = meshpackets.PacketLog()
-        pkt = meshtx.meshtastic_text(0x12345678, "LongFast", "hi", packet_id=7)
-        log.add_raw("meshtastic", pkt, -90, 8, "A", now=1000.0)
-        log.add_raw("meshtastic", pkt, -80, 2, "B", now=1000.5)
-        log.add_raw("meshtastic", meshtx.meshtastic_text(0x22, "LongFast", "x", packet_id=8), -99, 1, "A", now=1001.0)
-        out = log.listeners()
-        self.assertEqual(out["listeners"], ["A", "B"])
-        self.assertEqual(out["only"], {"A": 1, "B": 0})
-        self.assertEqual(out["better"], {"A": 1, "B": 0})
-
     def test_replay(self):
         now = datetime(2026, 12, 2, 12, 0)
         hits = [("meshcore", "aa", (now - timedelta(minutes=5)).isoformat()),
@@ -123,16 +112,6 @@ class NewCardsTest(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertAlmostEqual(out[0]["path_m"], 11120, delta=100)
         self.assertEqual(out[0]["from_here_start_m"], 0)
-
-    def test_runway(self):
-        now = datetime(2026, 12, 2, 12, 0)
-        tel = [{"network": "meshtastic", "node": "!1", "ts": (now - timedelta(hours=10 - h)).isoformat(), "battery": 80 - 2 * h}
-               for h in range(0, 11)]
-        tel.append({"network": "meshtastic", "node": "!2", "ts": now.isoformat(), "battery": 101})
-        out = meshpackets.runway(tel, [], now)
-        self.assertEqual(out[0]["state"], "draining")
-        self.assertEqual(out[0]["hours_left"], 30)
-        self.assertEqual(out[-1]["state"], "powered")
 
 
 if __name__ == "__main__":

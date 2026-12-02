@@ -659,13 +659,10 @@ Own idea: the /ears page compares what the extra ears hear with BlueWatch's own 
   repeater status). The way they are built here is our own: lights compare
   each node with its own usual gap between visits, and health compares the
   last hour with the day before. Code in `bluewatch/meshpackets.py` and
-  `webapp/mesh2_template.py`.
-- **Vigito** (MalinchevART/Vigito, GPL-3.0): ideas only. Comparing two
-  radios: which nodes only one of them hears, and which hears better
-  (our "Listeners compared", for any number of listeners).
+  `webapp/mesh_template.py`.
 - **live-mesh-map-world** (sauveteur71, GPL-3.0): ideas only. The 24-hour
-  replay, alert sectors (our zone watch on moved nodes) and node battery
-  autonomy (our battery runway, a straight-line trend over 48 hours).
+  replay (in the Mesh page's node radar) and alert sectors (our zone watch
+  on nodes that moved).
 
 ## OnAir 4.9 review (2026-12-02)
 
@@ -674,5 +671,5 @@ Own idea: the /ears page compares what the extra ears hear with BlueWatch's own 
   nothing decodes it (our Device Details "Raw advertising data"); KeeLoq,
   Somfy RTS and Security+ rolling-code remotes (we name rtl_433's own
   decodes as remotes); Meshtastic reactions (tapbacks) marked in the chat;
-  MeshCore node discover ("Who hears me" on /mesh2, through the meshcore
+  MeshCore node discover ("Who hears me" on the Mesh page, through the meshcore
   library's own discover request).

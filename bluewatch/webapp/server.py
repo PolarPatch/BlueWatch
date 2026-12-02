@@ -83,7 +83,7 @@ CROWD_PAGE = ui2.apply(CROWD_TEMPLATE.replace(_CROWD_CTRL, "\n"), "crowd", "CROW
                        tools='<div class="ui2-toolbox">' + _CROWD_CTRL.strip() + '</div>')
 # Mesh: title left, intro in the middle.
 MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))   # no search box (2026-11-25)
-# Mesh 2: trial page for new mesh features (not in the menu).
+# Mesh 2: empty trial page for the next mesh features (not in the menu).
 MESH2_PAGE = ui2.apply(MESH2_TEMPLATE, "mesh", "MESH 2", "メッシュ2", _note(MESH2_TEMPLATE))
 # Ears: what the extra ears hear (in the menu once an ear is set up).
 EARS_PAGE = ui2.apply(EARS_TEMPLATE, "ears", "EARS", "イヤー", _note(EARS_TEMPLATE))
@@ -385,15 +385,12 @@ class WebServer:
         self.app.router.add_get("/api/crowd", self.api_crowd)
         self.app.router.add_get("/mesh", self.mesh_page)
         self.app.router.add_get("/mesh2", self.mesh2_page)
-        self.app.router.add_get("/api/mesh2/packets", self.api_mesh2_packets)
         self.app.router.add_get("/api/mesh2/echoes", self.api_mesh2_echoes)
         self.app.router.add_get("/api/mesh2/health", self.api_mesh2_health)
         self.app.router.add_get("/api/mesh2/lights", self.api_mesh2_lights)
         self.app.router.add_post("/api/mesh2/ask", self.api_mesh2_ask)
-        self.app.router.add_get("/api/mesh2/listeners", self.api_mesh2_listeners)
         self.app.router.add_get("/api/mesh2/replay", self.api_mesh2_replay)
         self.app.router.add_get("/api/mesh2/movers", self.api_mesh2_movers)
-        self.app.router.add_get("/api/mesh2/runway", self.api_mesh2_runway)
         self.app.router.add_post("/api/mesh2/discover", self.api_mesh2_discover)
         self.app.router.add_get("/ears", self.ears_page)
         self.app.router.add_get("/api/ears-report", self.api_ears_report)
@@ -2049,15 +2046,6 @@ class WebServer:
     async def mesh2_page(self, request: web.Request) -> web.Response:
         return web.Response(text=MESH2_PAGE, content_type="text/html")
 
-    async def api_mesh2_packets(self, request: web.Request) -> web.Response:
-        """Packet analyser: packets after ?since= (a sequence number)."""
-        from .. import meshpackets
-        try:
-            since = max(0, int(request.query.get("since", 0)))
-        except ValueError:
-            since = 0
-        return json_response({"packets": meshpackets.LOG.packets(since), "seq": meshpackets.LOG.seq})
-
     async def api_mesh2_echoes(self, request: web.Request) -> web.Response:
         from .. import meshpackets
         return json_response({"echoes": meshpackets.LOG.echoes()})
@@ -2076,10 +2064,6 @@ class WebServer:
         rows = [r for r in meshnodes.BOOK.rows() if (r.get("last_seen") or "") >= (now - timedelta(days=14)).isoformat()]
         return json_response({"nodes": meshpackets.lights(cached[1], rows, now)})
 
-    async def api_mesh2_listeners(self, request: web.Request) -> web.Response:
-        from .. import meshpackets
-        return json_response(meshpackets.LOG.listeners())
-
     async def api_mesh2_replay(self, request: web.Request) -> web.Response:
         """The last 24 hours of nodes heard, in 10-minute slots."""
         from .. import meshnodes, meshpackets
@@ -2094,12 +2078,6 @@ class WebServer:
         here = await self._mesh_here()
         positions = await db.get_mesh_positions(datetime.now() - timedelta(hours=24))
         return json_response({"here": bool(here), "nodes": meshpackets.movers(positions, meshnodes.BOOK.rows(), here)})
-
-    async def api_mesh2_runway(self, request: web.Request) -> web.Response:
-        """Battery trend and hours left per node (48 h of telemetry)."""
-        from .. import meshnodes, meshpackets
-        rows = await db.get_mesh_telemetry(datetime.now() - timedelta(hours=48))
-        return json_response({"nodes": meshpackets.runway(rows, meshnodes.BOOK.rows())})
 
     async def api_mesh2_discover(self, request: web.Request) -> web.Response:
         """Who hears me: one MeshCore discover request from the own node;

@@ -1,8 +1,7 @@
-"""Mesh 2 trial page: the packet analyser, echoes, network health, status
-lights, listeners compared, 24-hour replay, movers and battery runway.
-Ideas from MeshEye and Vigito (MalinchevART, GPL-3.0) and live-mesh-map
-(sauveteur71, GPL-3.0); ideas only, no code. Own code; the packet parsing
-is the one from the old Mesh 3 trial.
+"""The packets behind the Mesh page's network health, echoes, status
+lights, 24-hour replay and movers. Ideas from MeshEye (MalinchevART,
+GPL-3.0) and live-mesh-map (sauveteur71, GPL-3.0); ideas only, no code.
+Own code; the packet parsing is the one from the old Mesh 3 trial.
 
 - Packet analyser: every LoRa packet a listener board or the own node
   hears, newest 500, with type, sender, hops, signal and hex. Kept in
@@ -118,8 +117,6 @@ class PacketLog:
         # epoch minute -> {network: [packets, copies, airtime ms, noise sum, noise n]}
         self.minutes: dict[int, dict[str, list]] = {}
         self.radio: dict = {}                       # meshtx.radio_settings(cfg), set by the daemon
-        # (network, node) -> {listener: [packets, snr sum, snr n, rssi sum, rssi n, last]}
-        self.heard: OrderedDict = OrderedDict()
 
     def _airtime(self, network: str, length: int) -> float:
         from . import meshtx
@@ -152,21 +149,6 @@ class PacketLog:
         if len(group["copies"]) < MAX_COPIES:
             group["copies"].append({"t": now, "listener": listener, "rssi": rssi, "snr": snr,
                                     "hops": item.get("hops"), "path": item.get("path") or []})
-        if item.get("src"):
-            k = (item["network"], item["src"])
-            per = self.heard.setdefault(k, {})
-            self.heard.move_to_end(k)
-            while len(self.heard) > MAX_GROUPS:
-                self.heard.popitem(last=False)
-            st = per.setdefault(listener, [0, 0.0, 0, 0.0, 0, 0.0])
-            st[0] += 1
-            st[5] = now
-            if snr is not None:
-                st[1] += snr
-                st[2] += 1
-            if rssi is not None:
-                st[3] += rssi
-                st[4] += 1
         self.seq += 1
         row = dict(item, seq=self.seq, t=now, listener=listener, len=length, rssi=rssi, snr=snr,
                    copy=copy_no, name=name or group.get("name"),
@@ -246,28 +228,6 @@ class PacketLog:
                 if len(out) >= limit:
                     break
         return out
-
-    def listeners(self) -> dict:
-        """Listeners compared (Vigito's A/B idea): for each node, which
-        listener heard it and how well; nodes only one listener hears, and
-        which listener hears better where both do."""
-        names = sorted({lst for per in self.heard.values() for lst in per})
-        only = {n: 0 for n in names}
-        better = {n: 0 for n in names}
-        rows = []
-        for (net, node), per in reversed(self.heard.items()):
-            cells = {}
-            for lst, st in per.items():
-                cells[lst] = {"packets": st[0], "snr": round(st[1] / st[2], 1) if st[2] else None,
-                              "rssi": round(st[3] / st[4]) if st[4] else None, "last": st[5]}
-            if len(cells) == 1:
-                only[next(iter(cells))] += 1
-            else:
-                scored = [(c["snr"], lst) for lst, c in cells.items() if c["snr"] is not None]
-                if len(scored) >= 2:
-                    better[max(scored)[1]] += 1
-            rows.append({"network": net, "node": node, "name": _book_name(net, node), "by": cells})
-        return {"listeners": names, "only": only, "better": better, "nodes": rows[:300]}
 
     def health(self, nodes: list[dict], now: Optional[float] = None) -> dict:
         """Five numbers over the last hour, each against the day before."""
@@ -465,50 +425,6 @@ def movers(positions: list[dict], rows: list[dict], here: Optional[tuple]) -> li
         out.append(item)
     out.sort(key=lambda x: -x["path_m"])
     return out[:100]
-
-
-def runway(telemetry: list[dict], rows: list[dict], now: Optional[datetime] = None) -> list[dict]:
-    """Battery runway (live-mesh-map's node autonomy idea): the battery
-    trend of each node over its last 48 hours of reports, and how many hours
-    are left at that rate. 101 % means outside power."""
-    now = now or datetime.now()
-    since = (now - timedelta(hours=48)).isoformat()
-    by: dict[tuple[str, str], list[tuple[float, float]]] = {}
-    for t in telemetry:
-        b = t.get("battery")
-        if not isinstance(b, (int, float)) or t.get("ts", "") < since:
-            continue
-        try:
-            h = datetime.fromisoformat(t["ts"]).timestamp() / 3600
-        except (TypeError, ValueError, KeyError):
-            continue
-        by.setdefault((t["network"], t["node"]), []).append((h, float(b)))
-    book = {(r["network"], r["node"]): r for r in rows}
-    out = []
-    for key, pts in by.items():
-        pts.sort()
-        last = pts[-1][1]
-        r = book.get(key) or {}
-        item = {"network": key[0], "node": key[1], "name": r.get("name"), "role": r.get("role"),
-                "battery": round(last), "reports": len(pts), "slope": None, "hours_left": None, "state": "unknown"}
-        if last > 100:
-            item["state"] = "powered"
-        elif len(pts) >= 3 and pts[-1][0] - pts[0][0] >= 3:
-            n = len(pts)
-            mx, my = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
-            den = sum((p[0] - mx) ** 2 for p in pts)
-            slope = sum((p[0] - mx) * (p[1] - my) for p in pts) / den if den else 0.0
-            item["slope"] = round(slope, 2)
-            if slope < -0.05:
-                item["state"], item["hours_left"] = "draining", round(last / -slope)
-            elif slope > 0.05:
-                item["state"] = "charging"
-            else:
-                item["state"] = "steady"
-        out.append(item)
-    order = {"draining": 0, "steady": 1, "charging": 2, "unknown": 3, "powered": 4}
-    out.sort(key=lambda x: (order[x["state"]], x["hours_left"] if x["hours_left"] is not None else 1e9, x["battery"]))
-    return out
 
 
 LOG = PacketLog()
