@@ -24,6 +24,7 @@ from .radar_template import RADAR_TEMPLATE
 from .rf_template import RF_TEMPLATE
 from .crowd_template import CROWD_TEMPLATE
 from .mesh_template import MESH_TEMPLATE
+from .mesh2_template import MESH2_TEMPLATE
 from .ears_template import EARS_TEMPLATE
 from .templates import ABOUT_TEMPLATE, HTML_TEMPLATE, LIVE_TEMPLATE, LOGIN_TEMPLATE, SETTINGS_TEMPLATE
 from . import ui2, whatsnew
@@ -63,6 +64,8 @@ CROWD_PAGE = ui2.apply(CROWD_TEMPLATE.replace(_CROWD_CTRL, "\n"), "crowd", "CROW
                        tools='<div class="ui2-toolbox">' + _CROWD_CTRL.strip() + '</div>')
 # Mesh: title left, intro in the middle.
 MESH_PAGE = ui2.apply(MESH_TEMPLATE, "mesh", "MESH", "メッシュ", _note(MESH_TEMPLATE))   # no search box (2026-11-25)
+# Mesh 2: trial page for new mesh features (not in the menu).
+MESH2_PAGE = ui2.apply(MESH2_TEMPLATE, "mesh", "MESH 2", "メッシュ2", _note(MESH2_TEMPLATE))
 # Ears: what the extra ears hear (in the menu once an ear is set up).
 EARS_PAGE = ui2.apply(EARS_TEMPLATE, "ears", "EARS", "イヤー", _note(EARS_TEMPLATE))
 # RF log: title left, intro in the middle, count / Pause / Refresh in a box on the right.
@@ -362,6 +365,12 @@ class WebServer:
         self.app.router.add_get("/ui2.js", self.ui2_js)
         self.app.router.add_get("/api/crowd", self.api_crowd)
         self.app.router.add_get("/mesh", self.mesh_page)
+        self.app.router.add_get("/mesh2", self.mesh2_page)
+        self.app.router.add_get("/api/mesh2/packets", self.api_mesh2_packets)
+        self.app.router.add_get("/api/mesh2/echoes", self.api_mesh2_echoes)
+        self.app.router.add_get("/api/mesh2/health", self.api_mesh2_health)
+        self.app.router.add_get("/api/mesh2/lights", self.api_mesh2_lights)
+        self.app.router.add_post("/api/mesh2/ask", self.api_mesh2_ask)
         self.app.router.add_get("/ears", self.ears_page)
         self.app.router.add_get("/api/ears-report", self.api_ears_report)
         self.app.router.add_get("/mesh2/feed.xml", self.mesh2_feed)
@@ -2009,6 +2018,73 @@ class WebServer:
 
     async def mesh_page(self, request: web.Request) -> web.Response:
         return web.Response(text=MESH_PAGE, content_type="text/html")
+
+    async def mesh2_page(self, request: web.Request) -> web.Response:
+        return web.Response(text=MESH2_PAGE, content_type="text/html")
+
+    async def api_mesh2_packets(self, request: web.Request) -> web.Response:
+        """Packet analyser: packets after ?since= (a sequence number)."""
+        from .. import meshpackets
+        try:
+            since = max(0, int(request.query.get("since", 0)))
+        except ValueError:
+            since = 0
+        return json_response({"packets": meshpackets.LOG.packets(since), "seq": meshpackets.LOG.seq})
+
+    async def api_mesh2_echoes(self, request: web.Request) -> web.Response:
+        from .. import meshpackets
+        return json_response({"echoes": meshpackets.LOG.echoes()})
+
+    async def api_mesh2_health(self, request: web.Request) -> web.Response:
+        from .. import meshnodes, meshpackets
+        return json_response(meshpackets.LOG.health(meshnodes.BOOK.rows()))
+
+    async def api_mesh2_lights(self, request: web.Request) -> web.Response:
+        """Status lights: each node against its own usual gap (7 days of hits)."""
+        from .. import meshnodes, meshpackets
+        now = datetime.now()
+        cached = getattr(self, "_mesh2_hits", None)
+        if cached is None or (now - cached[0]).total_seconds() > 120:
+            cached = self._mesh2_hits = (now, await db.get_mesh_hit_times(now - timedelta(days=7)))
+        rows = [r for r in meshnodes.BOOK.rows() if (r.get("last_seen") or "") >= (now - timedelta(days=14)).isoformat()]
+        return json_response({"nodes": meshpackets.lights(cached[1], rows, now)})
+
+    async def api_mesh2_ask(self, request: web.Request) -> web.Response:
+        """Ask one node through the own node: {network, node, what}. what is
+        trace, position or telemetry (Meshtastic) or status, telemetry or
+        trace (MeshCore). Sends one short request, under the airtime budget."""
+        from .. import meshnodes, meshtx
+        try:
+            data = await request.json()
+        except Exception:
+            return json_response({"error": "Invalid JSON"}, status=400)
+        network, node, what = data.get("network"), str(data.get("node") or "")[:80], data.get("what")
+        allowed = {meshlog.NETWORK_MESHTASTIC: ("trace", "position", "telemetry"),
+                   meshlog.NETWORK_MESHCORE: ("status", "telemetry", "trace")}
+        if what not in allowed.get(network, ()) or not node:
+            return json_response({"error": "Unknown question"}, status=400)
+        if meshlog.MANAGER is None:
+            return json_response({"error": "The mesh log is not running"}, status=503)
+        row = meshnodes.BOOK.nodes.get((network, node)) or {}
+        if getattr(self, "_mesh2_asking", False):
+            return json_response({"error": "Another question is still waiting for its answer"}, status=429)
+        cfg = await db.get_mesh_config()
+        radio = meshtx.radio_settings(cfg).get(network)
+        ms = 2 * meshtx.airtime_ms(60, radio) if radio else 1000
+        if not hasattr(self, "_tx_budget"):
+            self._tx_budget = meshtx.TxBudget(10.0)
+        why = self._tx_budget.check(ms)
+        if why:
+            return json_response({"error": why}, status=429)
+        self._mesh2_asking = True
+        self._tx_budget.spend(ms)
+        try:
+            answer = await meshlog.MANAGER.ask(network, node, what, row.get("role") or "", row.get("public_key") or "")
+        except Exception as e:
+            return json_response({"error": str(e) or type(e).__name__}, status=502)
+        finally:
+            self._mesh2_asking = False
+        return json_response({"ok": True, "answer": answer})
 
     async def ears_page(self, request: web.Request) -> web.Response:
         return web.Response(text=EARS_PAGE, content_type="text/html")

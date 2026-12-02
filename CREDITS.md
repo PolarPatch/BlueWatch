@@ -649,3 +649,14 @@ Encrypted payloads are left alone.
 ### Ears page (2026-11-26)
 
 Own idea: the /ears page compares what the extra ears hear with BlueWatch's own radio (devices only an ear hears, which listener is nearer). No outside code or data.
+
+## Mesh 2 trial: health, status lights, echoes, packets, asking a node (2026-12-02)
+
+- **MeshEye** (MalinchevART/MeshEye, GPL-3.0): ideas only, no code. The
+  ideas are a "network health" panel with explained numbers, status lights
+  per node, the same packet heard by several radios, a live packet
+  analyser, and requests to a node (traceroute, position, telemetry,
+  repeater status). The way they are built here is our own: lights compare
+  each node with its own usual gap between visits, and health compares the
+  last hour with the day before. Code in `bluewatch/meshpackets.py` and
+  `webapp/mesh2_template.py`.

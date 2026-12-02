@@ -325,6 +325,11 @@ class BlueWatchDaemon:
         async def targets():
             t = await db.get_mesh_settings()
             t["radio_commands"] = await db._mesh_radio_commands()
+            try:   # airtime per packet for the Mesh 2 health numbers
+                from . import meshpackets, meshtx
+                meshpackets.LOG.radio = meshtx.radio_settings(await db.get_mesh_config())
+            except Exception:
+                pass
             return t
 
         async def prune():

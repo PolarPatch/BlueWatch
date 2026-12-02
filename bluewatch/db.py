@@ -3632,6 +3632,14 @@ async def get_mesh_hours(since: datetime, network: Optional[str] = None, node: O
             return [tuple(r) for r in await cursor.fetchall()]
 
 
+async def get_mesh_hit_times(since: datetime) -> list[tuple]:
+    """Every (network, node, minute) a mesh node was heard since then, for
+    the Mesh 2 status lights (each node's usual gap between visits)."""
+    async with _connect() as db:
+        async with db.execute("SELECT network, node, ts FROM mesh_hits WHERE ts >= ?", (since.isoformat(),)) as cursor:
+            return [tuple(r) for r in await cursor.fetchall()]
+
+
 async def save_mesh_activity(hits: list[tuple], traffic: list[tuple]) -> None:
     """meshnodes.BOOK.take_activity() to the database; drops rows over 30 days."""
     if not hits and not traffic:
