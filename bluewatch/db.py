@@ -988,6 +988,23 @@ def _is_randomized_mac(mac: str) -> bool:
     return parts[0][1].lower() in _RANDOMIZED_SECOND_NIBBLES
 
 
+def _is_ble_rpa(mac: str) -> bool:
+    """BLE resolvable private address: the top two bits of the first octet are 01 (0x40-0x7F).
+
+    BLE random addresses are not marked by the locally-administered bit that _is_randomized_mac
+    checks, so rotating devices (e.g. an LG soundbar that rotates hourly, a Nest Hub that rotates a
+    nameless address every 15 min) were never linked to an identity. Used only for identity
+    linking (by name and by behavioral fingerprint), not for hiding devices from the main list.
+    """
+    parts = mac.split(":")
+    if len(parts) != 6 or any(len(p) != 2 for p in parts):
+        return False
+    try:
+        return (int(parts[0], 16) & 0xC0) == 0x40
+    except ValueError:
+        return False
+
+
 def _randomized_mac_sql(column: str) -> str:
     """SQL expression for locally-administered (randomized) MAC addresses."""
     nibbles = ", ".join(f"'{n}'" for n in _RANDOMIZED_SECOND_NIBBLES)
@@ -2031,7 +2048,7 @@ async def upsert_device(
                     (irk_identity_id, mac),
                 )
                 linked = True
-            elif friendly_name and _is_randomized_mac(mac):
+            elif friendly_name and (_is_randomized_mac(mac) or _is_ble_rpa(mac)):
                 # Auto-attach to an existing identity: a brand-new randomized-MAC
                 # device that advertises a name already clustered under an
                 # identity is, in all likelihood, that same physical device
@@ -2067,7 +2084,7 @@ async def upsert_device(
                         (friendly_name, mac),
                     ) as cursor:
                         sibling_row = await cursor.fetchone()
-                    if sibling_row and _is_randomized_mac(sibling_row["mac"]):
+                    if sibling_row and (_is_randomized_mac(sibling_row["mac"]) or _is_ble_rpa(sibling_row["mac"])):
                         cursor = await db.execute(
                             "INSERT INTO identities (name) VALUES (?)", (friendly_name,)
                         )
@@ -2078,7 +2095,7 @@ async def upsert_device(
                         )
                         linked = True
 
-            if not linked and _is_randomized_mac(mac):
+            if not linked and (_is_randomized_mac(mac) or _is_ble_rpa(mac)):
                 # Nameless-device fallback, inspired by AntiHunter's
                 # randomized-MAC behavioral correlation: no name to match a
                 # rotation by, so try the shape of the advertisement itself
@@ -2116,7 +2133,7 @@ async def upsert_device(
                         candidates = await cursor.fetchall()
                     same_fp = []
                     for cand in candidates:
-                        if not _is_randomized_mac(cand["mac"]):
+                        if not (_is_randomized_mac(cand["mac"]) or _is_ble_rpa(cand["mac"])):
                             continue
                         async with db.execute(
                             "SELECT service_uuids, manufacturer_data, service_data, appearance FROM devices WHERE mac = ?",
