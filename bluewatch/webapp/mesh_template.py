@@ -84,7 +84,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .list { background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px; }
     .msg { display: grid; grid-template-columns: 7.5rem 6.5rem 1fr auto; gap: 0.75rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--border-color); align-items: baseline; }
     .msg:last-child { border-bottom: none; }
-    .chats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .chats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem; }
     @media (max-width: 1000px) { .chats { grid-template-columns: 1fr; } }
     .chat { display: flex; flex-direction: column; min-width: 0; }
     .chat-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem .2rem; font-size: .8rem; }
@@ -485,28 +485,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
     </div>
 
-    <div class="md-card md-sig" id="md-sig">
-        <div class="md-head">
-            <span class="cap2">Reception</span>
-            <span class="hint">Your nodes and listeners, and the signal of every packet they hear. Bars: packets. A low, flat line with few packets points at the antenna or the radio setting.</span>
-        </div>
-        <div class="md-sig-cols">
-            <div class="md-sig-col" data-sig="meshtastic">
-                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k2)">MT</span>Meshtastic</div>
-                <div class="md-sig-st"><b id="count-meshtastic">&ndash;</b> <span id="sub-meshtastic">messages last 24 h</span><div id="status-meshtastic"></div><div class="md-pk"></div></div>
-                <div class="md-sig-body"></div>
-            </div>
-            <div class="md-sig-col" data-sig="meshcore">
-                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k4)">MC</span>MeshCore</div>
-                <div class="md-sig-st"><b id="count-meshcore">&ndash;</b> <span id="sub-meshcore">messages last 24 h</span><div id="status-meshcore"></div><div class="md-pk"></div></div>
-                <div class="md-sig-body"></div>
-            </div>
-        </div>
-    <div class="card" id="sniffer-card" style="display:none; margin-top: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
-
-
-    </div>
-
     <div class="chats">
         <section class="chat" data-chat="meshtastic">
             <div class="chat-head"><b>Meshtastic</b><select class="chat-chan" id="chan-meshtastic" title="Channel"></select></div>
@@ -537,6 +515,29 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </section>
     </div>
     <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
+
+    <div class="md-card md-sig" id="md-sig">
+        <div class="md-head">
+            <span class="cap2">Reception</span>
+            <span class="hint">Your nodes and listeners, and the signal of every packet they hear. Bars: packets. A low, flat line with few packets points at the antenna or the radio setting.</span>
+        </div>
+        <div class="md-sig-cols">
+            <div class="md-sig-col" data-sig="meshtastic">
+                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k2)">MT</span>Meshtastic</div>
+                <div class="md-sig-st"><b id="count-meshtastic">&ndash;</b> <span id="sub-meshtastic">messages last 24 h</span><div id="status-meshtastic"></div><div class="md-pk"></div></div>
+                <div class="md-sig-body"></div>
+            </div>
+            <div class="md-sig-col" data-sig="meshcore">
+                <div class="md-sig-h"><span class="md-net" style="--nc:var(--k4)">MC</span>MeshCore</div>
+                <div class="md-sig-st"><b id="count-meshcore">&ndash;</b> <span id="sub-meshcore">messages last 24 h</span><div id="status-meshcore"></div><div class="md-pk"></div></div>
+                <div class="md-sig-body"></div>
+            </div>
+        </div>
+    <div class="card" id="sniffer-card" style="display:none; margin-top: 0.75rem;"><div class="cap">LoRa listeners</div><div id="sniffer-status"></div></div>
+
+
+    </div>
+
 
     <div id="list" hidden></div>
 
