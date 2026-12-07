@@ -137,8 +137,9 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .md-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
     .md-center .v { font: 700 2.1rem var(--font-mono); line-height: 1; }
     .md-center .md-day { display: flex; align-items: center; justify-content: center; gap: 0.35rem; margin-top: 0.35rem; pointer-events: auto; }
-    .md-center .md-day button { font: 700 0.8rem var(--font-mono); background: transparent; color: var(--text-secondary); border: 1px solid var(--border-color); width: 1.5rem; height: 1.5rem; cursor: pointer; padding: 0; }
-    .md-center .md-day button:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-secondary); }
+    .md-center .md-day { gap: 1.2rem; margin-top: 0.15rem; }
+    .md-center .md-day button { font: 700 2rem/1 var(--font-mono); background: none; color: var(--text-secondary); border: 0; cursor: pointer; padding: 0 0.3rem; }
+    .md-center .md-day button:hover:not(:disabled) { color: var(--text-primary); }
     .md-center .md-day button:disabled { opacity: 0.25; cursor: default; }
     .md-side .md-act { grid-column: 1 / -1; }
     .md-center .l { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.35; white-space: pre-line; color: var(--text-secondary); margin-top: 0.25rem; }
@@ -477,7 +478,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
         <div class="md-grid">
             <div><div class="md-ring"><svg viewBox="0 0 360 360" role="img" aria-label="Mesh activity by hour: messages, companions, repeaters and other nodes"></svg>
-                <div class="md-center"><div><div class="v"></div><div class="l"></div><div class="md-day"><button type="button" data-day="1" aria-label="The day before" title="The day before">&lsaquo;</button><button type="button" data-day="-1" aria-label="The day after" title="The day after">&rsaquo;</button></div></div></div></div></div>
+                <div class="md-center"><div><div class="v"></div><div class="l"></div><div class="md-day"><button type="button" data-day="1" aria-label="The day before" title="The day before">&lt;</button><button type="button" data-day="-1" aria-label="The day after" title="The day after">&gt;</button></div></div></div></div></div>
             <div><div class="md-chips"></div><div class="md-side"></div></div>
         </div>
         <div class="md-legend">
