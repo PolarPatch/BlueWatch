@@ -446,7 +446,8 @@ class MeshCoreSource:
         meshnodes.BOOK.count_packet(NETWORK_MESHCORE, rssi=p.get("rssi"), snr=p.get("snr"))
         try:
             from . import meshpackets
-            meshpackets.LOG.add_raw(NETWORK_MESHCORE, raw, p.get("rssi"), p.get("snr"), "MeshCore node")
+            meshpackets.LOG.add_raw(NETWORK_MESHCORE, raw, p.get("rssi"), p.get("snr"), "MeshCore node",
+                                    mc_channels=self._decoder.channels if self._decoder is not None else None)
         except Exception as e:
             logger.debug(f"Mesh 2 packets: {e}")
         try:
@@ -570,6 +571,17 @@ class MeshCoreSource:
             if res is None and role in ("repeater", "room server"):
                 await self.mc.commands.send_login_sync(contact, "", min_timeout=8)
                 res = await self.mc.commands.req_status_sync(contact, min_timeout=8)
+            if res is None and role in ("repeater", "room server"):
+                # wadamesh beta_109: a repeater with no guest access never
+                # answers; a trace needs no login, so try that instead.
+                try:
+                    tr = await self.ask(public_key, "trace", role)
+                except Exception:
+                    raise RuntimeError("no answer to status (it may need a login with a password), "
+                                       "and no answer to a trace either")
+                tr["note"] = ("No status answer: the node may refuse guest logins. "
+                              "Traced it instead, which needs no login.")
+                return tr
             if res is None:
                 raise RuntimeError("no answer (it may need a login with a password)")
             return {"kind": "status", "values": {k: v for k, v in res.items()
@@ -794,7 +806,8 @@ class SnifferSource:
             if net in (NETWORK_MESHTASTIC, NETWORK_MESHCORE):
                 meshnodes.BOOK.count_packet(net, rssi=rssi, snr=snr)
                 from . import meshpackets
-                meshpackets.LOG.add_raw(net, data, rssi, snr, self.where, channels=self.mt.channels)
+                meshpackets.LOG.add_raw(net, data, rssi, snr, self.where, channels=self.mt.channels,
+                                        mc_channels=self.mc.channels)
             if net == NETWORK_MESHTASTIC:
                 meshnodes.BOOK.note(self.mt.node(data), rssi, snr)
             elif net == NETWORK_MESHCORE:

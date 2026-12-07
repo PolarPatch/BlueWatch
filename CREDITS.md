@@ -597,6 +597,13 @@ copied.
   (MIT: telemetry per node), and wadamesh beta_107 (favourite nodes). Map
   tiles &copy; [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors.
+  Routing views on Mesh 2 (`meshroutes.py`, review 2026-12-07), ideas only
+  from wadamesh beta_109 to beta_112, own code: route flaps, hash clashes,
+  home repeaters, mesh depth, backbone, flooders and message paths (after
+  the Route Flap, Hash Clashes, Home Reps, Mesh Depth, Backbone, Flooders
+  and Msg Paths apps by thepacket), a repeater check (after Rep Check), a
+  trace when a repeater refuses a guest login for status (beta_109, #780),
+  and a region scope of 0 read as an unscoped flood (beta_111).
   The second round on Mesh 2 (coverage by direction from nodes heard
   directly, records, busiest relays, signal against distance, the week grid,
   new nodes per day and position trails of moving nodes) is our own ideas

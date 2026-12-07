@@ -66,7 +66,9 @@ def parse_meshcore(raw: bytes) -> Optional[dict]:
     name = MC_TYPES.get(ptype, f"T{ptype}")
     out = {"network": "meshcore", "type": MC_LABEL.get(name, name), "route": ROUTES[route],
            "hops": hops if route in (0, 1) else None, "path": path if route in (0, 1) else [],
-           "src": None, "dst": None,
+           "src": None, "dst": None, "size": size,
+           # region scope (transport code); 0 is an unscoped flood, as wadamesh beta_111
+           "scope": raw[1:3].hex() if route in (0, 3) and raw[1:3] != b"\x00\x00" else None,
            "hash": hashlib.sha256(bytes([ptype]) + (bytes([plen]) if name == "TRACE" else b"") + payload).hexdigest()[:16]}
     if name in ("REQ", "RESPONSE", "TXT_MSG", "PATH") and len(payload) >= 2:
         out["dst"], out["src"] = "#" + payload[0:1].hex(), "#" + payload[1:2].hex()
@@ -167,16 +169,26 @@ class PacketLog:
         return row
 
     def add_raw(self, network: str, raw: bytes, rssi=None, snr=None, listener: str = "",
-                channels: Optional[dict] = None, now: Optional[float] = None) -> Optional[dict]:
-        """A raw packet from a listener board or the MeshCore node's RX log."""
+                channels: Optional[dict] = None, now: Optional[float] = None,
+                mc_channels: Optional[dict] = None) -> Optional[dict]:
+        """A raw packet from a listener board or the MeshCore node's RX log.
+        mc_channels: the MeshCore channels known here, so a channel
+        message's sender can be read for the routing views."""
         name = None
         if network == "meshcore":
             item = parse_meshcore(raw)
+            adv = None
             if item and item["type"] == "ADVERT":
                 from . import lorasniff
                 adv = lorasniff.meshcore_advert(raw)
                 if adv:
                     item["src"], name = adv["node"], adv.get("name")
+            if item:
+                try:
+                    from . import meshroutes
+                    meshroutes.LOG.note(item, raw, adv, mc_channels, now)
+                except Exception:
+                    pass
         elif network == "meshtastic":
             item = parse_meshtastic(raw)
             if item and channels:

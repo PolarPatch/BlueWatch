@@ -10,6 +10,7 @@ import logging
 import math
 import re
 import secrets
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -392,6 +393,9 @@ class WebServer:
         self.app.router.add_get("/api/mesh2/replay", self.api_mesh2_replay)
         self.app.router.add_get("/api/mesh2/movers", self.api_mesh2_movers)
         self.app.router.add_post("/api/mesh2/discover", self.api_mesh2_discover)
+        self.app.router.add_get("/api/mesh2/routing", self.api_mesh2_routing)
+        self.app.router.add_get("/api/mesh2/repcheck", self.api_mesh2_repcheck)
+        self.app.router.add_post("/api/mesh2/repcheck", self.api_mesh2_repcheck_start)
         self.app.router.add_get("/ears", self.ears_page)
         self.app.router.add_get("/api/ears-report", self.api_ears_report)
         self.app.router.add_get("/mesh2/feed.xml", self.mesh2_feed)
@@ -2109,6 +2113,84 @@ class WebServer:
             f["role"] = f.get("role") or row.get("role")
         found.sort(key=lambda f: -(f.get("snr_there") if isinstance(f.get("snr_there"), (int, float)) else -99))
         return json_response({"ok": True, "nodes": found})
+
+    async def api_mesh2_routing(self, request: web.Request) -> web.Response:
+        """Routing views (meshroutes.py): flaps, depth, backbone, flooders,
+        message paths, home repeaters and hash clashes. window: seconds for
+        backbone and flooders (5 min to 24 h)."""
+        from .. import meshnodes, meshroutes
+        try:
+            window = min(max(int(request.query.get("window", 3600)), 300), 86400)
+        except ValueError:
+            window = 3600
+        return json_response(meshroutes.summary(meshroutes.LOG.rows(), meshnodes.BOOK.rows(), window_s=window))
+
+    async def api_mesh2_repcheck(self, request: web.Request) -> web.Response:
+        return json_response(getattr(self, "_repcheck", None) or {"running": False, "total": 0, "rows": []})
+
+    async def api_mesh2_repcheck_start(self, request: web.Request) -> web.Response:
+        """Repeater check (wadamesh's Rep Check idea): a trace to each
+        MeshCore repeater heard in the last 3 days, one after another, each
+        under the airtime budget. Up to 12. Optional {nodes: [...]}."""
+        from .. import meshnodes, meshtx
+        try:
+            data = await request.json()
+        except Exception:
+            data = {}
+        if meshlog.MANAGER is None:
+            return json_response({"error": "The mesh log is not running"}, status=503)
+        if (getattr(self, "_repcheck", None) or {}).get("running"):
+            return json_response({"error": "A repeater check is already running"}, status=429)
+        cut = (datetime.now() - timedelta(days=3)).isoformat()
+        reps = [r for r in meshnodes.BOOK.rows(meshlog.NETWORK_MESHCORE)
+                if r.get("role") == "repeater" and r.get("public_key") and (r.get("last_seen") or "") >= cut]
+        want = data.get("nodes") if isinstance(data, dict) else None
+        if isinstance(want, list) and want:
+            reps = [r for r in reps if r.get("node") in {str(x) for x in want}]
+        reps.sort(key=lambda r: r.get("last_seen") or "", reverse=True)
+        reps = reps[:12]
+        if not reps:
+            return json_response({"error": "No MeshCore repeater heard in the last 3 days"}, status=404)
+        state = self._repcheck = {"running": True, "started": time.time(), "total": len(reps), "rows": []}
+        cfg = await db.get_mesh_config()
+        radio = meshtx.radio_settings(cfg).get(meshlog.NETWORK_MESHCORE)
+        ms = 2 * meshtx.airtime_ms(40, radio) if radio else 1000
+        if not hasattr(self, "_tx_budget"):
+            self._tx_budget = meshtx.TxBudget(10.0)
+
+        async def run():
+            try:
+                for r in reps:
+                    row = {"node": r["node"], "name": r.get("name"), "ok": False}
+                    for _ in range(60):
+                        if not self._tx_budget.check(ms) and not getattr(self, "_mesh2_asking", False):
+                            break
+                        await asyncio.sleep(2)
+                    else:
+                        row["error"] = "the airtime budget did not allow it"
+                        state["rows"].append(row)
+                        continue
+                    self._mesh2_asking = True
+                    self._tx_budget.spend(ms)
+                    t0 = time.monotonic()
+                    try:
+                        a = await meshlog.MANAGER.ask(meshlog.NETWORK_MESHCORE, r["node"], "trace",
+                                                      r.get("role") or "", r.get("public_key") or "")
+                        path, plan = a.get("path") or [], a.get("plan") or []
+                        way = (len(plan) - 1) // 2
+                        row.update(ok=True, rtt_ms=round((time.monotonic() - t0) * 1000), hops=way + 1,
+                                   at_target=path[way].get("snr") if len(path) > way else None,
+                                   back_here=path[-1].get("snr") if path else None, path=path)
+                    except Exception as e:
+                        row["error"] = str(e) or type(e).__name__
+                    finally:
+                        self._mesh2_asking = False
+                    state["rows"].append(row)
+            finally:
+                state["running"] = False
+
+        asyncio.create_task(run())
+        return json_response({"ok": True, "total": len(reps)})
 
     async def api_mesh2_ask(self, request: web.Request) -> web.Response:
         """Ask one node through the own node: {network, node, what}. what is
