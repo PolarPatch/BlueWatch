@@ -491,27 +491,13 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <div class="list chat-log" id="list-meshtastic"><div class="empty">Loading&hellip;</div></div>
             <form class="chat-send" data-send="meshtastic"><input maxlength="200" placeholder="Reply on Meshtastic as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
             <div class="chat-msg" id="msg-meshtastic"></div>
-        <div class="m2-card m2-alerts">
-            <div class="m2-head"><span class="cap2">Alerts and feed</span></div>
-            <label><input type="checkbox" id="m2-al-new"> Push alert for a new node</label>
-            <label><input type="checkbox" id="m2-al-back"> Push alert when a node is back after 3+ days</label>
-            <div class="hint">Sent with the push alerts set up under Config.</div>
-            <div style="margin-top:0.4rem"><a href="/mesh2/feed.xml" target="_blank" rel="noopener">RSS feed</a> <span class="hint">new nodes and public messages (needs your login)</span></div>
-            <dl class="m2-stats" id="m2-stats"></dl>
-        </div>
         </section>
         <section class="chat" data-chat="meshcore">
             <div class="chat-head"><b>MeshCore</b><span class="chat-tools"><button class="btn" type="button" id="advert" title="The node sends one advert with its name and key, so other nodes list it">Send advert</button><select class="chat-chan" id="chan-meshcore" title="Channel"></select></span></div>
             <div class="list chat-log" id="list-meshcore"><div class="empty">Loading&hellip;</div></div>
             <form class="chat-send" data-send="meshcore"><input maxlength="120" placeholder="Reply on MeshCore as …" autocomplete="off"><button class="btn" type="submit">Send</button></form>
             <div class="chat-msg" id="msg-meshcore"></div>
-        <div class="m2-card m2-route">
-            <div class="m2-head"><span class="cap2">Paths</span><span class="m2-tabs"><button class="chip on" type="button" data-rtab="echoes">Echoes</button><button class="chip" type="button" data-rtab="msgpaths">Message paths</button><button class="chip" type="button" data-rtab="homereps">Home repeaters</button></span><span class="hint" id="m2-rt-hint">the same packet heard more than once: through other repeaters, or by another listener</span></div>
-            <div class="m2-list" id="m2-routes" hidden></div>
-            <div class="m2-list" id="m2-echoes"></div>
-            <div class="m2-list" id="m2-msgpaths" hidden></div>
-            <div class="m2-list" id="m2-homereps" hidden></div>
-        </div>
+        <div class="m2-list" id="m2-routes" hidden></div>
         </section>
     </div>
     <div class="more"><button class="btn" id="more" style="display:none;">Older messages</button></div>
@@ -616,9 +602,13 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <div class="m2-head"><span class="cap2">Busiest relays</span><span class="hint">packets over their links</span></div>
             <div class="m2-list" id="m2-relays"></div>
         </div>
-        <div class="m2-card">
-            <div class="m2-head"><span class="cap2">Late nodes</span><span class="hint" id="m2-cold-h">not heard for 24 h</span></div>
-            <div class="m2-list" id="m2-cold"></div>
+        <div class="m2-card m2-alerts">
+            <div class="m2-head"><span class="cap2">Alerts and feed</span></div>
+            <label><input type="checkbox" id="m2-al-new"> Push alert for a new node</label>
+            <label><input type="checkbox" id="m2-al-back"> Push alert when a node is back after 3+ days</label>
+            <div class="hint">Sent with the push alerts set up under Config.</div>
+            <div style="margin-top:0.4rem"><a href="/mesh2/feed.xml" target="_blank" rel="noopener">RSS feed</a> <span class="hint">new nodes and public messages (needs your login)</span></div>
+            <dl class="m2-stats" id="m2-stats"></dl>
         </div>
     </div>
 
@@ -1910,14 +1900,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             return '<div class="m2-echo cl"><b>#' + esc(g.byte) + '</b> <span class="hint">' + g.members.length + ' repeaters share it; shortest names below</span><div class="cps">' +
                 g.members.map(function (m) { return '<span class="cp" data-key="meshcore|' + esc(m.node) + '" tabindex="0"><b>' + esc(m.name || m.node.slice(0, 8)) + '</b> #' + esc(m.short) + '</span>'; }).join('') + '</div></div>'; }).join('')
             : none('Every repeater heard has its own first byte.');
-        $('m2-msgpaths').innerHTML = (R.msgpaths || []).length ? R.msgpaths.map(function (s) {
-            return '<div class="m2-echo"><b>' + esc(s.sender) + '</b> <span class="hint">' + s.messages + ' message' + (s.messages === 1 ? '' : 's') + ' · ' + s.routes_seen + ' route' + (s.routes_seen === 1 ? '' : 's') + ' · last ' + when(s.t) + '</span><div class="cps">' +
-                s.routes.map(function (r) { return '<span class="cp"><b>' + r.messages + '×</b> ' + pathHtml(r.path) + '</span>'; }).join('') + '</div></div>'; }).join('')
-            : none('No channel message with a readable sender yet. Senders are read on the public channel and the hashtag channels you listen to.');
-        $('m2-homereps').innerHTML = (R.homereps || []).length ? R.homereps.map(function (r) {
-            return '<div class="m2-echo"><b>' + esc(hn(r.hash)) + '</b> <span class="hint">' + r.senders.length + ' sender' + (r.senders.length === 1 ? '' : 's') + ' · ' + r.messages + ' messages</span><div class="cps">' +
-                r.senders.map(function (s) { return '<span class="cp"><b>' + esc(s.sender) + '</b> ' + s.messages + (s.share < 100 ? ' · ' + s.share + ' % of theirs' : '') + '</span>'; }).join('') + '</div></div>'; }).join('')
-            : none('No channel message with a readable sender yet.');
         if (sel) renderSel();
     }
     function routingHtml(n) {
@@ -2033,35 +2015,12 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
 
     function loadExtra() {
         loadRouting();
-        if (DEMO) { var x = demoExtra(data); lightsBy = x.lights; echoes = x.echoes; movers = x.movers; renderCold(); renderEchoes(); if (!sel) renderSel(); return; }
+        if (DEMO) { var x = demoExtra(data); lightsBy = x.lights; movers = x.movers; if (!sel) renderSel(); return; }
         fetch('/api/mesh2/lights').then(function (r) { return r.json(); }).then(function (x) {
-            var o = {}; (x.nodes || []).forEach(function (n) { o[n.network + '|' + n.node] = n; }); lightsBy = o; renderCold(); if (sel) renderSel(); }).catch(function () {});
-        fetch('/api/mesh2/echoes').then(function (r) { return r.json(); }).then(function (x) { echoes = x.echoes || []; renderEchoes(); }).catch(function () {});
+            var o = {}; (x.nodes || []).forEach(function (n) { o[n.network + '|' + n.node] = n; }); lightsBy = o; if (sel) renderSel(); }).catch(function () {});
         if (Date.now() - extraAt > 300000) { extraAt = Date.now();
             fetch('/api/mesh2/movers').then(function (r) { return r.json(); }).then(function (x) { movers = x; if (!sel) renderSel(); }).catch(function () {}); }
     }
-    function renderEchoes() {
-        $('m2-echoes').innerHTML = echoes.length ? echoes.map(function (g) {
-            var t0 = g.copies[0] ? g.copies[0].t : g.t;
-            return '<div class="m2-echo"><b>' + esc(g.type) + '</b> ' + esc(g.name || g.src || 'unknown sender') + ' <span class="hint">' + new Date(g.t * 1000).toTimeString().slice(0, 5) + ' · heard ' + g.copies.length + '×</span><div class="cps">' +
-                g.copies.map(function (c, i) {
-                    var via = (c.path || []).length ? ' via ' + c.path.map(esc).join(' → ') : (c.hops === 0 ? ' direct' : '');
-                    var who = /( node)$/.test(c.listener || '') ? 'own node' : String(c.listener || '').split('/').pop();
-                    return '<span class="cp"><b>' + (i ? '+' + (c.t - t0).toFixed(1) + ' s' : 'first') + '</b> ' + esc(who) + (c.hops != null ? ' · ' + c.hops + ' hop' + (c.hops === 1 ? '' : 's') : '') + via + ' · ' + sig(c.rssi, c.snr) + '</span>';
-                }).join('') + '</div></div>';
-        }).join('') : '<div class="hint">No packet heard twice yet. Copies come back through other repeaters, or from a second listener.</div>';
-    }
-    document.querySelectorAll('[data-rtab]').forEach(function (b) {
-        b.addEventListener('click', function () {
-            var t = b.dataset.rtab;
-            document.querySelectorAll('[data-rtab]').forEach(function (x) { x.classList.toggle('on', x === b); });
-            ['routes', 'echoes', 'msgpaths', 'homereps'].forEach(function (k) { $('m2-' + k).hidden = t !== k; });
-            $('m2-rt-hint').textContent = {routes: 'MeshCore messages and the repeaters that carried them; click one to draw it',
-                echoes: 'the same packet heard more than once: through other repeaters, or by another listener',
-                msgpaths: 'every route each channel sender\'s messages took, most used first',
-                homereps: 'the first repeater on each sender\'s path: the one nearest them'}[t];
-        });
-    });
     function moversHtml() {
         if (!movers || !(movers.nodes || []).length) return '';
         var z = zoneKm * 1000;
@@ -2181,19 +2140,6 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         var tg = NETS[n.network] || ['?', '--k1'];
         return '<div class="it' + (n.key === sel ? ' on' : '') + '" data-key="' + esc(n.key) + '" tabindex="0"><span class="tag" style="--nc:var(' + tg[1] + ')">' + tg[0] + '</span><span class="nm">' + esc(label(n)) + '</span>' + right + '</div>';
     }
-    function renderCold() {
-        var late = Object.keys(lightsBy).map(function (k) { return lightsBy[k]; }).filter(function (L) { return /red|orange|yellow/.test(L.light); });
-        if (late.length) {
-            var ord = {red: 0, orange: 1, yellow: 2};
-            late.sort(function (a, b) { return ord[a.light] - ord[b.light] || b.late_min - a.late_min; });
-            $('m2-cold-h').textContent = 'quiet longer than their own usual gap';
-            var rows = late.map(function (L) { var n = nodeBy[L.network + '|' + L.node]; return n && shown(n) ? item(n, '<span class="v" title="usually every ' + dur(L.usual_min) + '"><i class="lamp ' + L.light + '"></i>' + dur(L.late_min) + ' / ' + dur(L.usual_min) + '</span>') : ''; }).join('');
-            if (rows) { $('m2-cold').innerHTML = rows; return; }
-        }
-        var list = (data.nodes || []).filter(function (n) { return n.cold && shown(n); }).sort(function (a, b) { return a.age_s - b.age_s; });
-        $('m2-cold-h').textContent = 'not heard for ' + (data.cold_hours || 24) + ' h';
-        $('m2-cold').innerHTML = list.length ? list.map(function (n) { return item(n, '<span class="v">' + ago(n.age_s) + ' ago</span>'); }).join('') : '<div class="hint">None. Every node was heard within the last ' + (data.cold_hours || 24) + ' hours.</div>';
-    }
     function renderRoutes() {
         setTimeout(fuseRoutes, 0);
         var rs = data.routes || [];
@@ -2249,7 +2195,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     function renderAll() {
         nodeBy = {}; (data.nodes || []).forEach(function (n) { nodeBy[n.key] = n; });
         if (route) route = (data.routes || []).filter(function (r) { return r.id === route.id; })[0] || null;
-        renderEmpty(); renderLegend(); renderCold(); renderRoutes(); renderStats(); renderSel();
+        renderEmpty(); renderLegend(); renderRoutes(); renderStats(); renderSel();
         renderRecords(); renderRelays();
         if (view === 'graph') buildGraph();
         if (!fitted && W) { fit(+$('m2-range').value); fitted = true; }
@@ -2257,7 +2203,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     // lists and table: clicks
-    document.querySelectorAll('#m2-cold, #m2-relays, #m2-rec').forEach(function (el) {
+    document.querySelectorAll('#m2-relays, #m2-rec').forEach(function (el) {
         el.addEventListener('click', function (e) { var it = e.target.closest('[data-key]'); if (it) select(it.dataset.key, true); });
         el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var it = e.target.closest('[data-key]'); if (it) select(it.dataset.key, true); } });
     });
