@@ -34,6 +34,8 @@ CSS = r"""
     .m2-wins { display: inline-flex; gap: 0.2rem; }
     .m2-echo.cl .cp[data-key] { cursor: pointer; }
     .chat .m2-card { margin: 0.5rem 0 0; }
+    .chat-log .m2-steps[data-route] { margin-top: 0.2rem; cursor: pointer; }
+    .chat-log .m2-steps[data-route]:hover b, .chat-log .m2-steps.on b { color: var(--ui-accent, var(--accent-cyan)); }
 """
 
 CARDS = r"""
@@ -218,6 +220,28 @@ JS = r"""
         }).catch(function () { $('m2-rc-go').disabled = false; $('m2-rc-st').textContent = 'Could not reach BlueWatch'; });
     });
     if (!DEMO) pollRc(); else renderRc({rows: []});
+    // Each MeshCore message's way through the repeaters, under its text in the chat.
+    function fuseRoutes() {
+        var box = document.getElementById('list-meshcore'), src = $('m2-routes');
+        if (!box || !data || !src) return;
+        box.querySelectorAll('.m2-steps[data-route]').forEach(function (x) { x.remove(); });
+        var byId = {}, byKey = {};
+        box.querySelectorAll('.msg[data-mid]').forEach(function (r) { byId[r.dataset.mid] = r; byKey[r.dataset.mkey] = r; });
+        (data.routes || []).forEach(function (rt, i) {
+            var r = byId[rt.id] || byKey[(rt.sender || '') + '|' + (rt.text || '')], st = src.querySelector('[data-route="' + i + '"] .m2-steps');
+            if (!r || !st) return;
+            var d = st.cloneNode(true); d.dataset.route = i; d.tabIndex = 0; d.title = 'Show this route on the map';
+            if (route === rt) d.classList.add('on');
+            (r.children[2] || r).appendChild(d);
+        });
+    }
+    document.addEventListener('bw-chat', fuseRoutes);
+    function chatRoute(e) {
+        var it = e.target.closest('.m2-steps[data-route]'); if (!it) return;
+        var r = $('m2-routes').querySelector('.it[data-route="' + it.dataset.route + '"]'); if (r) r.click();
+    }
+    $('list-meshcore').addEventListener('click', chatRoute);
+    $('list-meshcore').addEventListener('keydown', function (e) { if (e.key === 'Enter') chatRoute(e); });
 
 """
 
@@ -229,11 +253,24 @@ def _build() -> str:
     s = _swap(s, '<p class="note">Messages on the public Meshtastic and MeshCore channels, read from your own node. Direct messages and private channels are never logged.</p>',
               '<p class="note">Trial copy of the Mesh page. New here: routing views after wadamesh: message paths, home repeaters, backbone, flooders, mesh depth, route flaps, hash clashes and a repeater check, marked new.</p>')
     s = s.replace("</style>", CSS + "</style>", 1)
+    # chat rows carry their message id; the chat says when it has redrawn
+    s = _swap(s, "mine.forEach(function(m) { var r = row(m);",
+              "mine.forEach(function(m) { var r = row(m); r.dataset.mid = m.id; r.dataset.mkey = (m.sender_name || '') + '|' + (m.text || '').slice(0, 140);")
+    s = _swap(s, "            more.style.display = msgs.length >= 200 ? '' : 'none';\n",
+              "            more.style.display = msgs.length >= 200 ? '' : 'none';\n            document.dispatchEvent(new Event('bw-chat'));\n")
+    s = _swap(s, "    function renderRoutes() {\n", "    function renderRoutes() {\n        setTimeout(fuseRoutes, 0);\n")
+    # Routes now sit in the chat itself; the card keeps echoes, paths and home repeaters
+    s = _swap(s, '<span class="cap2">Routes</span><span class="m2-tabs"><button class="chip on" type="button" data-rtab="routes">Routes</button><button class="chip" type="button" data-rtab="echoes">Echoes</button>',
+              '<span class="cap2">Paths</span><span class="m2-tabs"><button class="chip on" type="button" data-rtab="echoes">Echoes</button>')
+    s = _swap(s, '<span class="hint" id="m2-rt-hint">MeshCore messages and the repeaters that carried them; click one to draw it</span>',
+              '<span class="hint" id="m2-rt-hint">the same packet heard more than once: through other repeaters, or by another listener</span>')
+    s = _swap(s, '<div class="m2-list" id="m2-routes"></div>\n            <div class="m2-list" id="m2-echoes" hidden></div>',
+              '<div class="m2-list" id="m2-routes" hidden></div>\n            <div class="m2-list" id="m2-echoes"></div>')
     # Routes card: two more tabs
-    s = _swap(s, '<button class="chip" type="button" data-rtab="echoes">Echoes</button></span>',
-              '<button class="chip" type="button" data-rtab="echoes">Echoes</button><button class="chip" type="button" data-rtab="msgpaths">Message paths</button><button class="chip" type="button" data-rtab="homereps">Home repeaters</button></span>' + NEW)
-    s = _swap(s, '<div class="m2-list" id="m2-echoes" hidden></div>',
-              '<div class="m2-list" id="m2-echoes" hidden></div>\n            <div class="m2-list" id="m2-msgpaths" hidden></div>\n            <div class="m2-list" id="m2-homereps" hidden></div>')
+    s = _swap(s, '<button class="chip on" type="button" data-rtab="echoes">Echoes</button></span>',
+              '<button class="chip on" type="button" data-rtab="echoes">Echoes</button><button class="chip" type="button" data-rtab="msgpaths">Message paths</button><button class="chip" type="button" data-rtab="homereps">Home repeaters</button></span>' + NEW)
+    s = _swap(s, '<div class="m2-list" id="m2-echoes"></div>',
+              '<div class="m2-list" id="m2-echoes"></div>\n            <div class="m2-list" id="m2-msgpaths" hidden></div>\n            <div class="m2-list" id="m2-homereps" hidden></div>')
     s = _swap(s, "$('m2-routes').hidden = t !== 'routes'; $('m2-echoes').hidden = t !== 'echoes';\n"
                  "            $('m2-rt-hint').textContent = t === 'routes' ? 'MeshCore messages and the repeaters that carried them; click one to draw it'\n"
                  "                : 'the same packet heard more than once: through other repeaters, or by another listener';",
