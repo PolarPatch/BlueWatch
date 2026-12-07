@@ -136,6 +136,11 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     .md-ring svg { display: block; width: 100%; height: auto; overflow: visible; }
     .md-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
     .md-center .v { font: 700 2.1rem var(--font-mono); line-height: 1; }
+    .md-center .md-day { display: flex; align-items: center; justify-content: center; gap: 0.35rem; margin-top: 0.35rem; pointer-events: auto; }
+    .md-center .md-day button { font: 700 0.8rem var(--font-mono); background: transparent; color: var(--text-secondary); border: 1px solid var(--border-color); width: 1.5rem; height: 1.5rem; cursor: pointer; padding: 0; }
+    .md-center .md-day button:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-secondary); }
+    .md-center .md-day button:disabled { opacity: 0.25; cursor: default; }
+    .md-side .md-act { grid-column: 1 / -1; }
     .md-center .l { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.35; white-space: pre-line; color: var(--text-secondary); margin-top: 0.25rem; }
     .md-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; margin-bottom: 0.6rem; }
     .rd-chip { position: relative; display: grid; text-align: left; gap: 0.05rem; background: var(--ui-card-2, var(--bg-tertiary)); border: 0; color: var(--text-primary); padding: 0.5rem 0.6rem; cursor: pointer; font: inherit; min-width: 0; }
@@ -472,7 +477,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         </div>
         <div class="md-grid">
             <div><div class="md-ring"><svg viewBox="0 0 360 360" role="img" aria-label="Mesh activity by hour: messages, companions, repeaters and other nodes"></svg>
-                <div class="md-center"><div><div class="v"></div><div class="l"></div></div></div></div></div>
+                <div class="md-center"><div><div class="v"></div><div class="l"></div><div class="md-day"><button type="button" data-day="1" aria-label="The day before" title="The day before">&lsaquo;</button><button type="button" data-day="-1" aria-label="The day after" title="The day after">&rsaquo;</button></div></div></div></div></div>
             <div><div class="md-chips"></div><div class="md-side"></div></div>
         </div>
         <div class="md-legend">
@@ -979,11 +984,27 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                     '<div class="md-ch"><div class="md-ch-t">Reception · 7 days</div>' + sigChart(weekPts, {left: new Date(Date.now() - 6 * 864e5).toLocaleDateString([], {day: 'numeric', month: 'short'}), median: s.median, span: 'in 7 days'}) + '</div>';
             });
         }
+        // Archive: step back through the 7 days before, a whole day at a time.
+        var dayBack = 0, liveSignal = null;
+        function dayTxt() { if (!dayBack) return '24 h'; var e = new Date(Date.now() - dayBack * 864e5), b = new Date(e - 864e5);
+            return b.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}) + ' ' + hh(b.getHours()) + ':' + String(b.getMinutes()).padStart(2, '0') + ' – ' + e.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}); }
+        function demoDay(back) { var d = demo(); if (!back) return d;
+            var keep = function (i) { return (i + back) % 3 !== 0; };
+            d.messages = d.messages.filter(function (m, i) { return keep(i); }).map(function (m) { var x = Object.assign({}, m); x.ts = new Date(Date.parse(m.ts) - back * 864e5).toISOString(); return x; });
+            d.totals = Object.assign({}, d.totals, {message: d.messages.length}); d.now = new Date(Date.parse(d.now) - back * 864e5).toISOString();
+            d.hours = d.hours.map(function (o, h) { var x = Object.assign({}, o); x.message = d.messages.filter(function (m) { return new Date(m.ts).getHours() === h; }).length; return x; });
+            d.senders = d.senders.slice(back % 2); return d; }
+        card.querySelector('.md-day').addEventListener('click', function (e) {
+            var b = e.target.closest('[data-day]'); if (!b) return; e.stopPropagation();
+            dayBack = Math.max(0, Math.min(6, dayBack + Number(b.dataset.day))); pinned = null; load(); });
         function load() {
-            var p = DEMO ? Promise.resolve(demo()) : fetch('/api/mesh/day').then(function (r) { return r.json(); });
+            var back = dayBack;
+            var p = DEMO ? Promise.resolve(demoDay(back)) : fetch('/api/mesh/day?back=' + back).then(function (r) { return r.json(); });
             p.then(function (d) {
+                if (back !== dayBack) return;
+                if (back === 0) liveSignal = d.signal; else d.signal = liveSignal || d.signal;
                 data = d;
-                var any = d.hours.some(function (o) { return o.message || o.companion || o.repeater || o.other || o.packets; });
+                var any = back > 0 || d.hours.some(function (o) { return o.message || o.companion || o.repeater || o.other || o.packets; });
                 card.hidden = !any;
                 if (any) render();
                 renderSignal();
@@ -1060,17 +1081,15 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             function overview(h) {
                 var hr = h == null ? NOW : h, o = d.hours[hr];
                 var ms = d.messages.filter(function (m) { return inHour(m.ts, hr); }).reverse();
-                side.innerHTML = '<div class="md-hour" style="--kc:' + css('--ui-accent') + '"><div class="cap">' + hh(hr) + ':00–' + hh((hr + 1) % 24) + ':00' + (h == null ? ' (now)' : pinned != null ? ' · locked' : '') + '</div>' +
+                side.innerHTML = '<div class="md-hour" style="--kc:' + css('--ui-accent') + '"><div class="cap">' + hh(hr) + ':00–' + hh((hr + 1) % 24) + ':00' + (h == null ? (dayBack ? ' · ' + dayTxt() : ' (now)') : pinned != null ? ' · locked' : '') + '</div>' +
                     '<div class="rd-counts">' + KINDS.map(function (c) { return '<span style="--cc:' + col(c.k) + '"><i></i>' + (o[c.k] || 0) + ' ' + c.label.toLowerCase() + '</span>'; }).join('') +
                     '<span style="--cc:' + css('--text-secondary') + '"><i></i>' + (o.packets || 0) + ' packets</span></div>' +
                     (ms.length ? ms.map(msgRow).join('') : '<div class="md-empty">No messages this hour.</div>') + '</div>' +
-                    '<div style="--kc:' + col('message') + '"><div class="cap">Most active · 24 h</div>' + (d.senders.length ? d.senders.map(function (s) {
-                        return row(col(s.network), s.messages + '×', netTag(s.network) + esc(s.name), s.hops != null ? '~' + s.hops + ' hops' : '', agoTxt(s.last)); }).join('') : '<div class="md-empty">No messages in the last 24 h.</div>') + '</div>' +
-                    '<div style="--kc:' + col('repeater') + '"><div class="cap">Repeaters heard · 24 h</div>' + (function () { var rp = d.nodes.filter(function (n) { return n.kind === 'repeater'; });
-                        return rp.length ? rp.map(nodeRow).join('') : '<div class="md-empty">None heard in the last 24 h.</div>'; })() + '</div>';
+                    '<div class="md-act" style="--kc:' + col('message') + '"><div class="cap">Most active · ' + dayTxt() + '</div>' + (d.senders.length ? d.senders.map(function (s) {
+                        return row(col(s.network), s.messages + '×', netTag(s.network) + esc(s.name), s.hops != null ? '~' + s.hops + ' hops' : '', agoTxt(s.last)); }).join('') : '<div class="md-empty">No messages in ' + (dayBack ? 'these 24 h' : 'the last 24 h') + '.</div>') + '</div>';
             }
             function focused(h) {
-                var when = h == null ? 'last 24 h' : hh(h) + ':00–' + hh((h + 1) % 24) + ':00' + (pinned != null ? ' · locked' : '');
+                var when = h == null ? (dayBack ? dayTxt() : 'last 24 h') : hh(h) + ':00–' + hh((h + 1) % 24) + ':00' + (pinned != null ? ' · locked' : '');
                 var label = KINDS.filter(function (c) { return c.k === focus; })[0].label, html = '', list = '';
                 if (focus === 'message') {
                     var ms = d.messages.filter(function (m) { return inHour(m.ts, h); }).reverse(), st = d.stats;
@@ -1095,7 +1114,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                 var word = {message: 'messages', companion: 'companions', repeater: 'repeaters', other: 'other nodes'}[fk];
                 big.style.color = col(fk);
                 big.textContent = h == null ? (d.totals[fk] || 0) : (d.hours[h][fk] || 0);
-                lbl.textContent = word + '\n' + (h == null ? '24 h' : hh(h) + '–' + hh((h + 1) % 24));
+                lbl.textContent = word + '\n' + (h == null ? (dayBack ? (function () { var b = new Date(Date.now() - (dayBack + 1) * 864e5 + 6e4); return b.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}) + ' →'; })() : '24 h') : hh(h) + '–' + hh((h + 1) % 24));
+                card.querySelector('[data-day="1"]').disabled = dayBack >= 6; card.querySelector('[data-day="-1"]').disabled = dayBack <= 0;
                 side.classList.toggle('focus', !!focus);
                 if (focus) focused(h); else overview(h);
                 draw(h);
@@ -1109,7 +1129,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             if (pinned != null && !e.target.closest('.md-hit')) { pinned = null; render(); }
         });
         load();
-        setInterval(function () { if (!document.hidden) load(); }, 60000);
+        setInterval(function () { if (!document.hidden && !dayBack) load(); }, 60000);
     })();
 
 

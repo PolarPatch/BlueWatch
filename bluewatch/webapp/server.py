@@ -2606,9 +2606,14 @@ class WebServer:
 
     async def api_mesh_day(self, request: web.Request) -> web.Response:
         """The Mesh page's day ring: messages, companions, repeaters and other
-        nodes heard and packets, by hour for 24 h, with the 7 days before."""
+        nodes heard and packets, by hour for 24 h, with the 7 days before.
+        back: 0 to 6, whole days back (the archive arrows in the ring)."""
         from .. import meshactivity, meshnodes
-        now = datetime.now()
+        try:
+            back = min(max(int(request.query.get("back", 0)), 0), 6)
+        except ValueError:
+            back = 0
+        now = datetime.now() - timedelta(days=back)
         activity = await db.get_mesh_activity(now - timedelta(days=8))
         return json_response(meshactivity.day(activity, meshnodes.BOOK.rows(), now))
 

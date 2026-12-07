@@ -33,6 +33,8 @@ def day(activity: dict, nodes: list[dict], now: Optional[datetime] = None) -> di
     heard: dict[tuple, dict] = {}
     for h in activity.get("hits", []):
         key, ts = (h["network"], h["node"]), h["ts"]
+        if ts > now:
+            continue
         if ts >= day_ago:
             hours[ts.hour][kind_of.get(key, "other")].add(key)
             e = heard.setdefault(key, {"minutes": 0, "hours": set()})
@@ -43,13 +45,15 @@ def day(activity: dict, nodes: list[dict], now: Optional[datetime] = None) -> di
             week[back_of(ts)][ts.hour]["nodes"].add(key)
     signal = {net: _signal_new() for net in ("meshtastic", "meshcore")}
     for t in activity.get("traffic", []):
-        if t["ts"] >= day_ago:
+        if day_ago <= t["ts"] <= now:
             hours[t["ts"].hour]["packets"] += t["packets"]
         if t["network"] in signal:
             _signal_add(signal[t["network"]], t, now)
     msgs, senders, per_net = [], {}, {"meshtastic": 0, "meshcore": 0}
     for m in activity.get("messages", []):
         ts = m["ts"]
+        if ts > now:
+            continue
         if ts >= day_ago:
             o = hours[ts.hour]
             o["message"] += 1
