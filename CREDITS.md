@@ -597,7 +597,7 @@ copied.
   (MIT: telemetry per node), and wadamesh beta_107 (favourite nodes). Map
   tiles &copy; [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors.
-  Routing views on Mesh 2 (`meshroutes.py`, review 2026-12-07), ideas only
+  Routing views on the Mesh page (`meshroutes.py`, review 2026-12-07), ideas only
   from wadamesh beta_109 to beta_112, own code: route flaps, hash clashes,
   home repeaters, mesh depth, backbone, flooders and message paths (after
   the Route Flap, Hash Clashes, Home Reps, Mesh Depth, Backbone, Flooders
