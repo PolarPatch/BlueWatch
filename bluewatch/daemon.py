@@ -373,10 +373,19 @@ class BlueWatchDaemon:
             meshnodes.BOOK.load_links(await db.get_mesh_links())
         except Exception as e:
             logger.debug(f"Mesh nodes load: {e}")
+        async def store(msg):
+            row_id = await db.add_mesh_message(msg)
+            try:
+                if (await db.get_raw_setting("mesh_alert_msg")) == "1":
+                    asyncio.create_task(self._notifications.on_mesh_message(msg))   # never hold up the log
+            except Exception as e:
+                logger.debug(f"Mesh message alert: {e}")
+            return row_id
+
         pruner = asyncio.create_task(prune())
         saver = asyncio.create_task(save_nodes())
         try:
-            await meshlog.MeshLogManager(targets, db.add_mesh_message, self._store_lorawan_hit,
+            await meshlog.MeshLogManager(targets, store, self._store_lorawan_hit,
                                          on_repeat=db.count_mesh_repeat).run(lambda: self.running)
         finally:
             pruner.cancel()

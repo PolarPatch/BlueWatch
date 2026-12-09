@@ -1,9 +1,10 @@
 """Decode raw LoRa packets from a receive-only sniffer (the bluewatch-lora
 firmware) into public-channel text messages, for the Mesh page.
 
-Only keys that are public by design are tried, so only public-channel
-broadcasts can ever be read; direct messages and private channels stay
-ciphertext and are dropped.
+Only keys that are public by design are tried, plus the private channel
+keys the operator types in on the Mesh page (channels they are a member
+of). Direct messages and every other private channel stay ciphertext and
+are dropped.
 
 Meshtastic (firmware src/mesh/RadioInterface.h, CryptoEngine.cpp,
 Channels.cpp; checked 2026-11-22):
@@ -45,6 +46,7 @@ payloads.md.
 from __future__ import annotations
 
 import hashlib
+import re
 import hmac
 import struct
 from typing import Optional
@@ -169,11 +171,47 @@ def meshtastic_nonce(packet_id: int, sender: int) -> bytes:
     return struct.pack("<QI", packet_id, sender) + b"\x00" * 4
 
 
+def parse_channel_key(text: str, sizes=(16,)) -> bytes:
+    """A channel key typed in by the operator: base64 (as the apps show it)
+    or hex. Raises ValueError unless it decodes to one of `sizes` bytes."""
+    import base64
+    import binascii
+    t = (text or "").strip()
+    key = None
+    if re.fullmatch(r"[0-9a-fA-F]+", t) and len(t) // 2 in sizes and len(t) % 2 == 0:
+        key = bytes.fromhex(t)
+    else:
+        try:
+            key = base64.b64decode(t + "=" * (-len(t) % 4), validate=True)
+        except (binascii.Error, ValueError):
+            key = None
+    if key is None or len(key) not in sizes:
+        raise ValueError(f"key must be {' or '.join(str(n) for n in sizes)} bytes, base64 or hex")
+    return key
+
+
+def private_channels(entries, network: str) -> list[tuple[str, bytes]]:
+    """(name, key) for the saved private channels of one network; entries
+    with a bad key are skipped."""
+    sizes = (16, 32) if network == NETWORK_MESHTASTIC else (16,)
+    out = []
+    for e in entries or ():
+        if not isinstance(e, dict) or e.get("network") != network:
+            continue
+        try:
+            out.append((str(e.get("name") or "").strip(), parse_channel_key(str(e.get("key") or ""), sizes)))
+        except ValueError:
+            continue
+    return [(n, k) for n, k in out if n]
+
+
 class MeshtasticDecoder:
     """Keeps the sender names learned from public NodeInfo packets."""
 
-    def __init__(self, extra_channel_names=()):
+    def __init__(self, extra_channel_names=(), private=()):
         self.channels = _known_meshtastic_channels(extra_channel_names)
+        for name, key in private:
+            self.channels.setdefault(meshtastic_channel_hash(name, key), []).append((name, key))
         self.names: dict[int, str] = {}
         self._seen: dict[tuple[int, int], None] = {}
 
@@ -351,7 +389,7 @@ def meshcore_hashtag_secret(name: str) -> bytes:
 
 
 class MeshCoreDecoder:
-    def __init__(self, hashtags=()):
+    def __init__(self, hashtags=(), private=()):
         self.channels: dict[int, list[tuple[str, bytes]]] = {}
         self._add("Public", MESHCORE_PUBLIC_KEY)
         for tag in hashtags:
@@ -359,6 +397,8 @@ class MeshCoreDecoder:
             if tag:
                 tag = tag if tag.startswith("#") else "#" + tag
                 self._add(tag, meshcore_hashtag_secret(tag))
+        for name, secret in private:   # the operator's own private channels
+            self._add(name, secret)
         self._seen: dict[bytes, None] = {}
 
     def _add(self, name: str, secret: bytes) -> None:

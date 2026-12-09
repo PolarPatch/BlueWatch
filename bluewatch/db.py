@@ -3391,7 +3391,7 @@ async def get_mesh_settings() -> dict:
     async with _connect() as db:
         async with db.execute(
             "SELECT key, value FROM settings WHERE key IN "
-            "('mesh_meshtastic', 'mesh_meshcore', 'mesh_keep_days', 'mesh_sniffers', 'mesh_hashtags')"
+            "('mesh_meshtastic', 'mesh_meshcore', 'mesh_keep_days', 'mesh_sniffers', 'mesh_hashtags', 'mesh_private')"
         ) as cursor:
             values = {k: v for k, v in await cursor.fetchall()}
     try:
@@ -3406,7 +3406,18 @@ async def get_mesh_settings() -> dict:
         "sniffers": [x for x in (values.get("mesh_sniffers") or "").splitlines() if x.strip()],
         # MeshCore #hashtag channels to decrypt besides Public.
         "hashtags": [x for x in (values.get("mesh_hashtags") or "").split() if x.strip()],
+        # Private channels the operator is a member of: [{network, name,
+        # key}], key in base64 or hex. Never sent to the browser.
+        "private": _json_list(values.get("mesh_private")),
     }
+
+
+def _json_list(raw) -> list:
+    try:
+        value = json.loads(raw) if raw else []
+    except ValueError:
+        return []
+    return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
 
 
 async def get_mesh_config() -> dict:
@@ -3449,7 +3460,10 @@ async def _mesh_radio_commands() -> list[str]:
 
 
 async def set_mesh_settings(meshtastic: str, meshcore: str, keep_days: int,
-                            sniffers: Optional[list] = None, hashtags: Optional[list] = None) -> None:
+                            sniffers: Optional[list] = None, hashtags: Optional[list] = None,
+                            private: Optional[list] = None) -> None:
+    """`private`: [{network, name, key}], already checked; None keeps the
+    saved list."""
     sniffers = [str(x).strip()[:200] for x in (sniffers or []) if str(x).strip()][:4]
     tags = []
     for t in hashtags or []:
@@ -3463,7 +3477,8 @@ async def set_mesh_settings(meshtastic: str, meshcore: str, keep_days: int,
                            ("mesh_meshcore", (meshcore or "").strip()[:200]),
                            ("mesh_sniffers", "\n".join(sniffers)),
                            ("mesh_hashtags", " ".join(tags[:20])),
-                           ("mesh_keep_days", str(max(0, min(3650, int(keep_days)))))):
+                           ("mesh_keep_days", str(max(0, min(3650, int(keep_days)))))) + (
+                (("mesh_private", json.dumps(private[:10])),) if private is not None else ()):
             await db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
         await db.commit()
 

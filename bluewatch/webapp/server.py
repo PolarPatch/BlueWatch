@@ -2272,7 +2272,7 @@ class WebServer:
                             await self._mesh_favorites(),
                             positions=await db.get_mesh_positions(datetime.now() - timedelta(days=7)))
         out["own_name"] = await self._mesh_own_name()
-        out["alerts"] = {k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back")}
+        out["alerts"] = {k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back", "msg")}
         return json_response(out)
 
     async def api_mesh2_node(self, request: web.Request) -> web.Response:
@@ -2300,16 +2300,16 @@ class WebServer:
         return json_response({"ok": True, "favorites": sorted(favs)})
 
     async def api_mesh2_alerts(self, request: web.Request) -> web.Response:
-        """Mesh node alerts (ntfy): {"new": bool, "back": bool}."""
+        """Mesh alerts (ntfy): {"new": bool, "back": bool, "msg": bool}."""
         if request.method == "POST":
             try:
                 body = await request.json()
             except Exception:
                 raise web.HTTPBadRequest(text="JSON body expected")
-            for k in ("new", "back"):
+            for k in ("new", "back", "msg"):
                 if k in body:
                     await db.set_setting(f"mesh_alert_{k}", "1" if body[k] else "0")
-        return json_response({k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back")})
+        return json_response({k: (await db.get_raw_setting(f"mesh_alert_{k}")) == "1" for k in ("new", "back", "msg")})
 
     async def mesh2_feed(self, request: web.Request) -> web.Response:
         """RSS 2.0: new mesh nodes and public messages (needs a login, like
@@ -2359,7 +2359,39 @@ class WebServer:
         return json_response({"nodes": rows[:2000], "total": len(rows)})
 
     async def api_get_mesh_settings(self, request: web.Request) -> web.Response:
-        return json_response(await db.get_mesh_settings())
+        out = await db.get_mesh_settings()
+        # The keys stay on the server: the browser gets "(saved)" instead.
+        out["private"] = [f"{'mt' if e.get('network') == meshlog.NETWORK_MESHTASTIC else 'mc'} {e.get('name')} (saved)"
+                          for e in out.get("private") or []]
+        return json_response(out)
+
+    @staticmethod
+    def _private_channels(lines, saved: list) -> list:
+        """Mesh settings: one private channel per line, "mc|mt name key";
+        key "(saved)" keeps the stored one. Raises ValueError on a bad line."""
+        from .. import lorasniff
+        if isinstance(lines, str):
+            lines = lines.splitlines()
+        out = []
+        for line in lines or []:
+            line = str(line).strip()
+            if not line:
+                continue
+            if line.endswith(" (saved)"):
+                line = line[:-len(" (saved)")] + " \0"
+            parts = line.split()
+            if len(parts) < 3 or parts[0].lower() not in ("mc", "mt", "meshcore", "meshtastic"):
+                raise ValueError(f"Private channel: write \"mc|mt name key\", not: {line[:60]}")
+            net = meshlog.NETWORK_MESHTASTIC if parts[0].lower() in ("mt", "meshtastic") else meshlog.NETWORK_MESHCORE
+            name, key = " ".join(parts[1:-1])[:40], parts[-1]
+            if key == "\0":
+                old = next((e for e in saved if e.get("network") == net and e.get("name") == name), None)
+                if old is None:
+                    raise ValueError(f"Private channel {name}: no saved key, type it in")
+                key = str(old.get("key") or "")
+            lorasniff.parse_channel_key(key, (16, 32) if net == meshlog.NETWORK_MESHTASTIC else (16,))
+            out.append({"network": net, "name": name, "key": key})
+        return out
 
     async def api_set_mesh_settings(self, request: web.Request) -> web.Response:
         try:
@@ -2374,9 +2406,13 @@ class WebServer:
                 value = value.strip()
                 if value and meshlog.parse_target(value, 1) is None:
                     return json_response({"error": f"Not a serial port or tcp:host[:port]: {value}"}, status=400)
+            private = None
+            if "private" in data:
+                saved = (await db.get_mesh_settings()).get("private") or []
+                private = self._private_channels(data.get("private"), saved)
             await db.set_mesh_settings(str(data.get("meshtastic") or ""), str(data.get("meshcore") or ""),
                                        int(data.get("keep_days", db.MESH_KEEP_DAYS_DEFAULT)),
-                                       sniffers, hashtags)
+                                       sniffers, hashtags, private)
             return json_response({"status": "ok"})
         except (ValueError, TypeError) as e:
             return json_response({"error": str(e)}, status=400)

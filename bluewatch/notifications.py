@@ -211,6 +211,7 @@ class ApproachWatch:
 
 # Minimum gap between two notifications of the same noisy kind.
 NOISY_ALERT_COOLDOWN = timedelta(minutes=30)
+MESH_MSG_PER_HOUR = 30   # channel message alerts
 
 class DroneSwarmWatch:
     """Several new drones within a short window (Fieldwatch 1.2.0's swarm
@@ -703,6 +704,25 @@ class NotificationManager:
             message = f"{net} node {name}{role} was heard for the first time."
         await self._send_notification(title=title, message=message, priority=2, tags=["satellite"],
                                       cooldown_key=f"mesh:{kind}")
+
+    async def on_mesh_message(self, msg) -> None:
+        """A new message on a logged mesh channel (meshlog.MeshMessage),
+        switched on on the Mesh page. At most MESH_MSG_PER_HOUR an hour so a
+        busy channel cannot flood the phone."""
+        if not self._settings or not self._settings.ntfy_enabled:
+            return
+        now = datetime.now()
+        sent = [t for t in getattr(self, "_mesh_msg_sent", []) if now - t < timedelta(hours=1)]
+        if len(sent) >= MESH_MSG_PER_HOUR:
+            self._mesh_msg_sent = sent
+            return
+        net = "MeshCore" if msg.network == "meshcore" else "Meshtastic"
+        who = msg.sender_name or msg.sender_id or "?"
+        hops = f" · {msg.hops} hop{'s' if msg.hops != 1 else ''}" if isinstance(msg.hops, int) else ""
+        if await self._send_notification(title=f"{who} on {net} {msg.channel}", message=f"{msg.text}{hops}",
+                                         priority=3, tags=["speech_balloon"]):
+            sent.append(now)
+        self._mesh_msg_sent = sent
 
     async def on_rf_jam(self, event: dict) -> None:
         """A band's noise floor stayed far above normal (rfband.py): what a

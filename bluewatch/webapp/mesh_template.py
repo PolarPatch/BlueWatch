@@ -612,6 +612,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             <div class="m2-head"><span class="cap2">Alerts and feed</span></div>
             <label><input type="checkbox" id="m2-al-new"> Push alert for a new node</label>
             <label><input type="checkbox" id="m2-al-back"> Push alert when a node is back after 3+ days</label>
+            <label><input type="checkbox" id="m2-al-msg"> Push alert for each channel message (MeshCore and Meshtastic)</label>
             <div class="hint">Sent with the push alerts set up under Config.</div>
             <div style="margin-top:0.4rem"><a href="/mesh2/feed.xml" target="_blank" rel="noopener">RSS feed</a> <span class="hint">new nodes and public messages (needs your login)</span></div>
             <dl class="m2-stats" id="m2-stats"></dl>
@@ -644,6 +645,11 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
                     <div class="hint">Decrypted by the listeners besides Public. Their keys come from the name, so anyone can read them.</div>
                 </div>
                 <div>
+                    <label for="set-private">Private channels</label>
+                    <textarea id="set-private" rows="2" placeholder="mc Family 3q2+7w...==&#10;mt Hiking 1PG7OiAp..." autocomplete="off" spellcheck="false" style="width:100%; background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); border-radius: 6px; padding: 0.35rem 0.55rem; font-family: var(--font-mono); font-size: 0.72rem;"></textarea>
+                    <div class="hint">Channels you are a member of. One per line: mc (MeshCore) or mt (Meshtastic), the channel name, then its key in base64 or hex, as the app shares it. Keys stay on this BlueWatch and show as (saved). Up to 10.</div>
+                </div>
+                <div>
                     <label for="set-keep">Keep messages (days, 0 = forever)</label>
                     <input id="set-keep" type="number" min="0" max="3650" value="90">
                 </div>
@@ -653,7 +659,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     </details>
 
     <div class="about">
-        <p>Sends only when you press Send or Send advert: one short reply, at most every 5 s and 10 % airtime an hour; your node still sends its own adverts. Logged: Meshtastic channels with no or the default key, MeshCore Public and #hashtags (pip install meshtastic / meshcore). Nodes: MeshCore only with a signed advert, no MQTT. Hops 0 = heard directly. Name, region and preset: Config &gt; Mesh.</p>
+        <p>Sends only when you press Send or Send advert: one short reply, at most every 5 s and 10 % airtime an hour; your node still sends its own adverts. Logged: Meshtastic channels with no or the default key, MeshCore Public and #hashtags, and the private channels you add with their key (pip install meshtastic / meshcore). Nodes: MeshCore only with a signed advert, no MQTT. Hops 0 = heard directly. Name, region and preset: Config &gt; Mesh.</p>
     </div>
 
     <p class="m2-about">Everything here is heard, never asked for: BlueWatch sends nothing to draw this page. Links come from relays (a Meshtastic packet names the last byte of the node that passed it on), from MeshCore flood paths (each repeater adds a byte of its key) and from the neighbour lists Meshtastic nodes send. A MeshCore path byte is only tied to a repeater when one known repeater fits. Meshtastic packets that came over the internet (MQTT) are left out. Coverage is drawn from nodes heard directly that give out a position; a trail is kept when a node says it moved 50 m or more. Map tiles from OpenStreetMap; ideas from MeshMonitor, OverMesh, MeshDash, meshcore-gui, groundcontrol and meshinfo (see CREDITS.md).</p>
@@ -802,6 +808,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         document.getElementById('set-keep').value = s.keep_days;
         document.getElementById('set-sniffers').value = (s.sniffers || []).join('\n');
         document.getElementById('set-hashtags').value = (s.hashtags || []).join(' ');
+        document.getElementById('set-private').value = (s.private || []).join('\n');
         if (!s.meshtastic && !s.meshcore && !(s.sniffers || []).length) document.getElementById('settings').open = true;
     }).catch(function() {});
     document.getElementById('settings-form').addEventListener('submit', function(e) {
@@ -812,7 +819,8 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
             meshcore: document.getElementById('set-meshcore').value,
             keep_days: parseInt(document.getElementById('set-keep').value, 10) || 0,
             sniffers: document.getElementById('set-sniffers').value,
-            hashtags: document.getElementById('set-hashtags').value
+            hashtags: document.getElementById('set-hashtags').value,
+            private: document.getElementById('set-private').value
         })}).then(function(r) { return r.json(); }).then(function(res) {
             saved.textContent = res.error ? res.error : 'Saved. Connecting within 15 seconds.';
             setTimeout(function() { load(false); }, 16000);
@@ -2179,7 +2187,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
         var s = data.stats || {};
         $('m2-stats').innerHTML = [['Nodes', s.nodes], ['On the map', s.placed], ['Links heard', s.links], ['Links not tied to a node', data.unresolved_links],
             ['With telemetry', s.with_telemetry], ['Moving', s.moving], ['MQTT packets left out', s.mqtt_skipped]].map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + (r[1] == null ? '–' : r[1]) + '</dd>'; }).join('');
-        $('m2-al-new').checked = !!(data.alerts && data.alerts.new); $('m2-al-back').checked = !!(data.alerts && data.alerts.back);
+        $('m2-al-new').checked = !!(data.alerts && data.alerts.new); $('m2-al-back').checked = !!(data.alerts && data.alerts.back); $('m2-al-msg').checked = !!(data.alerts && data.alerts.msg);
     }
     function nameOf(k) { return k === 'me' ? (data.own_name || 'You') : nodeBy[k] ? label(nodeBy[k]) : String(k).split('|')[1] || k; }
     function nodeLink(k) { return k === 'me' || !nodeBy[k] ? esc(nameOf(k)) : '<a data-key="' + esc(k) + '" tabindex="0">' + esc(nameOf(k)) + '</a>'; }
@@ -2257,7 +2265,7 @@ MESH_TEMPLATE = r"""<!DOCTYPE html>
     });
     $('m2-net').addEventListener('change', function () { net = this.value; renderAll(); });
     $('m2-range').addEventListener('change', function () { fit(+this.value); render(); kick(); });
-    ['new', 'back'].forEach(function (k) {
+    ['new', 'back', 'msg'].forEach(function (k) {
         $('m2-al-' + k).addEventListener('change', function () {
             var body = {}; body[k] = this.checked;
             if (!DEMO) fetch('/api/mesh2/alerts', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).catch(function () {});
