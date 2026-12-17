@@ -301,6 +301,11 @@ as a reduced-fidelity version (BlueWatch has no raw 802.11 frame access via
 matching only); no AntiHunter code was read or copied, to stay clear of its
 copyleft/network-disclosure terms.
 
+Rotating BLE resolvable private addresses (first byte 0x40-0x7F) are linked
+too, from [@sbsecops](https://github.com/sbsecops)'s pull request
+[#13](https://github.com/PolarPatch/BlueWatch/pull/13): `db._is_ble_rpa()`
+and its tests. We added the check that skips a prefix assigned to a maker.
+
 ## Camera vendors
 
 The camera vendor names in `VENDOR_PATTERNS` (Verkada, Axis, Hikvision, Reolink,
