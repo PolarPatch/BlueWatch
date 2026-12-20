@@ -14,6 +14,10 @@ the open-source firmware that defines it:
     Qingping                 the FDCD service-data TLVs (Qingping's own docs)
     SwitchBot                github.com/OpenWonderLabs/SwitchBotAPI-BLE
     Inkbird IBS-TH, ThermoPro TP35x, Aranet4, Oral-B, Tilt: their public layouts
+    Aftermarket BLE tyre sensors  the "TPMS" valve caps (manufacturer 0x0100,
+                             address 80/81/82/83:EA:CA), layout as in the
+                             MIT tpms_ble decoder; seen in Fieldwatch's catalog
+    Battery Service          SIG service data 0x180F: one byte, percent
 
 Encrypted payloads (Victron, encrypted BTHome/MiBeacon, BM2/BM6) are left
 alone. Each decoder returns an advdecode block (kind "sensor").
@@ -340,6 +344,37 @@ def decode_oralb(p: Optional[bytes]) -> Optional[dict]:
     return _block("Oral-B toothbrush", rows, state if state == "brushing" else None, "Oral-B")
 
 
+# --- Aftermarket BLE tyre sensors (manufacturer 0x0100) ------------------------
+
+COMPANY_ID_TPMS = 0x0100
+_TPMS_WHEEL = {0x80: "1", 0x81: "2", 0x82: "3", 0x83: "4"}
+
+
+def decode_tpms(p: Optional[bytes]) -> Optional[dict]:
+    """Valve-cap tyre sensors: sensor address (6), pressure in Pa (uint32
+    LE), temperature in 0.01 °C (int32 LE), battery %, alarm flags."""
+    if not p or len(p) < 16 or p[1:3] != b"\xea\xca" or p[0] not in _TPMS_WHEEL:
+        return None
+    pa, centi = struct.unpack_from("<Ii", p, 6)
+    battery, alarm = p[14], p[15]
+    kpa, temp = pa / 1000, centi / 100
+    if not (0 <= kpa <= 1000 and -40 <= temp <= 125 and battery <= 100):
+        return None
+    rows = [["Wheel", _TPMS_WHEEL[p[0]]], ["Pressure", f"{kpa:.0f} kPa ({kpa / 100:.2f} bar)"],
+            ["Temperature", _c(temp)], ["Battery", _pct(battery)]]
+    if alarm:
+        rows.append(["Alarm", "pressure leak" if alarm & 0x01 else f"flags 0x{alarm:02x}"])
+    return _block("Tyre pressure sensor", rows, f"{kpa / 100:.1f} bar", "BLE TPMS")
+
+
+# --- Battery Service (SIG service data 0x180F) --------------------------------------
+
+def decode_battery_service(p: Optional[bytes]) -> Optional[dict]:
+    if not p or len(p) != 1 or p[0] > 100:
+        return None
+    return _block("Battery", [["Battery", _pct(p[0])]])
+
+
 # --- Tilt hydrometer (Apple iBeacon) --------------------------------------------------
 
 _TILT_COLOURS = {0x10: "Red", 0x20: "Green", 0x30: "Black", 0x40: "Purple", 0x50: "Orange",
@@ -383,4 +418,8 @@ def decode_sensors(mfg: dict, service_data_bytes, name: Optional[str]) -> list[d
         add(decode_aranet4(bytes(mfg[COMPANY_ID_ARANET]), name))
     if COMPANY_ID_PG in mfg:
         add(decode_oralb(bytes(mfg[COMPANY_ID_PG])))
+    if COMPANY_ID_TPMS in mfg:
+        add(decode_tpms(bytes(mfg[COMPANY_ID_TPMS])))
+    if not out:   # only when no maker format already gave the battery
+        add(decode_battery_service(service_data_bytes(0x180F)))
     return out

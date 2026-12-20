@@ -1231,6 +1231,7 @@ HTML_TEMPLATE = """
                     </div>
                     <div class="range-row" style="margin-top: 0.4rem;">
                         <button class="btn" onclick="clearSearchAll()">Clear</button>
+                        <button class="btn" onclick="sortLongest()" title="Devices known the longest (first to last seen) at the top. Fieldwatch idea.">Longest heard</button>
                         <button class="btn" onclick="searchByDateRange()">Search</button>
                     </div>
                 </div>
@@ -1329,6 +1330,7 @@ HTML_TEMPLATE = """
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <button class="btn" id="scan-unit-btn" onclick="scanUnit(currentDeviceMac)" title="Actively contact this device to ask what it supports (BLE GATT services / Classic SDP records). Unlike the rest of BlueWatch, this connects to the device rather than only listening.">Scan Unit</button>
                     <button class="btn btn-watch" id="watch-btn" onclick="toggleWatch(currentDeviceMac)"></button>
+                    <button class="btn" id="mute-btn" onclick="toggleMute(currentDeviceMac)" title="Mute: no push alert of any kind for this one device, while it stays on the list (Fieldwatch idea)."></button>
                     <button class="modal-close" onclick="closeModal()">&times;</button>
                 </div>
             </div>
@@ -2456,6 +2458,14 @@ HTML_TEMPLATE = """
             refreshDevices();
         }
 
+        function sortLongest() {
+            sortState = {column: 'longest', direction: 'desc'};
+            updateSortIndicators();
+            if (dateFilteredDevices !== null) { renderDevices(); return; }
+            pagination.page = 1;
+            refreshDevices();
+        }
+
         function setSort(column) {
             if (sortState.column === column) {
                 sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
@@ -2605,6 +2615,9 @@ HTML_TEMPLATE = """
                     return (device.friendly_name || '').toLowerCase();
                 case 'sightings':
                     return Number.isFinite(device.total_sightings) ? device.total_sightings : -1;
+                case 'longest':
+                    return (device.first_seen && device.last_seen)
+                        ? new Date(device.last_seen).getTime() - new Date(device.first_seen).getTime() : -1;
                 case 'rssi':
                     return Number.isFinite(device.last_rssi) ? device.last_rssi : null;
                 case 'last_seen':
@@ -3023,6 +3036,7 @@ HTML_TEMPLATE = """
                 watchBtn.textContent = d.watched ? '★ Watching' : '☆ Watch';
                 watchBtn.className = d.watched ? 'btn btn-watch active' : 'btn btn-watch';
             }
+            setMuteBtn(d.notify_arrive === 'off');
             const scanBtn = document.getElementById('scan-unit-btn');
             if (scanBtn) { scanBtn.disabled = false; scanBtn.textContent = 'Scan Unit'; }
 
@@ -3711,6 +3725,24 @@ HTML_TEMPLATE = """
                 '<text class="rssi-label" x="' + padding.left + '" y="' + (height - 2) + '">' + formatTime(firstTime) + '</text>' +
                 '<text class="rssi-label" x="' + (width - padding.right) + '" y="' + (height - 2) + '" text-anchor="end">' + formatTime(lastTime) + '</text>' +
                 '</svg>';
+        }
+
+        function setMuteBtn(muted) {
+            const b = document.getElementById('mute-btn');
+            if (!b) return;
+            b.textContent = muted ? 'Muted' : 'Mute';
+            b.className = muted ? 'btn active' : 'btn';
+            b.dataset.muted = muted ? '1' : '';
+        }
+
+        async function toggleMute(mac) {
+            const b = document.getElementById('mute-btn');
+            const muted = !(b && b.dataset.muted);
+            try {
+                const r = await fetch('/api/device/' + encodeURIComponent(mac) + '/notify', {method: 'POST',
+                    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({event: 'arrive', mode: muted ? 'off' : null})});
+                if (r.ok) setMuteBtn(muted);
+            } catch (error) { console.error('Error:', error); }
         }
 
         async function toggleWatch(mac) {
@@ -5151,6 +5183,10 @@ SETTINGS_TEMPLATE = """
                         </select>
                         <button type="button" class="btn btn-primary" id="export-btn" onclick="exportData()">Export</button>
                     </div>
+                    <div style="margin-top: 0.75rem;">
+                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.35rem;">Leave out these categories (for example your own gear, so a file you share does not list it):</div>
+                        <div id="export-exclude" style="display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; font-size: 0.75rem;"></div>
+                    </div>
                 </div>
             </div>
 
@@ -6428,6 +6464,26 @@ SETTINGS_TEMPLATE = """
             } catch (error) { showStatus('Could not start export', 'error'); }
         }
 
+        async function loadExportExclude() {
+            const box = document.getElementById('export-exclude');
+            if (!box) return;
+            try {
+                const d = await (await fetch('/api/groups')).json();
+                box.innerHTML = '';
+                (d.groups || []).filter(g => !g.parent_id).forEach(g => {
+                    const label = document.createElement('label');
+                    label.style.cssText = 'display: flex; gap: 0.35rem; align-items: center; cursor: pointer;';
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox'; cb.value = String(g.id);
+                    label.appendChild(cb);
+                    label.appendChild(document.createTextNode((g.icon || '') + ' ' + g.name));
+                    box.appendChild(label);
+                });
+                if (!box.children.length) box.textContent = 'No categories yet.';
+            } catch (e) {}
+        }
+        loadExportExclude();
+
         function exportData() {
             const exportBtn = document.getElementById('export-btn');
             const originalLabel = exportBtn ? exportBtn.textContent : null;
@@ -6453,6 +6509,12 @@ SETTINGS_TEMPLATE = """
                 input.name = 'format';
                 input.value = exportFormat;
                 form.appendChild(input);
+                const skip = Array.from(document.querySelectorAll('#export-exclude input:checked')).map(c => c.value);
+                if (skip.length) {
+                    const ex = document.createElement('input');
+                    ex.type = 'hidden'; ex.name = 'exclude_groups'; ex.value = skip.join(',');
+                    form.appendChild(ex);
+                }
                 document.body.appendChild(form);
                 if (exportBtn) { exportBtn.disabled = true; exportBtn.textContent = 'Exporting...'; }
                 form.submit();
@@ -8024,6 +8086,7 @@ LIVE_TEMPLATE = """
                     <div class="filters-head">
                         <span class="stat-cap filters-title">Filters</span>
                         <button class="filter-btn" id="all-devices-btn" onclick="showAllDevices()" style="gap: 0.4rem; padding: 0.3rem 0.6rem;">All devices <span id="count-all" class="filter-count" style="color: inherit; font-size: inherit;">--</span></button>
+                        <button class="filter-btn" onclick="sortLongest()" title="Devices known the longest (first to last seen) at the top. Fieldwatch idea." style="padding: 0.3rem 0.6rem;">Longest heard</button>
                     </div>
                     <div class="filter-checks">
                         <label class="filter-check" title="Hides devices BlueWatch has already identified with a known Class (e.g. Tracker, Phone) -- independent of whether they've been filed into a Group.">
@@ -8132,6 +8195,7 @@ LIVE_TEMPLATE = """
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <button class="btn" id="scan-unit-btn" onclick="scanUnit(currentDeviceMac)" title="Actively contact this device to ask what it supports (BLE GATT services / Classic SDP records). Unlike the rest of BlueWatch, this connects to the device rather than only listening.">Scan Unit</button>
                     <button class="btn btn-watch" id="watch-btn" onclick="toggleWatch(currentDeviceMac)"></button>
+                    <button class="btn" id="mute-btn" onclick="toggleMute(currentDeviceMac)" title="Mute: no push alert of any kind for this one device, while it stays on the list (Fieldwatch idea)."></button>
                     <button class="modal-close" onclick="closeModal()">&times;</button>
                 </div>
             </div>
@@ -9391,6 +9455,14 @@ LIVE_TEMPLATE = """
             refreshDevices();
         }
 
+        function sortLongest() {
+            sortState = {column: 'longest', direction: 'desc'};
+            updateSortIndicators();
+            if (dateFilteredDevices !== null) { renderDevices(); return; }
+            pagination.page = 1;
+            refreshDevices();
+        }
+
         function setSort(column) {
             if (sortState.column === column) {
                 sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
@@ -9540,6 +9612,9 @@ LIVE_TEMPLATE = """
                     return (device.friendly_name || '').toLowerCase();
                 case 'sightings':
                     return Number.isFinite(device.total_sightings) ? device.total_sightings : -1;
+                case 'longest':
+                    return (device.first_seen && device.last_seen)
+                        ? new Date(device.last_seen).getTime() - new Date(device.first_seen).getTime() : -1;
                 case 'rssi':
                     return Number.isFinite(device.last_rssi) ? device.last_rssi : null;
                 case 'last_seen':
@@ -9871,6 +9946,7 @@ LIVE_TEMPLATE = """
                 watchBtn.textContent = d.watched ? '★ Watching' : '☆ Watch';
                 watchBtn.className = d.watched ? 'btn btn-watch active' : 'btn btn-watch';
             }
+            setMuteBtn(d.notify_arrive === 'off');
             const scanBtn = document.getElementById('scan-unit-btn');
             if (scanBtn) { scanBtn.disabled = false; scanBtn.textContent = 'Scan Unit'; }
 
@@ -10568,6 +10644,24 @@ LIVE_TEMPLATE = """
                 '<text class="rssi-label" x="' + padding.left + '" y="' + (height - 2) + '">' + formatTime(firstTime) + '</text>' +
                 '<text class="rssi-label" x="' + (width - padding.right) + '" y="' + (height - 2) + '" text-anchor="end">' + formatTime(lastTime) + '</text>' +
                 '</svg>';
+        }
+
+        function setMuteBtn(muted) {
+            const b = document.getElementById('mute-btn');
+            if (!b) return;
+            b.textContent = muted ? 'Muted' : 'Mute';
+            b.className = muted ? 'btn active' : 'btn';
+            b.dataset.muted = muted ? '1' : '';
+        }
+
+        async function toggleMute(mac) {
+            const b = document.getElementById('mute-btn');
+            const muted = !(b && b.dataset.muted);
+            try {
+                const r = await fetch('/api/device/' + encodeURIComponent(mac) + '/notify', {method: 'POST',
+                    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({event: 'arrive', mode: muted ? 'off' : null})});
+                if (r.ok) setMuteBtn(muted);
+            } catch (error) { console.error('Error:', error); }
         }
 
         async function toggleWatch(mac) {

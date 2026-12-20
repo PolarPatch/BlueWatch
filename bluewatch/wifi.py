@@ -111,9 +111,50 @@ SSID_PREFIXES = (
     ("ubee", "router-ssid", "Ubee cable gateway"), ("sonicwall", "router-ssid", "SonicWall access point"),
     ("myoptimum", "router-ssid", "Optimum gateway"), ("myaltice", "router-ssid", "Optimum gateway"),
     ("optimumwifi", "router-ssid", "Optimum Wi-Fi"),
+    # Fieldwatch catalogs 119-170: cameras, dashcams, printers, home gear,
+    # pocket hotspots and work gear, by the network they put up.
+    ("dap-amc", "camera-ssid", "Amcrest camera"), ("kasa_cam_", "camera-ssid", "Kasa camera"),
+    ("vigi_ipc_", "camera-ssid", "TP-Link VIGI camera"), ("fosbaby_", "camera-ssid", "FosBaby camera"),
+    ("strn_", "camera-ssid", "CloudEdge camera"),
+    ("obd_ancel", "car-ssid", "ANCEL OBD reader"), ("ddpai_", "dashcam-ssid", "DDPAI dashcam"),
+    ("driveri", "dashcam-ssid", "Netradyne Driveri fleet camera"), ("direct-nexar", "dashcam-ssid", "Nexar dashcam"),
+    ("miofive_", "dashcam-ssid", "Miofive dashcam"), ("type_s_dvr", "dashcam-ssid", "Type S dashcam"),
+    ("vantrue_", "dashcam-ssid", "Vantrue dashcam"), ("peztio-", "dashcam-ssid", "Peztio dashcam"),
+    ("botslab-", "dashcam-ssid", "Botslab dashcam"), ("smartbox-", "car-ssid", "SmartBox car device"),
+    ("equipmentshare ", "car-ssid", "EquipmentShare tracker"), ("hm400-5-", "car-ssid", "Komatsu dump truck"),
+    ("contixo-f22-", "drone-ssid", "Contixo F22 drone"),
+    ("canon_ij_", "printer-ssid", "Canon printer"), ("ix500-", "printer-ssid", "ScanSnap scanner"),
+    ("ix1600-", "printer-ssid", "ScanSnap scanner"),
+    ("aquanta-", "smart-ssid", "Aquanta water heater"), ("blink-l1-", "smart-ssid", "Blink EV charger"),
+    ("blink-l2-", "smart-ssid", "Blink EV charger"), ("bond config ", "smart-setup-ssid", "Bond hub in setup"),
+    ("ecovacs_", "smart-ssid", "Ecovacs robot vacuum"), ("enpower/", "smart-ssid", "Enphase solar"),
+    ("envoy /", "smart-ssid", "Enphase solar"), ("encharg/", "smart-ssid", "Enphase battery"),
+    ("flightwall-", "smart-ssid", "FlightWall display"), ("modernformsfan_", "smart-ssid", "Modern Forms fan"),
+    ("pwrview-", "smart-ssid", "PWRview energy monitor"), ("rachio-", "smart-ssid", "Rachio sprinkler"),
+    ("rainbird", "smart-ssid", "Rain Bird sprinkler"), ("chime-", "smart-ssid", "Ring Chime"),
+    ("scenxus-", "smart-ssid", "ScenXus"), ("sitesage2_0", "smart-ssid", "SiteSage energy monitor"),
+    ("sumpalarm", "smart-ssid", "Sump pump alarm"), ("twinkly_", "smart-ssid", "Twinkly lights"),
+    ("at_401_win_", "smart-ssid", "Winix air purifier"), ("wizconfig_", "smart-setup-ssid", "WiZ light in setup"),
+    ("shelly1pmminig4-", "smart-ssid", "Shelly relay"), ("shellyplus1-", "smart-ssid", "Shelly relay"),
+    ("sp548e_", "smart-ssid", "LED controller"), ("lg_speaker_sc9s_", "speaker-ssid", "LG soundbar"),
+    ("dbit_2.4g_", "router-ssid", "Dbit router"), ("dbit_5g_", "router-ssid", "Dbit router"),
+    ("glocalme_", "router-ssid", "GlocalMe pocket hotspot"), ("ryoko_", "router-ssid", "Ryoko pocket hotspot"),
+    ("ufi_", "router-ssid", "uFi pocket hotspot"),
+    ("oxxo-", "router-ssid", "OXXO shop network"),
 )
 # Whole-name shapes, case-sensitive as the devices send them.
 SSID_PATTERNS = (
+    # Fieldwatch catalogs 119-170: whole-name shapes
+    (re.compile(r'^BLINK-.{4}$'), "camera-ssid", "Blink camera in setup"),
+    (re.compile(r'^NVR.{12}$'), "camera-ssid", "Night Owl recorder"),
+    (re.compile(r'^Dash-.{4}$'), "dashcam-ssid", "Dashcam"),
+    (re.compile(r'^V100_.{8}$'), "dashcam-ssid", "V100 dashcam"),
+    (re.compile(r'^DIRECT-..MFC-|^DIRECT-.{5}_QL-1110NWB$'), "printer-ssid", "Brother printer"),
+    (re.compile(r'^DIRECT-.{4}-(TR4700|G6000)series$'), "printer-ssid", "Canon printer"),
+    (re.compile(r'^(DIRECT-..)?(DESKTOP|LAPTOP)-[A-Z0-9]{7}'), "pc-ssid", "Windows PC hotspot"),
+    (re.compile(r'^SL370-21.{4}$'), "smart-ssid", "SeaConnect boat monitor"),
+    (re.compile(r'ClickShare-'), "smart-ssid", "Barco ClickShare"),
+    (re.compile(r'^RUT(9[5]\d|24\d|X\d\d)?_[0-9A-Fa-f]{4}'), "router-ssid", "Teltonika router"),   # not "Ruter"
     # CS2/PPPP camera apps name the hotspot after the camera UID, ABCD-123456-ABCDE
     (re.compile(r'^[A-Z]{3,4}-\d{6}-[A-Z]{5}$'), "hidden-cam-ssid", "P2P camera (UID as network name)"),
     (re.compile(r'^MV\d{6,}$'), "hidden-cam-ssid", "V380 camera"),
@@ -553,6 +594,56 @@ def interworking_info(f: Frame) -> dict:
                 out["hotspot_id"] = _mac(data[-6:])
         elif ie_id == IE_VENDOR and data[:3] == WFA_OUI and len(data) >= 4 and data[3] == 0x10:
             out["hotspot2"] = True
+    return out
+
+
+IE_BSS_LOAD = 11
+IE_RNR = 201   # Reduced Neighbor Report: the other radios of the same box
+_WPS_ATTRS = {0x1021: "maker", 0x1023: "model", 0x1024: "model_number", 0x1011: "device_name"}
+
+
+def beacon_details(f: Frame) -> dict:
+    """What an access point says about itself in its beacon, after
+    Fieldwatch 1.2.7: maker, model and device name (WPS), connected
+    devices and channel load (BSS Load), mesh backhaul (Wi-Fi EasyMesh
+    Multi-AP element) and the channels of the other radios in the same box
+    (Reduced Neighbor Report). Set by the access point, not checked."""
+    out: dict = {}
+    others: list[int] = []
+    for ie_id, data in f.ies:
+        if ie_id == IE_VENDOR and data[:4] == MS_OUI + b"\x04":
+            pos = 4
+            while pos + 4 <= len(data):
+                kind, n = int.from_bytes(data[pos:pos + 2], "big"), int.from_bytes(data[pos + 2:pos + 4], "big")
+                value = data[pos + 4:pos + 4 + n]
+                pos += 4 + n
+                key = _WPS_ATTRS.get(kind)
+                text = _clean(bytes(value).decode("utf-8", "replace")) if key else None
+                if key and text and key not in out:
+                    out[key] = text
+        elif ie_id == IE_BSS_LOAD and len(data) >= 3:
+            out["clients"] = int.from_bytes(data[0:2], "little")
+            out["channel_load"] = f"{data[2] * 100 // 255} %"
+        elif ie_id == IE_VENDOR and data[:4] == WFA_OUI + b"\x1b":
+            pos = 4
+            while pos + 2 <= len(data):
+                sub, n = data[pos], data[pos + 1]
+                if sub == 0x06 and n >= 1:
+                    bits = data[pos + 2]
+                    roles = [r for b, r in ((0x40, "backhaul"), (0x20, "fronthaul")) if bits & b]
+                    if roles:
+                        out["mesh"] = " and ".join(roles)
+                pos += 2 + n
+        elif ie_id == IE_RNR:
+            pos = 0
+            while pos + 4 <= len(data):
+                hdr = int.from_bytes(data[pos:pos + 2], "little")
+                count, size = ((hdr >> 4) & 0x0F) + 1, hdr >> 8
+                if data[pos + 3] and data[pos + 3] not in others:
+                    others.append(data[pos + 3])
+                pos += 4 + count * size
+    if others:
+        out["other_radios"] = "channel " + ", ".join(str(c) for c in others[:6])
     return out
 
 
@@ -1063,6 +1154,7 @@ class WifiWatch:
         if not tags:
             return None
         state.update(interworking_info(f))
+        state.update(beacon_details(f))
         elements = vendor_elements(f)
         if elements:
             state["elements"] = ", ".join(elements)

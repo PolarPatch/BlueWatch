@@ -1202,6 +1202,8 @@ _DEVICE_SORT_MAP = {
     "sightings": "d.total_sightings",
     "last_seen": "COALESCE(d.last_seen, '')",
     "first_seen": "COALESCE(d.first_seen, '')",
+    # Known the longest: first to last seen (Fieldwatch's "Longest heard").
+    "longest": "COALESCE(julianday(substr(d.last_seen, 1, 19)) - julianday(substr(d.first_seen, 1, 19)), -1)",
     "rssi": "(SELECT s.rssi FROM sightings s WHERE s.mac = d.mac ORDER BY s.timestamp DESC LIMIT 1)",
     "group": "COALESCE(g.name, '')",
 }
@@ -2083,7 +2085,10 @@ async def upsert_device(
                     (irk_identity_id, mac),
                 )
                 linked = True
-            elif friendly_name and _is_rotating(mac, bt_type):
+            elif friendly_name and (_is_rotating(mac, bt_type) or bt_type == "wifi"):
+                # Wi-Fi: access points with the same network name (2.4 and
+                # 5 GHz radios in one box, mesh nodes) fold into one row
+                # (Fieldwatch 1.2.7's folded access point list).
                 # Auto-attach to an existing identity: a brand-new randomized-MAC
                 # device that advertises a name already clustered under an
                 # identity is, in all likelihood, that same physical device
@@ -2119,7 +2124,8 @@ async def upsert_device(
                         (friendly_name, mac),
                     ) as cursor:
                         sibling_row = await cursor.fetchone()
-                    if sibling_row and _is_rotating(sibling_row["mac"], sibling_row["bt_type"]):
+                    if sibling_row and (_is_rotating(sibling_row["mac"], sibling_row["bt_type"])
+                                        or bt_type == sibling_row["bt_type"] == "wifi"):
                         cursor = await db.execute(
                             "INSERT INTO identities (name) VALUES (?)", (friendly_name,)
                         )

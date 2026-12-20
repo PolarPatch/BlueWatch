@@ -685,3 +685,19 @@ Own idea: the /ears page compares what the extra ears hear with BlueWatch's own 
   decodes as remotes); Meshtastic reactions (tapbacks) marked in the chat;
   MeshCore node discover ("Who hears me" on the Mesh page, through the meshcore
   library's own discover request).
+
+## Review pass 2026-12-20 (Fieldwatch 1.2.3-1.2.7, catalogs 119-170)
+
+- [OffGridPete/Fieldwatch](https://github.com/OffGridPete/Fieldwatch) (MIT):
+  about 180 new signatures from catalogs 119-170: product names (OBD readers,
+  scooters, eQ-3 thermostats, Hue, Shelly BLU, Marshall, Jabra, Canon cameras,
+  hearing aids and more), 25 company IDs checked against the SIG list
+  (Airthings, Huami, Nanoleaf, Teltonika EYE, WS Audiology, ...), service
+  UUIDs (Hearing Access, Hue, Sesame, Hörmann, Improv Wi-Fi, Bluetooth mesh
+  provisioning) and Wi-Fi network names (cameras, dashcams, printers, Windows
+  PC hotspots, Teltonika routers, home gear). From its 1.2.6-1.2.7 releases,
+  as ideas: aftermarket BLE tyre sensors decoded (`sensordecode.decode_tpms`,
+  layout as in the MIT tpms_ble decoder), the Battery Service level, access
+  points with the same name folded into one row, beacon details (WPS maker and
+  model, BSS Load, EasyMesh backhaul, Reduced Neighbor Report), Mute for one
+  device, "Longest heard" sorting and exports that leave out chosen categories.

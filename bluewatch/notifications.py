@@ -415,6 +415,8 @@ class NotificationManager:
             return
         if device.ignored and device.first_seen is None:
             return  # on the never-store list
+        if db.notify_mode_active(device.notify_arrive, device.notify_arrive_expires_at) is False:
+            return  # muted on Device Details: no alert of any kind for this one
 
         now = datetime.now()
         prev_seen = self._prev_seen.get(device.mac)

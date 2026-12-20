@@ -729,6 +729,13 @@ class WebServer:
         groups = await db.get_groups()
         group_lookup = {g.id: g for g in groups}
 
+        # Leave out chosen categories and their subcategories (your own gear,
+        # Fieldwatch's "exports without Mine").
+        skip = {int(x) for x in str(params.get("exclude_groups") or "").split(",") if x.strip().isdigit()}
+        if skip:
+            skip |= {g.id for g in groups if g.parent_id in skip}
+            devices = [d for d in devices if d.group_id not in skip]
+
         export_format = "json" if str(params.get("format", "csv")).lower() == "json" else "csv"
 
         def _obfuscate_mac(mac: str) -> str:

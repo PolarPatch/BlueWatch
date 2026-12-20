@@ -1418,6 +1418,13 @@ def classify_by_manufacturer_data(manufacturer_data: Optional[dict]) -> Optional
     if COMPANY_ID_FLIPPER in manufacturer_data:
         return TYPE_SMART_HOME
 
+    # Aftermarket valve-cap tyre sensors: company slot 0x0100 followed by the
+    # sensor's own address 80-83:EA:CA (Fieldwatch "Aftermarket TPMS"; the
+    # readings are decoded in sensordecode.decode_tpms).
+    tpms = manufacturer_data.get(0x0100)
+    if tpms and len(tpms) >= 3 and tpms[0] in (0x80, 0x81, 0x82, 0x83) and bytes(tpms[1:3]) == b"\xea\xca":
+        return TYPE_VEHICLE
+
     if (COMPANY_ID_META_PLATFORMS in manufacturer_data
             or COMPANY_ID_EVEN_REALITIES in manufacturer_data or COMPANY_ID_VUZIX in manufacturer_data
             or COMPANY_ID_LUXOTTICA in manufacturer_data or COMPANY_ID_SNAP in manufacturer_data):
@@ -1642,6 +1649,29 @@ _CATALOG_NAME_RULES = [
     (re.compile(r'^iTAG$'), TYPE_TRACKER),                           # generic key finder, exact name
     (re.compile(r'^ResMed '), TYPE_HEALTH),                          # sleep machine
     (re.compile(r'^(PORKCHOP$|M5PORKCHOP)'), TYPE_ATTACK),           # M5Porkchop Wi-Fi attack tool
+    # Fieldwatch catalogs 119-170 (Dec 2026)
+    (re.compile(r'^(OBD_ANCEL|Pedal Monster|iDash |BlueDriv|Botslab-|LMU_|CATBTNT-|CFMOTO-|Dual iPlug|SmartBT iPlug|'
+                r'DV3300-|HomeLink Mirror$|GP-RVC-|HP Tuners MPVI|DRV-A|MQFOB$|MXT-144|Miofive_|PT30_|PowerStep-|'
+                r'NBScooter|SmartBox-|SRAM |FIXD$|RT270$|CarBack$|TYPE_S_LED_|VEEPEAK$|IOS-Vlink$|WQ-8[78]X|YSCCU_)'),
+     TYPE_VEHICLE),       # OBD readers, tuners, telematics, scooters, dashcams, garage-door mirror, car fob
+    (re.compile(r'^(Fulife|SOLIX |Anker SOLIX|Bond Config |EasyStart_|EF-R3|Fellow Aiden |HLK-LD2410|InspectorBLE-|'
+                r'JCI-SE-|M3iS|M3i#|Kodak Instant-|LF1.{15}$|Mini-Atmosphere$|MOCREO$|NARWAL-|PBL3-|PBM2?-|PBT-|PBG-|'
+                r'POWERDRIVER-|PowerDrive Plus$|ATTICFAN_|Shelly|SBDW-|SBBT-|SBHT-|SBMO-|Smart bed |SP110E$|SP548E|'
+                r'TP35|TRANE_BLE_DEVICE$|Triones[-:]|Hue (color lamp|white)|Oral-B Toothbrush$|MyCO2$|SHT4. Gadget$|'
+                r'CC-RT-(M-)?BLE|Cync-...$|CQ60$|CoolLEDU?X$|SpeedCheck-|Chef iQ)'),
+     TYPE_SMART_HOME),    # power stations, lights, fans, grills, fitness gear, sensors, eQ-3 radiator thermostats, signs
+    (re.compile(r'^(al hydra|Aura S4T Pro|CMF Buds|EarFun |HAVIT |Heavys |ISOtunes |Jabra Evolve2|onn\. TWS|'
+                r'Raycon |SOUNDPEATS )'), TYPE_HEADPHONES),
+    (re.compile(r'^(Total PA |Power Glow 300|LG_Speaker_SC9S|STANMORE I|ACTON I|Dynamo 1100X|RR270 APP|SBA36G APP|'
+                r'PMX-1$|LE_Tribit |TARAMPS PRO|VM-207-BLE|YamahaAV)'), TYPE_SPEAKER),
+    (re.compile(r'^(EOSR50V_|EOSM50$|SX740$|G7Xm3_|FLY12_|Furbo3-)'), TYPE_CAMERA),   # Canon cameras, Cycliq, Furbo
+    (re.compile(r'^(Ceretone |EKG-..-..-..$|[RL]-Phonak hearing aid$|SONNET 3$|COM-DEX |eufy T91)'), TYPE_HEALTH),
+    (re.compile(r'^(COROS |Movesense |PKT01_)'), TYPE_WEARABLE),
+    (re.compile(r'^(T8502_)'), TYPE_LOCK),                            # eufy smart lock
+    (re.compile(r'^(Fi-FC)'), TYPE_TRACKER),                          # Fi dog collar
+    (re.compile(r'^(Guardian ?#|Uber Beacon$)'), TYPE_BEACON),
+    (re.compile(r'^(RJ-4230B_|TSP100)'), TYPE_PRINTER),               # Brother label, Star receipt printer
+    (re.compile(r'^Apple Pencil$'), TYPE_TABLET),
 ]
 
 VENDOR_COMPANY_ID_MAP = {
@@ -1664,6 +1694,32 @@ VENDOR_COMPANY_ID_MAP = {
     0x086F: TYPE_VEHICLE,     # Trackunit equipment tracker
     0x02E1: TYPE_VEHICLE,     # Victron Energy (van and boat power)
     0x0DE8: TYPE_CAMERA,      # Vivint
+    # Fieldwatch catalogs 119-170, checked against the SIG company list
+    0x0A30: TYPE_VEHICLE,     # Air-Weigh (truck scales)
+    0x0334: TYPE_SMART_HOME,  # Airthings (radon and air quality)
+    0x05CD: TYPE_SMART_HOME,  # RJ Brands (Chef iQ thermometer)
+    0x0BB0: TYPE_SMART_HOME,  # Ecolab (dispensers)
+    0x0757: TYPE_BEACON,      # ELA Innovation (asset tags)
+    0x0157: TYPE_WATCH,       # Anhui Huami (Amazfit, Zepp)
+    0x0819: TYPE_SMART_HOME,  # Hunter Douglas blinds
+    0x0AB1: TYPE_LOCK,        # InVue retail security locks
+    0x0102: TYPE_WEARABLE,    # Keiser fitness bikes
+    0x094F: TYPE_BEACON,      # MikroTik BLE tags
+    0x080B: TYPE_SMART_HOME,  # Nanoleaf
+    0x0360: TYPE_HEALTH,      # Insulet (Omnipod insulin pump)
+    0x00C5: TYPE_SMART_HOME,  # Onset data loggers
+    0x0154: TYPE_WATCH,       # Pebble
+    0x0EEA: TYPE_WATCH,       # Core Devices (new Pebble)
+    0x09B8: TYPE_WEARABLE,    # PlayerData sports trackers
+    0x055A: TYPE_LOCK,        # CANDY HOUSE (Sesame)
+    0x06B1: TYPE_CAMERA,      # SimpliSafe
+    0x07CD: TYPE_SMART_HOME,  # Smart Wave
+    0x0933: TYPE_VEHICLE,     # SRAM bike parts
+    0x01B0: TYPE_PRINTER,     # Star Micronics
+    0x00BA: TYPE_HEALTH,      # Starkey hearing aids
+    0x089A: TYPE_BEACON,      # Teltonika EYE sensors and beacons
+    0x01E0: TYPE_HEALTH,      # WS Audiology (Widex, Signia hearing aids)
+    0x094A: TYPE_WEARABLE,    # Zwift controllers
     # BLE sensors with their own advertisement formats (sensordecode.py),
     # checked against the SIG company list
     0x0499: TYPE_SMART_HOME,  # Ruuvi Innovations (RuuviTag)
@@ -1695,7 +1751,7 @@ def classify_by_vendor_company_id(manufacturer_data: Optional[dict]) -> Optional
 # Patterns are matched case-insensitively
 # Bump this when the classification rules change: on the next start every
 # stored automatic type is recomputed in the background (manual types are kept).
-CLASSIFIER_VERSION = 16
+CLASSIFIER_VERSION = 17
 
 VENDOR_PATTERNS = [
     # Surveillance and security cameras, matched by the registered vendor name.
@@ -2106,6 +2162,20 @@ SERVICE_UUID_PATTERNS = [
 
     # Camera
     ("00001822", TYPE_CAMERA),  # Camera Profile
+
+    # Fieldwatch catalogs 119-170
+    ("00001854", TYPE_HEALTH),      # Hearing Access Service (hearing aids)
+    ("7d74f4bd", TYPE_HEALTH),      # hearing aid vendor service
+    ("0000fe0f", TYPE_SMART_HOME),  # Philips Hue (Signify)
+    ("0000fca6", TYPE_BEACON),      # Hubble network tags
+    ("0000fe04", TYPE_LOCK),        # Openpath access readers
+    ("0000fed9", TYPE_WATCH),       # Pebble
+    ("0000fe51", TYPE_VEHICLE),     # SRAM bike parts
+    ("0000fd81", TYPE_LOCK),        # CANDY HOUSE (Sesame)
+    ("669a9001", TYPE_SMART_HOME),  # Hörmann garage door
+    ("00467768", TYPE_SMART_HOME),  # Improv Wi-Fi setup (ESPHome and friends)
+    ("39b31fec", TYPE_SMART_HOME),  # Inspector BLE
+    ("00001827", TYPE_SMART_HOME),  # Bluetooth mesh device waiting to be set up (Mesh Provisioning)
 ]
 
 # Human-readable names for common service UUIDs
@@ -2284,6 +2354,7 @@ _WIFI_TAG_TYPES = {
     "fleet-router-oui": TYPE_VEHICLE, "fleet-router-ssid": TYPE_VEHICLE, "radio-oui": TYPE_RADIO, "car-ssid": TYPE_VEHICLE, "eld-ssid": TYPE_VEHICLE,
     "speaker-ssid": TYPE_SPEAKER, "speaker-oui": TYPE_SPEAKER,
     "smart-setup-ssid": TYPE_SMART_HOME, "router-ssid": TYPE_NETWORK, "porkchop": TYPE_ATTACK,
+    "camera-ssid": TYPE_CAMERA, "printer-ssid": TYPE_PRINTER, "pc-ssid": TYPE_COMPUTER, "smart-ssid": TYPE_SMART_HOME,
 }
 
 
