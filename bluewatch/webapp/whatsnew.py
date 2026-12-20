@@ -6,6 +6,18 @@ from html import escape
 from .. import __version__
 
 # (title, what it is), per version, newest first.
+WHATS_NEW_2_1_1 = [
+    ("Routes in the chat", "Each MeshCore message shows the way it came under its text: hops and the repeaters it passed. Click it to draw the route on the map."),
+    ("Routing views", "Which repeaters carry the traffic, who sends the most, how deep the mesh is, nodes whose route keeps changing, and repeaters sharing a short name. A repeater check traces the ones around you."),
+    ("7 days around the clock", "Arrows inside the ring step back through the last 7 days of mesh messages."),
+    ("Private channels", "Add a MeshCore or Meshtastic channel you are a member of with its key; the key stays on this BlueWatch."),
+    ("Message alerts", "An ntfy push for each message on the logged mesh channels, at most 30 an hour."),
+    ("Rotating addresses linked", "Bluetooth devices that change their random address (soundbars, smart displays) stay one device. Thanks to sbsecops."),
+    ("180 new signatures", "From Fieldwatch's catalogs 119-170: home gear, audio, scooters, cameras, hearing aids, printers, Wi-Fi networks and more, plus BLE tyre sensors and battery levels decoded."),
+    ("Wi-Fi details", "Access points with the same name share one row, with maker, model, connected devices, channel load and mesh role when the beacon says so."),
+    ("Mute, Longest heard, export", "Mute one device's alerts, sort by the devices known the longest, and leave chosen categories out of an export."),
+]
+
 WHATS_NEW_2_1 = [
     ("Network health", "Five numbers on the Mesh page for the last hour against the day before: traffic, channel busy, repeats, noise floor and active nodes, each explained."),
     ("Status lights", "Every mesh node is green, yellow, orange or red by how long it has been quiet against its own usual gap, not a fixed time. Late nodes are listed at the bottom."),
@@ -33,7 +45,7 @@ WHATS_NEW = [
 ]
 
 
-VERSIONS = [(__version__, WHATS_NEW_2_1), ("2.0", WHATS_NEW)]
+VERSIONS = [(__version__, WHATS_NEW_2_1_1), ("2.1.0", WHATS_NEW_2_1), ("2.0", WHATS_NEW)]
 
 
 def html() -> str:

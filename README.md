@@ -440,13 +440,16 @@ BlueWatch can send push notifications via [ntfy.sh](https://ntfy.sh), a free, op
 The Mesh page shows the public Meshtastic and MeshCore channels side by side,
 heard by your own node (Meshtastic or MeshCore companion over USB or Wi-Fi) or
 by a LoRa listener board (`bluewatch-lora` firmware for the Heltec V3).
-Direct messages and private channels are never logged.
+Direct messages are never logged. Private channels are logged only when you
+add one with its key (Mesh settings, "mc|mt name key"); the key stays on the
+server. Each new channel message can send an ntfy push (Alerts, at most 30 an
+hour).
 
 Below the chats, the **mesh map** puts the nodes on an OpenStreetMap map with
 the radio links heard between them (relays, MeshCore flood paths, Meshtastic
 neighbour lists), draws a MeshCore message's way through the repeaters, and
 has a network graph, coverage by direction, trails of nodes that move,
-favourites, cold nodes, records (farthest node, longest link), the busiest
+favourites, records (farthest node, longest link), the busiest
 relays, and push alerts for new and returning nodes plus an RSS feed. Only the
 map tiles are fetched from the internet; nothing is sent over the air for it.
 
@@ -468,13 +471,17 @@ came over the internet (MQTT) are left out.
 Each node in the list has a **status light**: green, yellow, orange or red by
 how long it has been quiet against its *own* usual gap between visits over
 the last 7 days, not a fixed time; grey while it is still being learned. The
-same lights fill **Late nodes** at the bottom. The strip under the radar shows
+strip under the radar shows
 the nodes heard per 10 minutes over the last 24 hours: click it, or press
 **Replay 24 h**, and the radar plays the day back.
 
-**Echoes**, beside Routes, lists packets heard more than once: through other
-repeaters, or by a second listener, with the hops, path and signal of each
-copy. With no node selected, the map's side panel lists the nodes that
+Each MeshCore message in the chat shows the **route** it came by under its
+text (hops and the repeaters it passed; click it to draw it on the map). The
+**routing views** show which repeaters carry the traffic, who sends the most,
+how many hops away the nodes are, nodes whose route keeps changing and
+repeaters that share a short name; the **repeater check** traces the repeaters
+heard in the last 3 days. **Around the clock** steps back through the last 7
+days with the arrows in its ring. With no node selected, the map's side panel lists the nodes that
 **moved** in the last 24 hours and whether they left or came into a zone of
 1, 5, 10 or 25 km around you. Raw packets for these are kept in memory only.
 
